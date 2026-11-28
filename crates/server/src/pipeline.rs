@@ -1,0 +1,1291 @@
+//! The steps of one cycle. [`Controller::step`](crate::controller::Controller::step)
+//! runs them in a fixed order, the numbers below; the order of the messages of a
+//! cycle follows from it. Each step is one function whose arguments are what it
+//! reads (`&`) and what it writes (`&mut`), so it cannot use more than it says.
+//! Steps 4, 7 and 14, which carry out work robot by robot, take these in two
+//! groups, [`Reads`] and [`Writes`].
+//!
+//! "Rules" are the traffic rules, "desks" the lift and the door desk,
+//! "changes" the lists of [`crate::changes`].
+//!
+//! | # | Step | Reads | Writes |
+//! |---|---|---|---|
+//! | 1 | [`take_jobs`] | new jobs | dispatcher |
+//! | 2 | [`advance_clock`] | time | clock |
+//! | 3 | [`take_reports`] | robot reports, clock, site, fixed | reports, changes |
+//! | | *until every robot has reported, the cycle ends here (but step 16)* | | |
+//! | 4 | [`learn_refusals`] | reports, site, fixed, names | tasks, sent, rules, desks, dispatcher, records, changes, messages |
+//! | 5 | [`average_waiting`] | reports, routes, weight | waiting average of the nodes |
+//! | 6 | [`rules_cycle_start`] | reports, routes, clock | rules |
+//! | 7 | [`carry_on`] | reports, site, fixed, names, weights, waiting average, clock | as step 4 |
+//! | 8 | [`stop_charging`] | reports, fixed | dispatcher, sent, messages |
+//! | 9 | [`rules_after_releases`] | reports, routes, clock | rules |
+//! | 10 | [`devices`] | lift states, reports, tasks | desks, messages |
+//! | 11 | [`idle`] | reports, routes | rules |
+//! | 12 | [`zone_sets`] | reports, site, fixed | sent, messages |
+//! | 13 | [`zone_answers`] | reports, routes, clock, fixed | rules, sent, messages |
+//! | 14 | [`dispatch`] | as step 7 | as step 4 |
+//! | 15 | [`held_back`] | reports, tasks, desks, rules | (its result) |
+//! | 16 | [`reservations`] | whether watched, rules | (its result) |
+
+use botsim_dispatcher::{Answer, Control, Cycle, Dispatcher, Purpose, Site as DispatchSite, Task};
+use botsim_link::device::FromLift;
+use botsim_link::ids::{ActionId, OrderId};
+use botsim_link::instant::{InstantAction, InstantKind};
+use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
+use botsim_link::response::Response;
+use botsim_link::state::{ActionStatus, Error, ErrorKind, RequestStatus, State};
+use botsim_model::errors::ErrorType;
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
+use botsim_model::job::Job;
+use botsim_model::reservation::Reservation;
+use botsim_model::robot::{RobotId, RobotNo};
+use botsim_model::waiting::{HeldBack, WaitReason};
+use botsim_router::load::{self, Load};
+use botsim_router::route::{Arrival, Mover, plan_path};
+
+use crate::changes::Changes;
+use crate::controller::{Completed, Records, Rejected, WAIT_AVERAGE_SECONDS, Weights};
+use crate::cycle::{Known, Message};
+use crate::doors::DoorDesk;
+use crate::fleet::{Cancelling, Fixed, OrderNotes, Outgoing, Reports, Sent, Tasks};
+use crate::lifts::{LiftDesk, LiftRobot};
+use crate::order_builder::{OrderHeader, Plan, build_order_with};
+use crate::policy::{ActiveRoute, Ask, Fleet, TrafficPolicy};
+use crate::site::Site;
+
+/// What the steps that carry out work read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reads<'a> {
+    pub site: &'a Site,
+    pub fixed: &'a [Fixed],
+    pub names: &'a [RobotId],
+    pub reports: &'a Reports,
+    pub weights: Weights,
+    /// For each node, the waiting average of step 5.
+    pub node_wait: &'a [f64],
+    /// The controller's clock.
+    pub clock: Millis,
+    /// The time of the cycle, for the messages.
+    pub time: Millis,
+}
+
+/// What the steps that carry out work write (and the dispatcher, which step 14
+/// calls beside these).
+#[derive(Debug)]
+pub(crate) struct Writes<'a, P: TrafficPolicy> {
+    pub policy: &'a mut P,
+    pub lifts: &'a mut LiftDesk,
+    pub doors: &'a mut DoorDesk,
+    pub tasks: &'a mut Tasks,
+    pub sent: &'a mut [Outgoing],
+    pub records: &'a mut Records,
+    pub changes: &'a mut Changes,
+    /// The messages of the cycle.
+    pub out: &'a mut Vec<Message>,
+}
+
+/// Step 1: the dispatcher takes the new jobs.
+pub(crate) fn take_jobs(jobs: Vec<Job>, dispatcher: &mut dyn Dispatcher) {
+    for job in jobs {
+        dispatcher.add_job(job);
+    }
+}
+
+/// Step 2: move the clock to `now`; the seconds since the cycle before (none if
+/// the time has not gone on).
+pub(crate) fn advance_clock(now: Millis, clock: &mut Millis) -> f64 {
+    let elapsed = now.seconds_since(*clock);
+    *clock = (*clock).max(now);
+    elapsed
+}
+
+/// Step 3: keep the newest report of each robot, mark and list those that got a
+/// new one in this cycle, and note the time each counts (`elapsed`: since the
+/// cycle before) and the node it stands on.
+pub(crate) fn take_reports(
+    inbox: Vec<FromRobot>,
+    elapsed: f64,
+    clock: Millis,
+    site: &Site,
+    fixed: &[Fixed],
+    reports: &mut Reports,
+    changes: &mut Changes,
+) {
+    let Reports {
+        known,
+        pace,
+        node,
+        first,
+    } = reports;
+    // the reports of the cycle before are no longer new
+    for &i in &changes.reported {
+        let kept = match first.get_mut(i) {
+            Some(kept) => kept.as_mut(),
+            None => known.get_mut(i),
+        };
+        if let Some(kept) = kept {
+            kept.new = false;
+        }
+    }
+    changes.reported.clear();
+    for report in inbox {
+        let no = report.header.robot;
+        let i = usize::try_from(no.slot()).unwrap_or(usize::MAX);
+        // (a robot the fleet does not have)
+        if fixed.get(i).is_none_or(|robot| robot.no != no) {
+            continue;
+        }
+        let new = Known { report, new: true };
+        if let Some(kept) = first.get_mut(i) {
+            if kept
+                .as_ref()
+                .is_none_or(|k| not_older(&new.report, &k.report))
+            {
+                if !kept.as_ref().is_some_and(|k| k.new) {
+                    changes.reported.push(i);
+                }
+                *kept = Some(new);
+            }
+        } else if let Some(kept) = known.get_mut(i)
+            && not_older(&new.report, &kept.report)
+        {
+            if !kept.new {
+                changes.reported.push(i);
+            }
+            *kept = new;
+        }
+    }
+    changes.reported.sort_unstable();
+    for &i in &changes.reported {
+        let kept = match first.get(i) {
+            Some(kept) => kept.as_ref(),
+            None => known.get(i),
+        };
+        if let Some(kept) = kept {
+            node[i] = site.node_of(&kept.report.state);
+        }
+        let pace = &mut pace[i];
+        pace.elapsed = pace.heard.map_or(elapsed, |t| clock.seconds_since(t));
+        pace.heard = Some(clock);
+    }
+    if first.iter().all(Option::is_some) {
+        // (every robot has reported; with no robot there is nothing to move)
+        known.extend(std::mem::take(first).into_iter().flatten());
+    }
+}
+
+/// Step 4: take off what the states show as accepted, and act on what they show as
+/// refused: a new order is given up at once; for an update, the release and the
+/// route it brought are taken back and the order is cancelled (S70).
+pub(crate) fn learn_refusals<P: TrafficPolicy>(
+    reads: Reads,
+    writes: &mut Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+) {
+    for (i, known) in reads.reports.known.iter().enumerate() {
+        if !known.new {
+            continue;
+        }
+        let state = &known.report.state;
+        let Some((_, order)) = writes.tasks.get_mut(i) else {
+            continue;
+        };
+        if order.cancelling().is_some() {
+            continue;
+        }
+        order.confirm(state);
+        let Some(reason) = refusal(&reads.site.graph, state, order) else {
+            continue;
+        };
+        if order.awaiting_ack() {
+            // The robot refused the order: give the job up.
+            writes.give_up(i, reason, &reads.names[i], dispatcher);
+            continue;
+        }
+        // the oldest unconfirmed update was not accepted, so neither was what
+        // came with it or after it
+        let mut sent = std::mem::take(&mut order.unconfirmed);
+        if let Some(first) = sent.front() {
+            writes
+                .tasks
+                .set_released(i, first.released_before, writes.changes);
+        }
+        writes.records.reroutes = writes
+            .records
+            .reroutes
+            .saturating_sub(sent.iter().filter(|s| s.rerouted).count());
+        if let Some(plan) = sent.iter_mut().find_map(|s| s.plan_before.take()) {
+            writes.tasks.set_plan(i, plan, writes.changes);
+            if let Some((route, _)) = writes.tasks.get(i) {
+                writes.policy.route_changed(i, &route.route);
+            }
+        }
+        writes.cancel_order(i, reads.fixed[i].no, reads.time, reason);
+    }
+}
+
+/// Step 5: the waiting average of the nodes (only needed for the route cost, so
+/// left alone without a wait weight).
+pub(crate) fn average_waiting(
+    elapsed: f64,
+    wait_weight: f64,
+    reports: &Reports,
+    routes: &[Option<ActiveRoute>],
+    node_wait: &mut [f64],
+) {
+    if wait_weight > 0.0 {
+        let keep = (-elapsed / WAIT_AVERAGE_SECONDS).exp();
+        for w in node_wait.iter_mut() {
+            *w *= keep;
+        }
+        for (i, known) in reports.known.iter().enumerate() {
+            if routes[i].is_some()
+                && known.report.state.is_waiting()
+                && let Some(n) = reports.node[i]
+            {
+                node_wait[n] += 1.0 - keep;
+            }
+        }
+    }
+}
+
+/// Step 6: the rules see everyone's progress before the releases.
+pub(crate) fn rules_cycle_start<P: TrafficPolicy>(fleet: &Fleet, policy: &mut P) {
+    policy.cycle_start(fleet);
+}
+
+/// Step 7: for each robot with a new report, release more of its route, or finish
+/// its task.
+pub(crate) fn carry_on<P: TrafficPolicy>(
+    reads: Reads,
+    writes: &mut Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+) {
+    for (i, known) in reads.reports.known.iter().enumerate() {
+        if known.new {
+            carry_on_robot(i, &known.report.state, reads, writes, dispatcher);
+        }
+    }
+}
+
+/// Release more of the route, or finish the job, for robot `i`.
+fn carry_on_robot<P: TrafficPolicy>(
+    i: usize,
+    state: &State,
+    reads: Reads,
+    writes: &mut Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+) {
+    let elapsed = reads.reports.pace[i].elapsed;
+    let robot = &reads.fixed[i];
+    let Some((route, order)) = writes.tasks.get(i) else {
+        return;
+    };
+    if let Some(cancel) = order.cancelling() {
+        // wait until the robot has the cancel (its state lists the action) and
+        // has stopped (it brakes to the next node); until then the way it is on
+        // stays reserved
+        let reason = cancel.reason;
+        let has_it = state.instant_actions.iter().any(|a| a.id == cancel.action);
+        if has_it && !state.driving {
+            writes.give_up(i, reason, &reads.names[i], dispatcher);
+        }
+        return;
+    }
+    if order.awaiting_ack() {
+        return; // not answered yet
+    }
+    if state.order_id.as_ref() != Some(&order.order_id) {
+        return; // the robot has not taken the order yet
+    }
+    let at = state.last_step() as usize;
+    let last = route.route.last();
+
+    if at == last && is_idle(state) {
+        let Some(ended) = writes.tasks.end(i, writes.changes) else {
+            return;
+        };
+        let order = ended.order;
+        writes.policy.route_finished(i, &ended.route.route);
+        dispatcher.arrived(i, order.purpose);
+        match order.purpose {
+            Purpose::Job => {}
+            Purpose::Charge => {
+                // arrived at the charger: start charging; no job was done
+                let id = ActionId::new(format!("charge-{}", order.order_id));
+                writes.send_instant(i, robot.no, reads.time, InstantKind::StartCharging, id);
+                return;
+            }
+            // the robot stands on its place now
+            Purpose::Park => return,
+        }
+        writes.records.completed.push(Completed {
+            job: order.job,
+            robot: reads.names[i].clone(),
+            assigned: order.assigned,
+            finished: reads.clock,
+            waiting_seconds: ended.waiting_seconds,
+        });
+        return;
+    }
+
+    let from = route.released_through;
+    // S32: waiting = standing still with a job, and not busy with an action
+    if state.is_waiting() {
+        writes.tasks.wait(i, elapsed);
+    }
+
+    // A report further along than what is released does not fit what was sent:
+    // release() is not asked, no lift or door claimed, no route changed and
+    // nothing of the route released. What the robot holds stays held.
+    if at > from {
+        return;
+    }
+
+    // ask the policy how far the route may be released now
+    let Some((route, _)) = writes.tasks.get(i) else {
+        return;
+    };
+    let plan = &route.route;
+    let wanted = plan.released_through(at, writes.policy.window());
+    // a ride in the window needs its lift (S47)
+    let wanted = writes.lifts.window(i, plan, at, from, wanted);
+    // so does an edge through a door (S51)
+    let wanted = writes.doors.window(i, plan, at, from, wanted);
+    let answer = writes.policy.release(&Ask {
+        robot: i,
+        state,
+        route: plan,
+        at,
+        released_through: from,
+        limit: wanted,
+        elapsed,
+    });
+    // (what is released cannot be taken back, and the limit holds)
+    let rt = answer.through.min(wanted).max(from);
+    writes.doors.settle(i, rt);
+
+    // the policy may ask for another route beyond what is released (S53)
+    let mut other = None;
+    if let Some(wish) = answer.reroute {
+        let kind = &reads.site.types[robot.type_idx];
+        let loaded = loaded_cost(
+            &kind.cost,
+            &reads.site.graph,
+            &*writes.policy,
+            reads.weights,
+            reads.node_wait,
+            i,
+        );
+        let mover = match &loaded {
+            Some(c) => kind.mover_with(c),
+            None => kind.mover(),
+        };
+        other = reroute(
+            &reads.site.graph,
+            &wish.avoid,
+            writes.lifts,
+            writes.doors,
+            &mover,
+            i,
+            plan,
+            rt,
+        );
+    }
+    let changed = other.is_some();
+    if let Some(plan) = other {
+        writes.tasks.set_plan(i, plan, writes.changes);
+        if let Some((route, _)) = writes.tasks.get(i) {
+            writes.policy.route_changed(i, &route.route);
+        }
+    }
+
+    // one order update for a changed route and for newly released nodes
+    if changed || rt > from {
+        let Some((route, order)) = writes.tasks.get_mut(i) else {
+            return;
+        };
+        order.update_id += 1;
+        let sent_to = &mut writes.sent[i];
+        let header = OrderHeader {
+            robot: robot.no,
+            seq: sent_to.order_seq,
+            time: reads.time,
+            order_id: &order.order_id,
+            order_update_id: order.update_id,
+        };
+        let plan = &route.route;
+        let msg = build_order_with(
+            &reads.site.graph,
+            &header,
+            plan,
+            from,
+            rt,
+            orientation_of(reads.site, robot.type_idx),
+        );
+        sent_to.order_seq += 1;
+        match msg {
+            Some(msg) => {
+                writes.out.push(Message::Robot(msg));
+                order.unconfirmed.push_back(note_sent(
+                    &reads.site.graph,
+                    state,
+                    order.update_id,
+                    from,
+                    changed,
+                    plan.edges[from..].to_vec(),
+                ));
+                writes.tasks.set_released(i, rt, writes.changes);
+                if changed {
+                    writes.records.reroutes += 1;
+                }
+            }
+            // no message can be made for the next part or the changed route:
+            // give the job up, as for a refused update (S70)
+            None => writes.cancel_order(i, robot.no, reads.time, ErrorType::ValidationFailure),
+        }
+    }
+}
+
+/// Step 8: a charging robot that has reached the upper limit stops charging and
+/// is free for jobs again.
+pub(crate) fn stop_charging(
+    time: Millis,
+    reports: &Reports,
+    fixed: &[Fixed],
+    dispatcher: &mut dyn Dispatcher,
+    sent: &mut [Outgoing],
+    out: &mut Vec<Message>,
+) {
+    for (i, known) in reports.known.iter().enumerate() {
+        if known.new && dispatcher.stop_charging(i, known.report.state.charge) {
+            let id = ActionId::new(format!("stop-charge-{}", sent[i].instant_seq));
+            let kind = InstantKind::StopCharging;
+            send_instant(out, time, fixed[i].no, &mut sent[i], kind, id);
+        }
+    }
+}
+
+/// Step 9: the rules see everyone again after the releases.
+pub(crate) fn rules_after_releases<P: TrafficPolicy>(fleet: &Fleet, policy: &mut P) {
+    policy.after_releases(fleet);
+}
+
+/// Step 10: call, release and send the lifts that robots use (see
+/// [`crate::lifts`]), then the doors (see [`crate::doors`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn devices(
+    time: Millis,
+    lift_states: &[FromLift],
+    reports: &Reports,
+    tasks: &Tasks,
+    lifts: &mut LiftDesk,
+    doors: &mut DoorDesk,
+    out: &mut Vec<Message>,
+) {
+    // the plan index of each robot's last node; `None` for a robot without a job
+    let ats: Vec<Option<usize>> = reports
+        .known
+        .iter()
+        .enumerate()
+        .map(|(i, known)| {
+            let state = &known.report.state;
+            tasks
+                .get(i)
+                .filter(|(_, order)| state.order_id.as_ref() == Some(&order.order_id))
+                .map(|_| state.last_step() as usize)
+        })
+        .collect();
+    let robots: Vec<LiftRobot> = ats
+        .iter()
+        .zip(&reports.known)
+        .zip(&reports.node)
+        .map(|((&at, known), &node)| LiftRobot {
+            at,
+            node,
+            new: known.new,
+        })
+        .collect();
+    lifts.update(lift_states, &robots, time, out);
+    doors.update(&ats, &reports.known, time, out);
+}
+
+/// Step 11: the rules hear of every robot without a job and where it stands.
+pub(crate) fn idle<P: TrafficPolicy>(
+    reports: &Reports,
+    routes: &[Option<ActiveRoute>],
+    policy: &mut P,
+) {
+    for (i, (route, node)) in routes.iter().zip(&reports.node).enumerate() {
+        if route.is_none()
+            && let Some(n) = *node
+        {
+            policy.idle(i, n);
+        }
+    }
+}
+
+/// Step 12: give every robot the site's zone set (S62): send the `zoneSet`
+/// message; when the robot's state shows it (disabled), send the `enableZoneSet`
+/// instant action. Each is sent once; the controller reads the answer from the
+/// state (which may be old, with a message delay).
+pub(crate) fn zone_sets(
+    time: Millis,
+    site: &Site,
+    fixed: &[Fixed],
+    reports: &Reports,
+    sent: &mut [Outgoing],
+    out: &mut Vec<Message>,
+) {
+    let Some(zs) = &site.zone_set else {
+        return;
+    };
+    for (i, known) in reports.known.iter().enumerate() {
+        if !known.new {
+            continue;
+        }
+        let enabled = site.zone_set_enabled(&known.report.state);
+        let no = fixed[i].no;
+        let sent = &mut sent[i];
+        if enabled.is_none() && !sent.zone_set_sent {
+            let body = ToRobotBody::ZoneSet(zs.clone());
+            out.push(message(no, sent.zone_set_seq, time, body));
+            sent.zone_set_seq += 1;
+            sent.zone_set_sent = true;
+        } else if enabled == Some(false) && !sent.enable_sent {
+            let id = ActionId::new(format!("enable-{}", zs.id));
+            let kind = InstantKind::EnableZoneSet {
+                zone_set: zs.id.clone(),
+            };
+            send_instant(out, time, no, sent, kind, id);
+            sent.enable_sent = true;
+        }
+    }
+}
+
+/// Step 13: send the rules' answers to the RELEASE zone requests the robots
+/// state.
+pub(crate) fn zone_answers<P: TrafficPolicy>(
+    fleet: &Fleet,
+    time: Millis,
+    fixed: &[Fixed],
+    policy: &mut P,
+    sent: &mut [Outgoing],
+    out: &mut Vec<Message>,
+) {
+    let answers = policy.zone_answers(fleet);
+    // one `responses` message per robot
+    for (i, (robot, sent)) in fixed.iter().zip(sent).enumerate() {
+        let mine: Vec<Response> = answers
+            .iter()
+            .filter(|a| a.robot == i)
+            .map(|a| Response {
+                request: a.request_id.clone(),
+                grant: a.grant,
+                lease_expiry: None,
+            })
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let body = ToRobotBody::Responses(mine);
+        out.push(message(robot.no, sent.response_seq, time, body));
+        sent.response_seq += 1;
+    }
+}
+
+/// Step 14: let the dispatcher give out tasks: waiting jobs, and trips to
+/// chargers and parking places. It acts through [`Orders`].
+pub(crate) fn dispatch<P: TrafficPolicy>(
+    elapsed: f64,
+    reads: Reads,
+    writes: Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+) {
+    let robots: Vec<botsim_dispatcher::Robot> = (0..reads.reports.known.len())
+        .map(|i| dispatch_view(i, reads, &writes))
+        .collect();
+    let site = DispatchSite {
+        graph: &reads.site.graph,
+        types: &reads.site.types,
+        rides: &reads.site.rides,
+    };
+    let cycle = Cycle {
+        now: reads.clock,
+        elapsed,
+    };
+    let mut orders = Orders { reads, writes };
+    dispatcher.dispatch(&site, &robots, cycle, &mut orders);
+}
+
+/// Robot `i` as the dispatcher sees it. Without a new report it is not ready,
+/// and one with a task is busy.
+fn dispatch_view<P: TrafficPolicy>(
+    i: usize,
+    reads: Reads,
+    writes: &Writes<P>,
+) -> botsim_dispatcher::Robot {
+    let known = &reads.reports.known[i];
+    let state = &known.report.state;
+    let work = match writes.tasks.get(i) {
+        None => botsim_dispatcher::Work::None,
+        Some((route, order))
+            if known.new && takes_extension(route, order, i, state, writes.lifts, writes.doors) =>
+        {
+            let at = state.last_step() as usize;
+            let rt = route.released_through;
+            botsim_dispatcher::Work::Parking {
+                from: route.route.nodes[rt],
+                ahead: route.route.edges.get(at..rt).unwrap_or_default().to_vec(),
+                arrival: (rt > 0).then(|| route.route.edges[rt - 1]),
+            }
+        }
+        Some(_) => botsim_dispatcher::Work::Busy,
+    };
+    botsim_dispatcher::Robot {
+        type_idx: reads.fixed[i].type_idx,
+        node: reads.reports.node[i],
+        heading: state.position.as_ref().map(|p| p.theta),
+        charge: state.charge,
+        ready: known.new && reads.site.zones_ready(state),
+        work,
+        elapsed: if known.new {
+            reads.reports.pace[i].elapsed
+        } else {
+            0.0
+        },
+    }
+}
+
+/// Step 15: for each robot that stands still on its order: why it is held back,
+/// and by whom (see [`botsim_model::waiting`]).
+/// - Road released ahead of it and a zone request not granted: the zone, with
+///   the robots the policy names.
+/// - At the end of its released route, with more to go: the lift or door another
+///   robot owns, else the release, with the policy's holder.
+pub(crate) fn held_back<P: TrafficPolicy>(
+    reports: &Reports,
+    tasks: &Tasks,
+    lifts: &LiftDesk,
+    doors: &DoorDesk,
+    policy: &P,
+) -> Vec<Option<HeldBack>> {
+    reports
+        .known
+        .iter()
+        .enumerate()
+        .map(|(i, known)| {
+            let state = &known.report.state;
+            let (route, order) = tasks.get(i)?;
+            if route.cancelling
+                || state.order_id.as_ref() != Some(&order.order_id)
+                || !state.is_waiting()
+            {
+                return None;
+            }
+            let at = state.last_step() as usize;
+            let rt = route.released_through;
+            let plan = &route.route;
+            let (reason, blockers) = if at < rt {
+                let asks =
+                    state.zone_requests.iter().flatten().any(|q| {
+                        matches!(q.status, RequestStatus::Requested | RequestStatus::Queued)
+                    });
+                if !asks {
+                    return None;
+                }
+                (WaitReason::Zone, policy.zone_blockers(i))
+            } else if at == rt && rt < plan.last() {
+                if let Some(owner) = lifts.held_by(i, plan, rt) {
+                    (WaitReason::Lift, vec![owner])
+                } else if let Some(owner) = doors.held_by(i, plan, rt) {
+                    (WaitReason::Door, vec![owner])
+                } else {
+                    let holder = policy.blocker(i, plan, rt);
+                    (WaitReason::Release, holder.into_iter().collect())
+                }
+            } else {
+                return None;
+            };
+            Some(HeldBack { reason, blockers })
+        })
+        .collect()
+}
+
+/// Step 16: what is reserved (only if someone watches).
+pub(crate) fn reservations<P: TrafficPolicy>(
+    watched: bool,
+    policy: &P,
+) -> Option<Vec<Reservation>> {
+    watched.then(|| policy.reservations())
+}
+
+/// What the controller does for the dispatcher during step 14: it answers its
+/// questions and carries out its tasks (see [`Control`]).
+struct Orders<'a, P: TrafficPolicy> {
+    reads: Reads<'a>,
+    writes: Writes<'a, P>,
+}
+
+impl<P: TrafficPolicy> Orders<'_, P> {
+    /// Does the route of `task` start at `from` and connect edge by edge, and, for
+    /// a job, lead to its pickup node after `pickup_at` edges and end at its drop
+    /// node?
+    fn connects(&self, from: NodeIdx, task: &Task) -> bool {
+        if task.from != from {
+            return false;
+        }
+        let mut here = from;
+        let mut pickup = (task.pickup_at == 0).then_some(from);
+        for (k, &e) in task.edges.iter().enumerate() {
+            match self.reads.site.graph.edges.get(e) {
+                Some(edge) if edge.start == here => here = edge.end,
+                _ => return false,
+            }
+            if k + 1 == task.pickup_at {
+                pickup = Some(here);
+            }
+        }
+        task.purpose != Purpose::Job || (pickup == Some(task.job.pickup) && here == task.job.drop)
+    }
+
+    /// The route of `task` with its actions.
+    fn plan(&self, task: Task) -> Option<Plan> {
+        let graph = &self.reads.site.graph;
+        match task.purpose {
+            Purpose::Job => Plan::for_edges(graph, task.from, task.edges, task.pickup_at),
+            Purpose::Charge | Purpose::Park => Some(Plan::new(graph, task.from, task.edges)),
+        }
+    }
+
+    /// Place the route of a free robot with the traffic rules and send the order.
+    fn assign(&mut self, i: usize, job: Job, mut plan: Plan, purpose: Purpose) -> Answer {
+        let order_id = OrderId::new(format!("{}-{}", order_prefix(purpose), job.id));
+        let wanted = plan.released_through(0, self.writes.policy.window());
+        let wanted = self.writes.lifts.window(i, &plan, 0, 0, wanted);
+        let wanted = self.writes.doors.window(i, &plan, 0, 0, wanted);
+        let answer = self.writes.policy.place(&Ask {
+            robot: i,
+            state: &self.reads.reports.known[i].report.state,
+            route: &plan,
+            at: 0,
+            released_through: 0,
+            limit: wanted,
+            elapsed: 0.0,
+        });
+        let released_through = answer.through.min(wanted);
+        self.writes.doors.settle(i, released_through);
+        let robot = &self.reads.fixed[i];
+        if let Some(wish) = answer.reroute {
+            let kind = &self.reads.site.types[robot.type_idx];
+            let loaded = self.route_cost(i);
+            let mover = match &loaded {
+                Some(c) => kind.mover_with(c),
+                None => kind.mover(),
+            };
+            if let Some(other) = reroute(
+                &self.reads.site.graph,
+                &wish.avoid,
+                self.writes.lifts,
+                self.writes.doors,
+                &mover,
+                i,
+                &plan,
+                released_through,
+            ) {
+                plan = other;
+                self.writes.policy.route_changed(i, &plan);
+            }
+        }
+        let sent_to = &mut self.writes.sent[i];
+        let header = OrderHeader {
+            robot: robot.no,
+            seq: sent_to.order_seq,
+            time: self.reads.time,
+            order_id: &order_id,
+            order_update_id: 0,
+        };
+        let msg = build_order_with(
+            &self.reads.site.graph,
+            &header,
+            &plan,
+            0,
+            released_through,
+            orientation_of(self.reads.site, robot.type_idx),
+        );
+        sent_to.order_seq += 1;
+        match msg {
+            Some(msg) => {
+                self.writes.out.push(Message::Robot(msg));
+                let state = &self.reads.reports.known[i].report.state;
+                let order = note_sent(
+                    &self.reads.site.graph,
+                    state,
+                    0,
+                    0,
+                    false,
+                    plan.edges.clone(),
+                );
+                let route = ActiveRoute {
+                    route: plan,
+                    released_through,
+                    cancelling: false,
+                };
+                let order = OrderNotes::new(job, purpose, order_id, self.reads.clock, order);
+                self.writes
+                    .tasks
+                    .begin(i, route, order, self.writes.changes);
+                Answer::Taken
+            }
+            // no message can be made of this route
+            None => {
+                self.writes.give_back(i, &plan, released_through);
+                if purpose == Purpose::Job {
+                    self.writes.records.rejected.push(Rejected {
+                        job,
+                        robot: self.reads.names[i].clone(),
+                        reason: ErrorType::ValidationFailure,
+                    });
+                }
+                Answer::Refused
+            }
+        }
+    }
+}
+
+impl<P: TrafficPolicy> Control for Orders<'_, P> {
+    fn node_holder(&self, node: NodeIdx) -> Option<usize> {
+        if node >= self.reads.site.graph.nodes.len() {
+            return None;
+        }
+        self.writes.policy.node_holder(node)
+    }
+
+    fn route_cost(&self, robot: usize) -> Option<Vec<f64>> {
+        let kind = &self.reads.site.types[self.reads.fixed.get(robot)?.type_idx];
+        loaded_cost(
+            &kind.cost,
+            &self.reads.site.graph,
+            &*self.writes.policy,
+            self.reads.weights,
+            self.reads.node_wait,
+            robot,
+        )
+    }
+
+    fn give(&mut self, i: usize, task: Task) -> Answer {
+        let Some(known) = self.reads.reports.known.get(i) else {
+            return Answer::Invalid;
+        };
+        let here = self.reads.reports.node.get(i).copied().flatten();
+        // (nothing new for a robot without a new report)
+        if !known.new || self.writes.tasks.has(i) || !here.is_some_and(|n| self.connects(n, &task))
+        {
+            return Answer::Invalid;
+        }
+        let (job, purpose) = (task.job, task.purpose);
+        match self.plan(task) {
+            Some(plan) => self.assign(i, job, plan, purpose),
+            None => Answer::Invalid,
+        }
+    }
+
+    /// An update of the trip's order from the last released node: the released part
+    /// as before, then the job. Nothing more is released here; that happens in the
+    /// next cycle.
+    fn extend(&mut self, i: usize, task: Task) -> Answer {
+        let Some(known) = self.reads.reports.known.get(i) else {
+            return Answer::Invalid;
+        };
+        let state = &known.report.state;
+        let from = self
+            .writes
+            .tasks
+            .get(i)
+            .filter(|_| known.new)
+            .filter(|(route, order)| {
+                takes_extension(route, order, i, state, self.writes.lifts, self.writes.doors)
+            })
+            .and_then(|(route, _)| route.route.nodes.get(route.released_through));
+        // (a robot does not run the actions of the node an update starts at, so the
+        // pickup must lie beyond it)
+        if task.purpose != Purpose::Job
+            || task.pickup_at == 0
+            || !from.is_some_and(|&n| self.connects(n, &task))
+        {
+            return Answer::Invalid;
+        }
+        let job = task.job;
+        let Some(then) = self.plan(task) else {
+            return Answer::Invalid;
+        };
+        let robot = &self.reads.fixed[i];
+        self.writes.tasks.restart_waiting(i);
+        let Some((route, order)) = self.writes.tasks.get_mut(i) else {
+            return Answer::Invalid;
+        };
+        let from = route.released_through;
+        let plan = route.route.continued(from, then);
+        order.job = job;
+        order.purpose = Purpose::Job;
+        order.assigned = self.reads.clock;
+        order.update_id += 1;
+        let sent_to = &mut self.writes.sent[i];
+        let header = OrderHeader {
+            robot: robot.no,
+            seq: sent_to.order_seq,
+            time: self.reads.time,
+            order_id: &order.order_id,
+            order_update_id: order.update_id,
+        };
+        let msg = build_order_with(
+            &self.reads.site.graph,
+            &header,
+            &plan,
+            from,
+            from,
+            orientation_of(self.reads.site, robot.type_idx),
+        );
+        sent_to.order_seq += 1;
+        match msg {
+            Some(msg) => {
+                self.writes.out.push(Message::Robot(msg));
+                let mut update = note_sent(
+                    &self.reads.site.graph,
+                    state,
+                    order.update_id,
+                    from,
+                    false,
+                    plan.edges[from..].to_vec(),
+                );
+                update.plan_before = self.writes.tasks.set_plan(i, plan, self.writes.changes);
+                if let Some((route, order)) = self.writes.tasks.get_mut(i) {
+                    order.unconfirmed.push_back(update);
+                    self.writes.policy.route_changed(i, &route.route);
+                }
+                Answer::Taken
+            }
+            // no message can be made of this route: cancel the order and give the
+            // job up, as for any refused update (S70)
+            None => {
+                self.writes.cancel_order(
+                    i,
+                    robot.no,
+                    self.reads.time,
+                    ErrorType::ValidationFailure,
+                );
+                Answer::Refused
+            }
+        }
+    }
+
+    fn charge_here(&mut self, i: usize, trip: usize) {
+        let Some(known) = self.reads.reports.known.get(i) else {
+            return;
+        };
+        if known.new && !self.writes.tasks.has(i) {
+            let id = ActionId::new(format!("charge-here-{trip}"));
+            let no = self.reads.fixed[i].no;
+            self.writes
+                .send_instant(i, no, self.reads.time, InstantKind::StartCharging, id);
+        }
+    }
+}
+
+impl<P: TrafficPolicy> Writes<'_, P> {
+    /// The order of a task was refused or cannot be sent: give back any lift or
+    /// door the robot was given, and tell the policy that the route is gone.
+    fn give_back(&mut self, robot: usize, plan: &Plan, released_through: usize) {
+        self.lifts.forget(robot);
+        self.doors.forget(robot);
+        self.policy.route_dropped(robot, plan, released_through);
+    }
+
+    /// Give up the task of `robot` (`name`), which refused its order or an update
+    /// of it with `reason`.
+    fn give_up(
+        &mut self,
+        robot: usize,
+        reason: ErrorType,
+        name: &RobotId,
+        dispatcher: &mut dyn Dispatcher,
+    ) {
+        let Some(ended) = self.tasks.end(robot, self.changes) else {
+            return;
+        };
+        self.give_back(robot, &ended.route.route, ended.route.released_through);
+        let order = ended.order;
+        if order.purpose == Purpose::Job {
+            self.records.rejected.push(Rejected {
+                job: order.job,
+                robot: name.clone(),
+                reason,
+            });
+        }
+        dispatcher.given_up(robot, order.purpose);
+    }
+
+    /// The robot refused an update of its order: tell it to cancel the order (it
+    /// brakes to the next node and stops), and note that the job is to be given up
+    /// once it has stopped (see [`OrderNotes::cancelling`]).
+    fn cancel_order(&mut self, robot: usize, no: RobotNo, time: Millis, reason: ErrorType) {
+        let Some((_, order)) = self.tasks.get(robot) else {
+            return;
+        };
+        let action = ActionId::new(format!("cancel-{}", order.order_id));
+        let kind = InstantKind::CancelOrder { order_id: None };
+        self.send_instant(robot, no, time, kind, action.clone());
+        self.tasks
+            .cancel(robot, Cancelling { reason, action }, self.changes);
+    }
+
+    /// Send one instant action to `robot`, whose number in the messages is `no`.
+    fn send_instant(
+        &mut self,
+        robot: usize,
+        no: RobotNo,
+        time: Millis,
+        kind: InstantKind,
+        id: ActionId,
+    ) {
+        send_instant(self.out, time, no, &mut self.sent[robot], kind, id);
+    }
+}
+
+/// A message to the robot `no`, as the `seq`-th of its kind.
+fn message(no: RobotNo, seq: u32, time: Millis, body: ToRobotBody) -> Message {
+    let header = Header {
+        robot: no,
+        seq,
+        time,
+    };
+    Message::Robot(ToRobot { header, body })
+}
+
+/// Send one instant action to the robot `no`, to which `sent` has been sent.
+fn send_instant(
+    out: &mut Vec<Message>,
+    time: Millis,
+    no: RobotNo,
+    sent: &mut Outgoing,
+    kind: InstantKind,
+    id: ActionId,
+) {
+    let body = ToRobotBody::InstantActions(vec![InstantAction { id, kind }]);
+    out.push(message(no, sent.instant_seq, time, body));
+    sent.instant_seq += 1;
+}
+
+/// The start of the order id of a task.
+fn order_prefix(purpose: Purpose) -> &'static str {
+    match purpose {
+        Purpose::Job => "job",
+        Purpose::Charge => "charge",
+        Purpose::Park => "park",
+    }
+}
+
+/// For an omnidirectional type, the names by which the orders to its robots get
+/// the layout's edge orientations.
+fn orientation_of(site: &Site, type_idx: usize) -> Option<(&str, &str)> {
+    let name = &site.type_names[type_idx];
+    site.types[type_idx]
+        .omnidirectional
+        .then_some((name.manufacturer.as_str(), name.series.as_str()))
+}
+
+/// Is `report` at least as new as `kept`, another report of the same robot? By
+/// the time in the header, then its sequence number.
+fn not_older(report: &FromRobot, kept: &FromRobot) -> bool {
+    (report.header.time, report.header.seq) >= (kept.header.time, kept.header.seq)
+}
+
+/// Can the trip to a parking place that robot `i` is on take a job now (S144)? Its
+/// order is answered and shown by the robot, it is not being cancelled, and the
+/// robot owns no lift or door (those claims depend on the route).
+fn takes_extension(
+    route: &ActiveRoute,
+    order: &OrderNotes,
+    i: usize,
+    state: &State,
+    lifts: &LiftDesk,
+    doors: &DoorDesk,
+) -> bool {
+    order.purpose == Purpose::Park
+        && !route.cancelling
+        && !order.awaiting_ack()
+        && state.order_id.as_ref() == Some(&order.order_id)
+        && !lifts.owns(i)
+        && !doors.owns(i)
+}
+
+/// The note on an order or update that names `edges`, made when the robot reports
+/// `state`.
+fn note_sent(
+    graph: &Graph,
+    state: &State,
+    update_id: u32,
+    released_before: usize,
+    rerouted: bool,
+    edges: Vec<EdgeIdx>,
+) -> Sent {
+    let orientation_errors = orientation_errors(graph, state, &edges);
+    Sent {
+        update_id,
+        released_before,
+        plan_before: None,
+        rerouted,
+        edges,
+        orientation_errors,
+    }
+}
+
+/// Is this an `ORIENTATION_UNREACHABLE` error that names one of `edges`?
+fn names_orientation(graph: &Graph, error: &Error, edges: &[EdgeIdx]) -> bool {
+    error.kind == ErrorKind::Predefined(ErrorType::OrientationUnreachable)
+        && error.references.iter().any(|(key, value)| {
+            &**key == "edgeId"
+                && edges
+                    .iter()
+                    .any(|&e| graph.edges.get(e).is_some_and(|e| *e.id == **value))
+        })
+}
+
+/// How many errors of `state` say that an orientation on one of `edges` cannot be
+/// taken.
+fn orientation_errors(graph: &Graph, state: &State, edges: &[EdgeIdx]) -> usize {
+    state
+        .errors
+        .iter()
+        .filter(|e| names_orientation(graph, e, edges))
+        .count()
+}
+
+/// The error type of an error in `state` that says the robot has refused an order
+/// or update of `order` not yet confirmed: an error that names the order (VDA 5050
+/// puts the `orderId` in the references), or a new `ORIENTATION_UNREACHABLE` error
+/// for an edge sent (it names only the edge).
+fn refusal(graph: &Graph, state: &State, order: &OrderNotes) -> Option<ErrorType> {
+    if order.unconfirmed.is_empty() {
+        return None;
+    }
+    let error = state.errors.iter().find(|e| {
+        e.references
+            .iter()
+            .any(|(key, value)| &**key == "orderId" && &**value == order.order_id.as_str())
+            || order.unconfirmed.iter().any(|s| {
+                names_orientation(graph, e, &s.edges)
+                    && orientation_errors(graph, state, &s.edges) > s.orientation_errors
+            })
+    })?;
+    Some(match error.kind {
+        ErrorKind::Predefined(t) => t,
+        ErrorKind::Other(_) => ErrorType::ValidationFailure,
+    })
+}
+
+/// The route cost of every edge for `robot`, with the penalties of
+/// [`load::loaded_cost`]: this says to the router which edges and nodes the policy
+/// gives to other robots. `None` if both weights are 0.
+fn loaded_cost<P: TrafficPolicy>(
+    cost: &[f64],
+    graph: &Graph,
+    policy: &P,
+    weights: Weights,
+    node_wait: &[f64],
+    robot: usize,
+) -> Option<Vec<f64>> {
+    let other = |h: Option<usize>| h.is_some_and(|h| h != robot);
+    // (who holds what matters only with a load weight)
+    let (edge_held, node_held): (Vec<bool>, Vec<bool>) = if weights.load > 0.0 {
+        (
+            (0..graph.edges.len())
+                .map(|e| other(policy.edge_holder(e)))
+                .collect(),
+            (0..graph.nodes.len())
+                .map(|n| other(policy.node_holder(n)))
+                .collect(),
+        )
+    } else {
+        Default::default()
+    };
+    load::loaded_cost(
+        graph,
+        cost,
+        &Load {
+            load_weight: weights.load,
+            wait_weight: weights.wait,
+            edge_held: &edge_held,
+            node_held: &node_held,
+            node_wait,
+        },
+    )
+}
+
+/// A new route for the rest of the job of `robot`, which stands at plan node `at`
+/// at the end of its released route: it goes to the same places (the nodes of the
+/// rest of the plan that have actions, and the last node) and does the same
+/// actions, but **does not enter a node in `blocked`** (the policy's wish: the
+/// baseline names the nodes other robots hold). `None` if there is no such route, if
+/// the route would change nothing, or if the job uses a lift or a door (those have
+/// their own rules and claims that depend on the route).
+#[allow(clippy::too_many_arguments)]
+fn reroute(
+    graph: &Graph,
+    blocked: &std::collections::HashSet<NodeIdx>,
+    lifts: &LiftDesk,
+    doors: &DoorDesk,
+    mover: &Mover,
+    robot: usize,
+    plan: &Plan,
+    at: usize,
+) -> Option<Plan> {
+    let special = |e| lifts.is_ride(e) || doors.is_guarded(e);
+    if lifts.owns(robot) || doors.owns(robot) || plan.edges[at..].iter().any(|&e| special(e)) {
+        return None;
+    }
+    // no lift ride and no door; the edges the robot's type may drive (S55) and the
+    // turns it can make (S73) are in `mover`
+    let mut nodes = plan.nodes[..=at].to_vec();
+    let mut edges = plan.edges[..at].to_vec();
+    let mut actions = plan.actions[..=at].to_vec();
+    let mut here = plan.nodes[at];
+    // how the robot arrives at `here`: by the edge it has driven (not known at the
+    // very start)
+    let mut arrival = if at > 0 {
+        Arrival::Edge(plan.edges[at - 1])
+    } else {
+        Arrival::Free
+    };
+    for j in at + 1..=plan.last() {
+        if j != plan.last() && plan.actions[j].is_empty() {
+            continue; // not a place the job needs to stop at
+        }
+        let target = plan.nodes[j];
+        for e in plan_path(graph, mover, arrival, here, target, blocked, special)? {
+            edges.push(e);
+            nodes.push(graph.edges[e].end);
+            actions.push(Vec::new());
+            arrival = Arrival::Edge(e);
+        }
+        // (there is at least the node the robot stands on)
+        actions.last_mut()?.extend(plan.actions[j].iter().cloned());
+        here = target;
+    }
+    (edges != plan.edges).then_some(Plan {
+        nodes,
+        edges,
+        actions,
+    })
+}
+
+/// Not driving, and every action is done.
+fn is_idle(state: &State) -> bool {
+    !state.driving
+        && state.route.ahead().is_empty()
+        && state
+            .actions
+            .iter()
+            .all(|a| matches!(a.status, ActionStatus::Finished | ActionStatus::Failed))
+}

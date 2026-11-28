@@ -2,7 +2,10 @@
 //! way: one of what came out ([`of_outbox`]), one of the state it is left in
 //! ([`Controller::state_checksum`](crate::controller::Controller::state_checksum)).
 //! Both are [`Checksum`]s, so they can be compared only between runs of **one
-//! build on one kind of machine**; nothing computes them unless asked.
+//! build on one kind of machine**; nothing computes them unless asked. The
+//! messages one also fits between two builds as long as the types of the outbox,
+//! the checksum and the compiler are the same; the state one changes whenever the
+//! server keeps its state in another way.
 //!
 //! **Messages.** Everything in the [`Outbox`]: each message with all it carries, in
 //! their order, why each robot is held back, and the reservations.
@@ -15,15 +18,17 @@
 //! - the jobs done and refused, the count of new routes, the route weights and the
 //!   waiting averages of the nodes;
 //! - who owns which lift and door, and the sequence numbers of their commands;
+//! - the lists of what the last cycle changed ([`crate::changes`]);
 //! - what the dispatcher and the traffic rules keep
 //!   ([`Dispatcher::checksum`](botsim_dispatcher::Dispatcher::checksum),
 //!   [`TrafficPolicy::checksum`](crate::policy::TrafficPolicy::checksum); one of
 //!   your own that does not say is seen only by what it makes the controller send).
 //!
 //! **Not in it:** what is fixed by the setup (layout, fleet, routing and conflict
-//! tables). So a number is the same although the input differed if the difference
-//! changed nothing that is kept or sent: a report older than the one kept, a field
-//! of a lift state that nothing reads.
+//! tables), and the node each robot stands on, which is kept but follows from its
+//! newest report. So a number is the same although the input differed if the
+//! difference changed nothing that is kept or sent: a report older than the one
+//! kept, a field of a lift state that nothing reads.
 //!
 //! **Cost.** One pass over that state; it grows with the fleet, the length of the
 //! routes, the jobs that wait for a robot and the orders the traffic rules keep,

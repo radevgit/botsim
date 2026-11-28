@@ -36,7 +36,7 @@ use botsim_server::controller::NODE_TOLERANCE;
 use botsim_server::node_grid::NodeGrid;
 use botsim_server::order_builder::Plan;
 use botsim_server::policy::{
-    Ask, Fleet, PolicyRobot, Release, Reroute, RouteView, Setup, TrafficPolicy, ZoneAnswer,
+    ActiveRoute, Ask, Fleet, PolicyRobot, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer,
 };
 
 use crate::conflicts::{ConflictTable, Held};
@@ -409,7 +409,7 @@ impl BaselinePolicy {
         ) else {
             return false;
         };
-        let (route, released) = (work.route, work.released_through);
+        let (route, released) = (&work.route, work.released_through);
         let at = (fleet.robots[h].report.state.last_step() as usize).min(released);
         // the plan index of the last node of the way (where h is, if it has
         // passed what it holds)
@@ -755,8 +755,8 @@ fn stands_still(state: &State) -> bool {
 }
 
 /// The route of robot `i`, if it has one.
-fn route_of<'a>(fleet: &Fleet<'a>, i: usize) -> Option<RouteView<'a>> {
-    fleet.routes.get(i).copied().flatten()
+fn route_of<'a>(fleet: &Fleet<'a>, i: usize) -> Option<&'a ActiveRoute> {
+    fleet.routes.get(i)?.as_ref()
 }
 
 /// Do robots `a` and `b` both go on from `node` to the same next node? `a`
@@ -1069,9 +1069,9 @@ mod tests {
         // H stands with B released; X has waited for B long enough
         policy.release(&ask(0, 1, 1, GIVE_WAY_HOLD_SECONDS + 1.0));
         policy.release(&ask(1, 0, 1, GIVE_WAY_AFTER_SECONDS + 1.0));
-        let view = |route, released_through| {
-            Some(RouteView {
-                route,
+        let view = |route: &Plan, released_through| {
+            Some(ActiveRoute {
+                route: route.clone(),
                 released_through,
                 cancelling: false,
             })
@@ -1168,9 +1168,9 @@ mod tests {
             report(1, standing_at(1.8, 0.85, heading)),
             report(2, standing_at(s_at.0, s_at.1, 0.0)),
         ];
-        let view = |route, released_through| {
-            Some(RouteView {
-                route,
+        let view = |route: &Plan, released_through| {
+            Some(ActiveRoute {
+                route: route.clone(),
                 released_through,
                 cancelling: false,
             })
@@ -1194,7 +1194,7 @@ mod tests {
             }
         }
         let routes = [view(&h_route, 2), view(&x_route, 0), None];
-        fn fleet<'a>(states: &'a [Known], routes: &'a [Option<RouteView<'a>>]) -> Fleet<'a> {
+        fn fleet<'a>(states: &'a [Known], routes: &'a [Option<ActiveRoute>]) -> Fleet<'a> {
             Fleet {
                 now: Millis(0),
                 elapsed: 0.05,

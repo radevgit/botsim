@@ -15,7 +15,9 @@ use botsim::summary::{self, InputRecording, Summary};
 use botsim::traffic_setup;
 use botsim_dispatcher::ChargePolicy;
 use botsim_model::time::Millis;
-use botsim_replay::{Cycle, Dispatch, Reader, Recorder, Rules, Setup, Writer, replay};
+use botsim_replay::{
+    Compare, Cycle, Dispatch, Reader, Recorder, Rules, Setup, Writer, replay, replay_with,
+};
 use botsim_server::cycle::Inbox;
 use botsim_server::policy::TrafficPolicy;
 use botsim_sim::world::World;
@@ -428,6 +430,77 @@ fn a_changed_input_is_reported_at_its_cycle() {
     }
 }
 
+#[test]
+fn a_replay_of_the_messages_only_leaves_the_state_checksum_aside() {
+    for policy in BOTH {
+        let name = format!("messages-{policy:?}");
+        let file = scenario_file(&name, "ring_jobs.toml", |t| lasting(&t, 200));
+        let (setup, cycles) = read(&recorded(&file, policy).1);
+        // as a build that keeps the server's state in another way would write it
+        let mut other = cycles.clone();
+        other.iter_mut().for_each(|c| c.state ^= 1);
+        let bytes = write(&setup, &other);
+        let all = replay(&bytes[..]).unwrap().difference.unwrap();
+        assert_eq!((all.cycle, all.messages, all.state), (1, false, true));
+        let outcome = replay_with(&bytes[..], Compare::Messages).unwrap();
+        assert!(outcome.is_same(), "{policy:?}: {outcome:?}");
+        assert_eq!(outcome.cycles, cycles.len() as u64);
+
+        // other messages are found at their cycle: the first order, which another
+        // job number names differently
+        let job = cycles.iter().position(|c| !c.inbox.jobs.is_empty());
+        let job = job.unwrap();
+        let mut changed = other.clone();
+        changed[job].inbox.jobs[0].id += 1000;
+        let outcome = replay_with(&write(&setup, &changed)[..], Compare::Messages).unwrap();
+        let difference = outcome.difference.unwrap();
+        assert!(difference.cycle > job as u64, "{policy:?}: {difference:?}");
+        assert!(difference.messages && !difference.state);
+        assert_eq!(outcome.cycles, difference.cycle);
+        let mut changed = other.clone();
+        changed[100].messages ^= 1;
+        let outcome = replay_with(&write(&setup, &changed)[..], Compare::Messages).unwrap();
+        let difference = outcome.difference.unwrap();
+        assert_eq!(difference.cycle, 101);
+        assert!(difference.messages && !difference.state);
+
+        // a file that is cut off is still not the same
+        let cut = replay_with(&bytes[..bytes.len() / 2], Compare::Messages).unwrap();
+        assert!(!cut.is_same() && cut.difference.is_none(), "{cut:?}");
+
+        // the command line
+        let recording = file.with_file_name("other.inputs");
+        let recording_text = recording.to_str().unwrap();
+        fs::write(&recording, &bytes).unwrap();
+        let plain = cli(&["--replay", recording_text]);
+        assert_eq!(plain.status.code(), Some(3), "{plain:?}");
+        let report = json(&plain);
+        assert!(report.get("compared").is_none());
+        assert_eq!(report["first_difference"]["state"], true);
+        for args in [
+            ["--replay", recording_text, "--messages-only"],
+            ["--messages-only", "--replay", recording_text],
+        ] {
+            let o = cli(&args);
+            assert_eq!(o.status.code(), Some(0), "{o:?}");
+            let report = json(&o);
+            assert_eq!(report["compared"], "messages");
+            assert_eq!(report["cycles"], 4001);
+            assert_eq!(report["same"], true);
+            assert_eq!(report["complete"], true);
+            assert!(report.get("first_difference").is_none());
+        }
+        fs::write(&recording, write(&setup, &changed)).unwrap();
+        let o = cli(&["--replay", recording_text, "--messages-only"]);
+        assert_eq!(o.status.code(), Some(3), "{o:?}");
+        let report = json(&o);
+        assert_eq!(report["same"], false);
+        assert_eq!(report["first_difference"]["cycle"], 101);
+        assert_eq!(report["first_difference"]["messages"], true);
+        assert_eq!(report["first_difference"]["state"], false);
+    }
+}
+
 fn cli(args: &[&str]) -> Finished {
     Command::new(env!("CARGO_BIN_EXE_botsim"))
         .args(args)
@@ -533,6 +606,9 @@ fn the_command_line_reports_what_it_cannot_replay_or_record() {
         &["--replay", "a", "b"],
         &["--timing", "--replay", "a"],
         &["--replay", "--timing"],
+        &["--replay", "--messages-only"],
+        &["--replay", "a", "--messages-only", "--messages-only"],
+        &["--messages-only", "a"],
         &["--record-inputs"],
         &["--record-inputs", "a"],
         &["--record", "a", "--record-inputs", "a", "s.toml"],

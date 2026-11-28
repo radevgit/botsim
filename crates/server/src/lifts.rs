@@ -41,6 +41,7 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use botsim_link::device::{DeviceHeader, FromLift, LiftCommand, LiftNo, ToLift};
 use botsim_link::message::Millis;
@@ -128,8 +129,9 @@ pub struct LiftDesk {
     lifts: Vec<LiftInfo>,
     /// Layout edge → (lift index, start node, end node) for every ride.
     rides: HashMap<EdgeIdx, (usize, NodeIdx, NodeIdx)>,
-    /// Every ride → the waiting node of its entrance, for the route search.
-    waiting: HashMap<EdgeIdx, Option<NodeIdx>>,
+    /// Every ride → the waiting node of its entrance, for the route search
+    /// (fixed; the controller shares it).
+    waiting: Arc<HashMap<EdgeIdx, Option<NodeIdx>>>,
     owners: Vec<Option<Owner>>,
     /// For each lift, the sequence number of the next command to it.
     seqs: Vec<u32>,
@@ -174,7 +176,7 @@ impl LiftDesk {
             seqs: vec![0; lifts.len()],
             lifts,
             rides,
-            waiting,
+            waiting: Arc::new(waiting),
         }
     }
 
@@ -196,6 +198,11 @@ impl LiftDesk {
     /// none), as the router takes it to plan routes through those nodes.
     pub fn waiting_nodes(&self) -> &HashMap<EdgeIdx, Option<NodeIdx>> {
         &self.waiting
+    }
+
+    /// [`LiftDesk::waiting_nodes`], to keep beside the desk.
+    pub(crate) fn shared_waiting_nodes(&self) -> Arc<HashMap<EdgeIdx, Option<NodeIdx>>> {
+        Arc::clone(&self.waiting)
     }
 
     /// The plan index of the node where a robot must wait for the ride `k` of

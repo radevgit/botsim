@@ -137,8 +137,11 @@ each lift and door by its number.
   from, the time and the inbox of each cycle. `botsim --record-inputs` writes these
   to a file with two checksums per cycle (the outbox, the state left), and
   `botsim --replay` runs the same cycles from that file alone and names the first
-  that differs ([botsim-replay](../crates/replay/README.md)). Same results are
-  promised only for the same build on the same kind of machine.
+  that differs ([botsim-replay](../crates/replay/README.md)); with
+  `--messages-only` it compares the outbox only. Same results are promised only
+  for the same build on the same kind of machine.
+- **What a cycle changed:** the controller lists the robots with a new report and
+  those whose route changed, and nothing else (no lifts, doors, jobs or claims).
 - **Time:** the controller's clock is the latest time it has been given. A time
   that does not advance or goes back counts nothing; a jump counts in full.
   Timeouts are in seconds. A robot's waiting (the metric, the baseline's wait

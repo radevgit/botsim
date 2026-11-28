@@ -16,7 +16,7 @@ botsim [--policy baseline|traffic] [--timing]
        [--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]]
        [--record-inputs <file>]
        <scenario.toml>
-botsim --replay <file>
+botsim --replay <file> [--messages-only]
 ```
 
 | Option | |
@@ -27,7 +27,8 @@ botsim --replay <file>
 | `--record-interval <s>` | simulated seconds between snapshots (default 0.1) |
 | `--geometry <file>` | add walls, racks and shelves to the recording |
 | `--record-inputs <file>` | also record everything the fleet server decides on, to be replayed ([botsim-replay](../replay/README.md)); the summary is the same with or without it. Needs a scenario with `[jobs]` |
-| `--replay <file>` | alone: replay such a file, with no other file, and print JSON |
+| `--replay <file>` | replay such a file, with no other file, and print JSON; the only other option it takes is `--messages-only` |
+| `--messages-only` | with `--replay`: compare what came out of each cycle only, not the server's state |
 
 Exit code: 0 done, 1 error (message on stderr), 2 wrong command line; of a replay
 also 3, it differs from what was recorded.
@@ -55,6 +56,13 @@ cargo run --release -p botsim -- --replay run.inputs
 | `same` | every one of them gave what was recorded |
 | `complete` | the whole file was replayed: it could be read to its end and nothing differed |
 | `first_difference` | only if one differs: `cycle` (from 1), `time_ms`, and whether the `messages` and the `state` differ. The replay stops there |
+| `compared` | only with `--messages-only`: `"messages"` |
+
+With `--messages-only` the server's state is neither computed nor compared, so
+`same` says that every cycle gave the same messages, held-back reasons and
+reservations, and `state` is `false`. It is for a recording made by a build that
+keeps the state in another way, which would differ in the state from the first
+cycle on.
 
 A file that is cut off or damaged further on is replayed up to the break; the JSON
 is printed, then the error (exit 1). A file that is no recording, or in another

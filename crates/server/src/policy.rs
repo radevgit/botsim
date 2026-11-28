@@ -84,11 +84,12 @@ pub struct Setup<'a> {
     pub zones: Option<&'a Zones>,
 }
 
-/// A robot's route as it stands.
-#[derive(Debug, Clone, Copy)]
-pub struct RouteView<'a> {
+/// A robot's route as it stands. The controller keeps one of these for each
+/// robot with a route and shows the policy its own.
+#[derive(Debug, Clone, PartialEq, Hash)]
+pub struct ActiveRoute {
     /// The whole route.
-    pub route: &'a Plan,
+    pub route: Plan,
     /// Index in `route` of the last released node.
     pub released_through: usize,
     /// The order is being cancelled: nothing more will be released.
@@ -105,7 +106,7 @@ pub struct Fleet<'a> {
     /// The newest report of every robot, and whether it arrived in this cycle.
     pub robots: &'a [Known],
     /// `None` for a robot without a route.
-    pub routes: &'a [Option<RouteView<'a>>],
+    pub routes: &'a [Option<ActiveRoute>],
 }
 
 /// The question "how far may this robot's route be released now?".

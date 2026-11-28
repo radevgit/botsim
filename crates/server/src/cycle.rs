@@ -73,6 +73,11 @@
 //! [`Inbox`] of each cycle, so `botsim-replay` writes those down and makes the same
 //! decisions again; [`crate::checksum`] tells whether it did.
 //!
+//! # What a cycle changed
+//!
+//! After a cycle [`crate::changes`] lists the robots that had a new report and
+//! those whose route changed; nothing else is listed.
+//!
 //! # Time
 //!
 //! The time of a cycle is in whole milliseconds since 1970. The controller's

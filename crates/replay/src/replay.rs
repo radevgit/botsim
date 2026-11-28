@@ -37,10 +37,24 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// Did every cycle of the whole file give what was recorded?
+    /// Did every cycle of the whole file give what was recorded (as far as it was
+    /// compared, see [`Compare`])?
     pub fn is_same(&self) -> bool {
         self.difference.is_none() && self.broken.is_none()
     }
+}
+
+/// What a replay compares in each cycle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Compare {
+    /// What came out and the state the controller was left in.
+    #[default]
+    All,
+    /// What came out only. For a recording of a build that keeps the state in
+    /// another way: its state checksums differ although the controller does the
+    /// same. The state checksum is not computed, and [`Difference::state`] is
+    /// `false`.
+    Messages,
 }
 
 /// Make the controller of the recording in `input` and run its cycles, comparing
@@ -49,6 +63,11 @@ impl Outcome {
 /// An error if not even the setup can be used. A file that breaks later is replayed
 /// as far as it can be read ([`Outcome::broken`]).
 pub fn replay<R: Read>(input: R) -> Result<Outcome, Error> {
+    replay_with(input, Compare::All)
+}
+
+/// [`replay`], comparing what `compare` says.
+pub fn replay_with<R: Read>(input: R, compare: Compare) -> Result<Outcome, Error> {
     let mut reader = Reader::new(input)?;
     let mut controller = controller(reader.setup())?;
     let mut outcome = Outcome {
@@ -69,7 +88,7 @@ pub fn replay<R: Read>(input: R) -> Result<Outcome, Error> {
         let outbox = controller.step(cycle.now, cycle.inbox);
         outcome.cycles += 1;
         let messages = checksum::of_outbox(&outbox) != cycle.messages;
-        let state = controller.state_checksum() != cycle.state;
+        let state = compare == Compare::All && controller.state_checksum() != cycle.state;
         if messages || state {
             outcome.difference = Some(Difference {
                 cycle: outcome.cycles,

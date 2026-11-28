@@ -8,14 +8,18 @@
 //! cycle by cycle, the reports of the robots and lifts as data, and gives back the
 //! messages to send (see [`cycle`]), all of them [`botsim_link`]'s.
 
+pub mod changes;
 pub mod checksum;
 pub mod conflicts;
 pub mod controller;
 pub mod cycle;
 pub mod doors;
+mod fleet;
 pub mod lifts;
 pub mod metrics;
 pub mod node_grid;
 pub mod order_builder;
+mod pipeline;
 pub mod policy;
+mod site;
 pub mod traffic_policy;

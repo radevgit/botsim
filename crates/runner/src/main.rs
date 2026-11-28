@@ -4,8 +4,8 @@
 //! run a scenario headless and print the JSON summary on stdout. Errors go to
 //! stderr with exit code 1; a wrong command line gives exit code 2.
 //!
-//! `botsim --replay <file>`: replay the fleet server's inputs recorded by an
-//! earlier run, and say whether it matches (see below).
+//! `botsim --replay <file> [--messages-only]`: replay the fleet server's inputs
+//! recorded by an earlier run, and say whether it matches (see below).
 //!
 //! `--policy` says who decides which robot may go: the bundled baseline rules (the
 //! default) or the traffic module (see `botsim::traffic_setup`). `--timing`
@@ -28,15 +28,21 @@
 //! checksum of what it did. The summary is the same with or without it. It needs a
 //! scenario with `[jobs]`, since only then a server runs.
 //!
-//! `--replay <file>` (alone) makes the server of such a file, with no other file,
-//! runs its cycles and prints JSON: `recorded_with` and `replayed_with` (botsim
-//! versions), `cycles` compared, `same` (all of them gave what was recorded),
-//! `complete` (the file could be read to its end) and, for the first cycle that
-//! differs, `first_difference` with its number (`cycle`, from 1), its `time_ms`
-//! and whether the `messages` and the `state` differ; the replay stops there. Exit
-//! code 0: the same to the end; 3: a cycle differs; 1: the file cannot be read, is
-//! broken or cut off (the cycles before are replayed and printed first). The same
-//! result is promised only for the same build on the same kind of machine.
+//! `--replay <file>` (alone, or with `--messages-only`) makes the server of such
+//! a file, with no other file, runs its cycles and prints JSON: `recorded_with`
+//! and `replayed_with` (botsim versions), `cycles` compared, `same` (all of them
+//! gave what was recorded), `complete` (the file could be read to its end) and,
+//! for the first cycle that differs, `first_difference` with its number (`cycle`,
+//! from 1), its `time_ms` and whether the `messages` and the `state` differ; the
+//! replay stops there. Exit code 0: the same to the end; 3: a cycle differs; 1: the
+//! file cannot be read, is broken or cut off (the cycles before are replayed and
+//! printed first). The same result is promised only for the same build on the same
+//! kind of machine.
+//!
+//! With `--messages-only` the state is neither computed nor compared, only what
+//! came out of each cycle: for a recording of a build that keeps the server's state
+//! in another way. The JSON then also says `"compared": "messages"`, and `same`
+//! and `state` go by that.
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter};
@@ -47,13 +53,13 @@ use botsim::scenario::Scenario;
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
 use botsim_record::{GeometryFile, LayoutLine, LayoutRobot, Recorder};
-use botsim_replay::{Outcome, Rules, VERSION};
+use botsim_replay::{Compare, Outcome, Rules, VERSION};
 use serde::Serialize;
 
 const USAGE: &str = "usage: botsim [--policy baseline|traffic] [--timing] \
 [--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]] \
 [--record-inputs <file>] <scenario.toml>
-       botsim --replay <file>";
+       botsim --replay <file> [--messages-only]";
 
 /// Snapshot interval of a recording, simulated seconds.
 const DEFAULT_RECORD_INTERVAL: f64 = 0.1;
@@ -72,7 +78,7 @@ enum Policy {
 #[derive(Debug)]
 enum Command {
     Run(Options),
-    Replay(PathBuf),
+    Replay(PathBuf, Compare),
 }
 
 #[derive(Debug)]
@@ -90,11 +96,17 @@ struct Options {
 
 fn parse_args(args: &[String]) -> Result<Command, String> {
     if args.iter().any(|a| a == "--replay") {
-        return match args {
+        let mut rest: Vec<&String> = args.iter().collect();
+        let mut compare = Compare::All;
+        if let Some(at) = rest.iter().position(|a| *a == "--messages-only") {
+            rest.remove(at);
+            compare = Compare::Messages;
+        }
+        return match rest[..] {
             [option, file] if option == "--replay" && !file.starts_with("--") => {
-                Ok(Command::Replay(PathBuf::from(file)))
+                Ok(Command::Replay(PathBuf::from(file), compare))
             }
-            _ => Err("--replay needs a file name and no other argument".into()),
+            _ => Err("--replay needs a file name and no other argument but --messages-only".into()),
         };
     }
     let mut policy = Policy::Baseline;
@@ -116,6 +128,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 };
             }
             "--timing" => timing = true,
+            "--messages-only" => return Err("--messages-only needs --replay".into()),
             "--record" => {
                 let value = it.next().ok_or("--record needs a file name")?;
                 record = Some(PathBuf::from(value));
@@ -182,7 +195,7 @@ fn main() -> ExitCode {
             println!("{json}");
             ExitCode::SUCCESS
         }),
-        Command::Replay(file) => replay(file),
+        Command::Replay(file, compare) => replay(file, *compare),
     };
     result.unwrap_or_else(|message| {
         eprintln!("error: {message}");
@@ -195,6 +208,9 @@ fn main() -> ExitCode {
 struct ReplayReport<'a> {
     recorded_with: &'a str,
     replayed_with: &'a str,
+    /// Only with `--messages-only`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compared: Option<&'static str>,
     cycles: u64,
     same: bool,
     complete: bool,
@@ -210,7 +226,7 @@ struct DifferenceReport {
     state: bool,
 }
 
-fn replay(file: &Path) -> Result<ExitCode, String> {
+fn replay(file: &Path, compare: Compare) -> Result<ExitCode, String> {
     let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
     let input = File::open(file).map_err(|e| failed(&e))?;
     let Outcome {
@@ -218,13 +234,14 @@ fn replay(file: &Path) -> Result<ExitCode, String> {
         cycles,
         difference,
         broken,
-    } = botsim_replay::replay(BufReader::new(input)).map_err(|e| failed(&e))?;
+    } = botsim_replay::replay_with(BufReader::new(input), compare).map_err(|e| failed(&e))?;
     if recorded_with != VERSION {
         eprintln!("note: recorded with botsim {recorded_with}, replayed with {VERSION}");
     }
     let report = ReplayReport {
         recorded_with: &recorded_with,
         replayed_with: VERSION,
+        compared: (compare == Compare::Messages).then_some("messages"),
         cycles,
         same: difference.is_none(),
         complete: broken.is_none() && difference.is_none(),

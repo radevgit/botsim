@@ -11,7 +11,8 @@
 //!
 //! - **Record:** [`Recorder`] runs each cycle of a controller made by
 //!   [`controller`] and writes it down.
-//! - **Replay:** [`replay`] makes the controller of a file and runs its cycles.
+//! - **Replay:** [`replay`] makes the controller of a file and runs its cycles;
+//!   [`replay_with`] can leave the state checksum aside ([`Compare::Messages`]).
 //! - **Read or rewrite a file:** [`Reader`] and [`Writer`].
 //!
 //! The same decisions are promised only for **the same build on the same kind of
@@ -54,7 +55,7 @@ pub mod setup;
 
 pub use file::{Cycle, Reader, VERSION, Writer};
 pub use record::Recorder;
-pub use replay::{Difference, Outcome, replay};
+pub use replay::{Compare, Difference, Outcome, replay, replay_with};
 pub use setup::{Call, Dispatch, Rules, Setup, apply, controller};
 
 /// Why a recording cannot be written or replayed.
