@@ -19,6 +19,10 @@
 //! release query takes more when it can. The order then guarantees no collision,
 //! but not that robots waiting at the ends of their parts will all get on.
 //!
+//! **A claim horizon** ([`Claims`], off unless asked for) limits how far beyond
+//! what is released a part reaches, and taking more then keeps the places the
+//! robot holds in the order. The rules and what they change: `horizon.rs`.
+//!
 //! **Rings** (D3, after IJRR). A standing robot waits for others: at the end of the
 //! part taken, wanting to go on, for the holder of its next node, or for those who
 //! keep the rest from being taken; inside the part, its next node held back by the
@@ -61,6 +65,9 @@ use crate::spots::{Piece, Spots};
 
 #[cfg(test)]
 pub(crate) mod by_loop;
+mod horizon;
+
+pub use horizon::Claims;
 
 /// "Cannot place this route": what another route should keep clear of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -188,6 +195,8 @@ impl From<UnknownName> for NotAdded {
 #[derive(Debug, Clone)]
 pub struct Traffic {
     spots: Spots,
+    /// How far ahead routes are taken.
+    claims: Claims,
     graph: OrderGraph,
     /// By robot number.
     routes: Vec<Route>,
@@ -254,12 +263,13 @@ struct Asked {
 }
 
 /// By what changes: the order graph, the routes and what is kept of attempts, not
-/// the spots. Two runs of one build can be compared by it.
+/// the spots or the claims. Two runs of one build can be compared by it.
 impl Hash for Traffic {
     fn hash<H: Hasher>(&self, h: &mut H) {
         let Traffic {
             // (fixed when the module is made)
             spots: _,
+            claims: _,
             graph,
             routes,
             refused,
@@ -312,6 +322,7 @@ impl Traffic {
     pub fn new(spots: Spots) -> Traffic {
         Traffic {
             spots,
+            claims: Claims::default(),
             graph: OrderGraph::new(),
             routes: Vec::new(),
             refused: BTreeMap::new(),
@@ -549,11 +560,16 @@ impl Traffic {
     }
 
     /// Take more of the route the robot wants, if that can be done now: as by
-    /// [`change`](Traffic::change), if it gets further than what is taken.
-    /// Otherwise nothing changes but what [`refused_by`](Traffic::refused_by) says.
-    /// After a failure it tries again only once that may end otherwise
-    /// ([`crate::retry`]).
+    /// [`change`](Traffic::change), if it gets further than what is taken; under a
+    /// claim horizon by adding to the part taken (`horizon.rs`), if that reaches
+    /// further. Otherwise nothing changes but what
+    /// [`refused_by`](Traffic::refused_by) says. After a failure it tries again only
+    /// once that may end otherwise ([`crate::retry`]).
     fn take_more(&mut self, robot: usize) {
+        // under a horizon there is nothing to try while it ends where the part does
+        if self.claims.horizon.is_some() && !self.may_extend(robot) {
+            return;
+        }
         if self.stands(self.failed_take.get(&robot)) {
             #[cfg(test)]
             self.check_skipped(|t| t.try_take_more(robot, &mut Failed::default()));
@@ -573,6 +589,9 @@ impl Traffic {
     /// The attempt of [`take_more`](Traffic::take_more); `true` if it got further.
     /// Notes in `failed` the passes of others it looks at.
     fn try_take_more(&mut self, robot: usize, failed: &mut Failed) -> bool {
+        if self.claims.horizon.is_some() {
+            return self.try_extend(robot, failed);
+        }
         let Some(whole) = self.wanted.get(&robot).cloned() else {
             return false;
         };
@@ -1150,10 +1169,11 @@ impl Traffic {
 
     /// [`place`](Traffic::place) the route, or, where the whole one cannot be, as
     /// far as it can: cut before the first piece that is to blame, again and again
-    /// (not necessarily the longest part there is). `graph` knows the whole length.
+    /// (not necessarily the longest part there is). Under a claim horizon the first
+    /// part tried reaches only as far as that says. `graph` knows the whole length.
     /// Returns the graph, the route as taken, and the robots that keep the next
-    /// piece from being taken; none if it is taken whole. An error if nothing
-    /// beyond what the robot holds can be taken. `failed` is for
+    /// piece from being taken; none if it is taken as far as tried first. An error
+    /// if nothing beyond what the robot holds can be taken. `failed` is for
     /// [`place`](Traffic::place).
     fn place_far(
         &self,
@@ -1163,7 +1183,7 @@ impl Traffic {
         failed: &mut Failed,
     ) -> Result<(OrderGraph, Route, Vec<usize>), Blocked> {
         let held = graph.released(robot).unwrap_or(0);
-        let mut end = route.pieces().len() / 2;
+        let mut end = self.part_end(&route, held);
         // why the whole route is not taken
         let mut why = None;
         // who keeps the shortest part that failed from being taken
@@ -1185,9 +1205,10 @@ impl Traffic {
             by = blocked.by;
             // the node before the first piece that is to blame; each time an
             // earlier one, as that piece is on the part tried
-            match blocked.first.map(|piece| piece.saturating_sub(1) / 2) {
-                Some(node) if node > held => end = node,
-                _ => break,
+            let node = blocked.first.map(|piece| piece.saturating_sub(1) / 2);
+            match node.and_then(|node| self.shorter_end(&route, node, held)) {
+                Some(node) => end = node,
+                None => break,
             }
         }
         Err(Blocked {

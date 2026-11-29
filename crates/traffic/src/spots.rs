@@ -80,6 +80,8 @@ pub struct Spots {
     listed: BTreeMap<(usize, usize, usize), BTreeSet<usize>>,
     /// (zone set id, zone id) → by type name, the pieces inside the zone.
     zones: BTreeMap<(String, String), Inside>,
+    /// The nodes inside a two-way single-lane stretch.
+    stretches: BTreeSet<Piece>,
 }
 
 /// By robot type, the pieces on which a robot of that type is inside a zone.
@@ -93,6 +95,7 @@ impl Spots {
             index: BTreeMap::new(),
             listed: BTreeMap::new(),
             zones: BTreeMap::new(),
+            stretches: inside_stretches(lif),
         };
         for (i, name) in map.types.iter().enumerate() {
             spots.types.insert(name.clone(), i);
@@ -172,6 +175,22 @@ impl Spots {
             .collect();
         self.zones.insert(id, inside);
         Ok(())
+    }
+
+    /// Is this a node inside a two-way single-lane stretch of the layout: one with
+    /// exactly two neighbouring nodes, joined to each of them by edges both ways
+    /// (for whichever robot types)? Two robots that enter such a stretch from its
+    /// two ends cannot pass each other. A stretch that is a single edge has no node
+    /// inside. `false` for an edge or an unknown node.
+    pub fn inside_stretch(&self, piece: &Piece) -> bool {
+        self.stretches.contains(piece)
+    }
+
+    /// For random cases, whose layouts have no stretch of their own: take these as
+    /// the nodes inside stretches.
+    #[cfg(test)]
+    pub(crate) fn set_stretches(&mut self, nodes: BTreeSet<Piece>) {
+        self.stretches = nodes;
     }
 
     /// The pieces inside a zone, by type name; `None` for an unknown zone.
@@ -293,6 +312,32 @@ impl Spots {
     }
 }
 
+/// The nodes [`Spots::inside_stretch`] names.
+fn inside_stretches(lif: &Lif) -> BTreeSet<Piece> {
+    let layouts = lif.origins.iter().flat_map(|o| &o.layouts);
+    let edges: BTreeSet<(&str, &str)> = layouts
+        .flat_map(|l| &l.edges)
+        .map(|e| (e.start_node_id.as_str(), e.end_node_id.as_str()))
+        .collect();
+    let mut beside: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for &(a, b) in &edges {
+        if a != b {
+            beside.entry(a).or_default().insert(b);
+            beside.entry(b).or_default().insert(a);
+        }
+    }
+    beside
+        .into_iter()
+        .filter(|(node, others)| {
+            others.len() == 2
+                && others.iter().all(|&other| {
+                    edges.contains(&(*node, other)) && edges.contains(&(other, *node))
+                })
+        })
+        .map(|(node, _)| Piece::Node(node.to_string()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,6 +347,40 @@ mod tests {
     /// Two edges without a common node: E1 from A to B, E2 from C to D.
     fn layout() -> Lif {
         lif(&["A", "B", "C", "D"], &[("E1", "A", "B"), ("E2", "C", "D")])
+    }
+
+    #[test]
+    fn only_nodes_between_two_two_way_links_are_inside_a_stretch() {
+        // a two-way line A - B - C - D, one way from D to E; F is a crossing of
+        // two-way links to D, G and H
+        let layout = lif(
+            &["A", "B", "C", "D", "E", "F", "G", "H"],
+            &[
+                ("AB", "A", "B"),
+                ("BA", "B", "A"),
+                ("BC", "B", "C"),
+                ("CB", "C", "B"),
+                ("CD", "C", "D"),
+                ("DC", "D", "C"),
+                ("DE", "D", "E"),
+                ("DF", "D", "F"),
+                ("FD", "F", "D"),
+                ("FG", "F", "G"),
+                ("GF", "G", "F"),
+                ("FH", "F", "H"),
+                ("HF", "H", "F"),
+                // G has two neighbours, one of them one way only
+                ("GE", "G", "E"),
+            ],
+        );
+        let spots = Spots::new(&layout, &empty_map()).expect("setup");
+        let inside: Vec<&str> = ["A", "B", "C", "D", "E", "F", "G", "H"]
+            .into_iter()
+            .filter(|id| spots.inside_stretch(&node(id)))
+            .collect();
+        assert_eq!(inside, ["B", "C"]);
+        assert!(!spots.inside_stretch(&edge("BC")));
+        assert!(!spots.inside_stretch(&node("Z")));
     }
 
     #[test]

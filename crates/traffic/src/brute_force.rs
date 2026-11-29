@@ -7,12 +7,13 @@
 //! check, so it shares only the groups with the code under test.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 
 use crate::graph::{Before, Pass};
 use crate::groups::{Route, group_where, groups_where};
 use crate::spots::{Piece, Spots};
 use crate::testing::{SMALL, edge_pair, empty_map, lif, route};
-use crate::traffic::{Cancel, NotAdded, Report, Retry, Traffic, by_loop};
+use crate::traffic::{Cancel, Claims, NotAdded, Report, Retry, Traffic, by_loop};
 
 /// Cases of the test that always runs, and of the long one.
 const CASES: u64 = 5_000;
@@ -147,7 +148,7 @@ fn walk(random: &mut Random, nodes: &[String], mut through: Vec<usize>, longer: 
 }
 
 /// What the test knows of the robots: route lengths and how far they are.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Fleet {
     routes: Vec<Route>,
     reached: Vec<usize>,
@@ -719,14 +720,274 @@ fn a_new_order_agrees_with_brute_force() {
     compare_known(CASES, new_order_case);
 }
 
+/// The random spots, with every second node inside a stretch if the claims keep
+/// stretches whole.
+fn with_stretches(mut spots: Spots, nodes: &[String], claims: Claims) -> Spots {
+    if claims.whole_stretches {
+        let every = nodes.iter().step_by(2).cloned().map(Piece::Node);
+        spots.set_stretches(every.collect());
+    }
+    spots
+}
+
+/// Where the longest part may end that the claims allow a robot released up to node
+/// `released` on `route`; worked out apart from the module.
+fn furthest_end(spots: &Spots, claims: Claims, route: &Route, released: usize) -> usize {
+    let whole = route.pieces().len() / 2;
+    let Some(horizon) = claims.horizon else {
+        return whole;
+    };
+    let mut end = whole.min(released + horizon.get());
+    while claims.whole_stretches && end < whole && spots.inside_stretch(&route.pieces()[2 * end]) {
+        end += 1;
+    }
+    end
+}
+
+/// What every state under a horizon must keep: no part ends beyond what the claims
+/// allow, nor, beyond what is released, inside a stretch kept whole; and every
+/// conflict between two parts, neither pass over, has an order, unless both are
+/// released (robots that stand in conflicting places already). `offered` is the
+/// route each robot was offered last, the fleet's routes are the parts taken.
+fn check_claims(
+    seed: u64,
+    traffic: &Traffic,
+    spots: &Spots,
+    claims: Claims,
+    fleet: &Fleet,
+    offered: &[Route],
+) {
+    if claims.horizon.is_none() {
+        return;
+    }
+    for (a, whole) in offered.iter().enumerate() {
+        let (end, released) = (fleet.last(a), fleet.released[a]);
+        let furthest = furthest_end(spots, claims, whole, released);
+        assert!(
+            end <= furthest.max(released),
+            "seed {seed}: robot {a} too far"
+        );
+        let inside = claims.whole_stretches
+            && end < whole.pieces().len() / 2
+            && spots.inside_stretch(&whole.pieces()[2 * end]);
+        assert!(
+            end == released || !inside,
+            "seed {seed}: robot {a} ends inside a stretch"
+        );
+        for b in 0..a {
+            let live = |p, q| {
+                let graph = traffic.graph();
+                !graph.has_left(Pass { robot: a, piece: p })
+                    && !graph.has_left(Pass { robot: b, piece: q })
+            };
+            let groups = groups_where(spots, &fleet.routes[a], &fleet.routes[b], live);
+            for (p, q) in groups.expect("known names").into_iter().flatten() {
+                let (x, y) = (Pass { robot: a, piece: p }, Pass { robot: b, piece: q });
+                let graph = traffic.graph();
+                assert!(
+                    graph.is_ordered(&Before { first: x, then: y })
+                        || graph.is_ordered(&Before { first: y, then: x })
+                        || (graph.is_released(x) && graph.is_released(y)),
+                    "seed {seed}: no order between {x:?} and {y:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The pieces that robot `r`, released further just now from node `from`, has got
+/// conflict with none another robot holds.
+fn check_given(seed: u64, traffic: &Traffic, spots: &Spots, fleet: &Fleet, r: usize, from: usize) {
+    let to = traffic.graph().released(r).expect("a robot");
+    let mine = &fleet.routes[r];
+    for p in 2 * from + 1..=2 * to {
+        let piece = &mine.pieces()[p];
+        for (other, theirs) in fleet.routes.iter().enumerate() {
+            if other == r {
+                continue;
+            }
+            for q in 0..=2 * fleet.released[other] {
+                if fleet.has_left(Pass {
+                    robot: other,
+                    piece: q,
+                }) {
+                    continue;
+                }
+                let held = &theirs.pieces()[q];
+                assert_eq!(
+                    spots.conflict(mine.type_name(), piece, theirs.type_name(), held),
+                    Some(false),
+                    "seed {seed}: robot {r} gets {piece} while robot {other} holds {held}"
+                );
+            }
+        }
+    }
+}
+
+/// How often each kind of longer part under a horizon came up.
+#[derive(Debug, Default)]
+struct Further {
+    /// Taken as far as the claims allow, less far, and not at all.
+    whole: usize,
+    part: usize,
+    refused: usize,
+    /// With a group ordered one way that the rest has to follow: the robot waiting,
+    /// and going first; and with new pieces joining runs ordered both ways.
+    follows_them: usize,
+    follows_it: usize,
+    joins: usize,
+    left_out: usize,
+}
+
+/// As [`choices`], for a longer part under a horizon: in a group some of whose
+/// conflicts have an order, the others get that direction, or there is no choice.
+/// With each group, which of the two ways it may go.
+fn further_choices(
+    spots: &Spots,
+    fleet: &Fleet,
+    robot: usize,
+    kept: &BTreeSet<Before>,
+    seen: &mut Further,
+) -> (Vec<[Vec<Before>; 2]>, Vec<[bool; 2]>) {
+    let pass = |robot, piece| Pass { robot, piece };
+    let (mut groups, mut ways) = (Vec::new(), Vec::new());
+    for (other, theirs) in fleet.routes.iter().enumerate() {
+        if other == robot {
+            continue;
+        }
+        let found = groups_where(spots, theirs, &fleet.routes[robot], |q, p| {
+            !fleet.has_left(pass(other, q)) && !fleet.has_left(pass(robot, p))
+        })
+        .expect("known names");
+        for group in found {
+            let (mut waits, mut first) = (Vec::new(), Vec::new());
+            let (mut they_go, mut it_goes) = (false, false);
+            for (q, p) in group {
+                let (a, b) = (pass(other, q), pass(robot, p));
+                let waiting = Before { first: a, then: b };
+                let going = Before { first: b, then: a };
+                they_go |= kept.contains(&waiting);
+                it_goes |= kept.contains(&going);
+                if !kept.contains(&waiting) && !kept.contains(&going) {
+                    waits.push(waiting);
+                    first.push(going);
+                }
+            }
+            if !waits.is_empty() {
+                seen.follows_them += usize::from(they_go && !it_goes);
+                seen.follows_it += usize::from(it_goes && !they_go);
+                seen.joins += usize::from(they_go && it_goes);
+                groups.push([waits, first]);
+                ways.push([!it_goes, !they_go]);
+            }
+        }
+    }
+    (groups, ways)
+}
+
+/// What one release without a further node, which only takes more of a route, does
+/// under a horizon: against every choice there is. `longest` is the route of robot
+/// `r` as far as the claims allow, further than what is taken. The orders there are
+/// all stay. The part taken has an order for each conflict that had none, and the
+/// robot goes first in none of the groups where it could wait. Where it takes less
+/// than the claims allow, there must be no choice for as far as they allow; that no
+/// longer part than the one taken could be is **not** checked.
+fn further_case(
+    seed: u64,
+    traffic: &Traffic,
+    spots: &Spots,
+    fleet: &Fleet,
+    longest: &Route,
+    r: usize,
+    seen: &mut Further,
+) {
+    let (end, released) = (fleet.last(r), fleet.released[r]);
+    let target = longest.pieces().len() / 2;
+    let kept = traffic.graph().orders();
+    let old: Vec<Before> = kept.iter().copied().collect();
+    let mut trial = traffic.clone();
+    by_loop::uncounted(|| trial.release(r, released)).expect("a robot");
+    let taken_to = trial.route_end(r).expect("a robot");
+    let orders = trial.graph().orders();
+    assert!(orders.is_superset(&kept), "seed {seed}: a place is lost");
+
+    let up_to = |node: usize| {
+        let mut longer = fleet.clone();
+        longer.routes[r] = longest.clone();
+        longer.routes[r].cut(node);
+        longer
+    };
+    let judge = |fleet: &Fleet, seen: &mut Further| {
+        let (groups, ways) = further_choices(spots, fleet, r, &kept, seen);
+        (groups.len() <= MOST_GROUPS).then(|| {
+            let valid: Vec<usize> = valid(fleet, &old, &groups)
+                .into_iter()
+                .filter(|mask| ways.iter().enumerate().all(|(i, way)| way[(mask >> i) & 1]))
+                .collect();
+            (groups, valid)
+        })
+    };
+    let Some((mut groups, mut valid_there)) = judge(&up_to(target), seen) else {
+        seen.left_out += 1;
+        return;
+    };
+    assert!(taken_to >= end && taken_to <= target, "seed {seed}");
+    if taken_to < target {
+        assert!(
+            valid_there.is_empty(),
+            "seed {seed}: missed {valid_there:?}"
+        );
+        if taken_to == end {
+            assert_eq!(orders, kept, "seed {seed}: orders without a longer part");
+            seen.refused += 1;
+            return;
+        }
+        let Some(shorter) = judge(&up_to(taken_to), &mut Further::default()) else {
+            seen.left_out += 1;
+            return;
+        };
+        (groups, valid_there) = shorter;
+        seen.part += 1;
+    } else {
+        seen.whole += 1;
+    }
+    let mut expected = kept.clone();
+    let mut mask = 0;
+    for (i, [waits, first]) in groups.iter().enumerate() {
+        let has = |group: &[Before]| group.iter().all(|o| orders.contains(o));
+        assert!(
+            has(waits) != has(first),
+            "seed {seed}: group {i} not ordered"
+        );
+        if has(first) {
+            mask |= 1 << i;
+            expected.extend(first);
+        } else {
+            expected.extend(waits);
+        }
+    }
+    assert_eq!(orders, expected, "seed {seed}: other orders than chosen");
+    assert!(
+        valid_there.contains(&mask),
+        "seed {seed}: invalid placement"
+    );
+    assert!(
+        valid_there.iter().all(|v| v & mask == mask),
+        "seed {seed}: went first without need, {mask:b} of {valid_there:?}"
+    );
+}
+
 /// Robots that ask for releases again and again, between whatever else happens to
 /// them; returns how many attempts the module would have skipped. In tests it makes
-/// those all the same and panics if one succeeds or changes something.
-fn releases_between_changes(seed: u64) -> usize {
+/// those all the same and panics if one succeeds or changes something. No release
+/// gives a piece that conflicts with a held one. Under a horizon the claims are
+/// checked after every step, and every longer part against every choice.
+fn releases_between_changes(seed: u64, claims: Claims, seen: &mut Further) -> usize {
     let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let nodes: Vec<String> = (0..6 + random.below(7)).map(|i| format!("N{i}")).collect();
-    let spots = random_spots(&mut random, &nodes);
-    let mut traffic = Traffic::new(spots);
+    let spots = with_stretches(random_spots(&mut random, &nodes), &nodes, claims);
+    let mut traffic = Traffic::new(spots.clone());
+    traffic.set_claims(claims);
     let mut fleet = Fleet::default();
     // the route each robot was offered last; the module has a first part of it
     let mut offered: Vec<Route> = Vec::new();
@@ -783,11 +1044,24 @@ fn releases_between_changes(seed: u64) -> usize {
                     assert_eq!(traffic.cycle_start(&[report]), [], "seed {seed}");
                 }
                 9 => {
-                    traffic.give_next(r);
+                    let from = fleet.released[r];
+                    if traffic.give_next(r) {
+                        fleet.routes[r] = taken(&traffic, r, offered[r].clone());
+                        check_given(seed, &traffic, &spots, &fleet, r, from);
+                    }
                 }
                 _ => {
-                    let limit = fleet.released[r] + random.below(3);
+                    let from = fleet.released[r];
+                    let limit = from + random.below(3);
+                    let target = furthest_end(&spots, claims, &offered[r], from);
+                    if claims.horizon.is_some() && target > fleet.last(r) {
+                        let mut longest = offered[r].clone();
+                        longest.cut(target);
+                        further_case(seed, &traffic, &spots, &fleet, &longest, r, seen);
+                    }
                     assert!(traffic.release(r, limit).is_some());
+                    fleet.routes[r] = taken(&traffic, r, offered[r].clone());
+                    check_given(seed, &traffic, &spots, &fleet, r, from);
                 }
             }
         }
@@ -796,14 +1070,84 @@ fn releases_between_changes(seed: u64) -> usize {
             fleet.released[r] = traffic.graph().released(r).expect("a robot");
             fleet.routes[r] = taken(&traffic, r, route.clone());
         }
+        check_claims(seed, &traffic, &spots, claims, &fleet, &offered);
     }
     traffic.skipped()
 }
 
 #[test]
 fn a_skipped_attempt_would_fail_again() {
-    let skipped: usize = (0..CASES / 5).map(releases_between_changes).sum();
+    let mut seen = Further::default();
+    let skipped: usize = (0..CASES / 5)
+        .map(|seed| releases_between_changes(seed, Claims::default(), &mut seen))
+        .sum();
     assert!(skipped > 20_000, "only {skipped} to check");
+}
+
+/// The claims the random fleets are driven with.
+fn claims_to_try() -> impl Iterator<Item = Claims> {
+    [1, 2, 3, 5].into_iter().flat_map(|nodes| {
+        [false, true].map(|whole_stretches| Claims {
+            horizon: NonZeroUsize::new(nodes),
+            whole_stretches,
+        })
+    })
+}
+
+/// Under a horizon no release gives a piece that conflicts with a held one, every
+/// conflict between taken parts has an order, no part ends beyond what the claims
+/// allow, places held are kept when a part grows, a longer part agrees with trying
+/// every choice, and a skipped attempt would fail and change nothing.
+#[test]
+fn releases_under_a_horizon() {
+    let mut seen = Further::default();
+    let mut skipped = 0;
+    for claims in claims_to_try() {
+        for seed in 0..CASES / 20 {
+            skipped += releases_between_changes(seed, claims, &mut seen);
+        }
+    }
+    println!("{skipped} skipped; {seen:?}");
+    // (new pieces that join runs of opposite orders, `joins`, come up in none of
+    // these cases)
+    let counts = [
+        seen.whole,
+        seen.part,
+        seen.refused,
+        seen.follows_them,
+        seen.follows_it,
+    ];
+    assert!(counts.iter().all(|&times| times > 100), "{seen:?}");
+    assert!(seen.left_out < seen.whole / 100, "{seen:?}");
+    assert!(skipped > 20_000, "only {skipped} to check");
+}
+
+/// Under a horizon, skipping attempts comes to the same as making them all; and
+/// every longer part is ordered as the plain way orders it ([`by_loop`]).
+#[test]
+fn skipping_under_a_horizon_comes_to_the_same_as_trying_always() {
+    by_loop::take_counts();
+    let mut seen = Compared::default();
+    for claims in claims_to_try() {
+        for setting in [&MIXED, &LONG, &TURNING] {
+            let setting = Setting { claims, ..*setting };
+            for seed in 0..setting.cases / 4 {
+                skipping_against_always(&setting, seed, &mut seen);
+            }
+        }
+    }
+    let counts = by_loop::take_counts();
+    println!("{seen:?}\n{counts:?}");
+    assert!(seen.taken_more > 100 && seen.rings > 100, "{seen:?}");
+    assert!(seen.skipped > 50_000, "{seen:?}");
+    let often = [
+        counts.further[0],
+        counts.further_fixed_closes,
+        counts.further_refused_turning,
+    ];
+    assert!(often.iter().all(|&times| times > 10), "{counts:?}");
+    // a longer part with a group turned round is rare
+    assert!(counts.further[1] > 0, "{counts:?}");
 }
 
 /// How often each kind of thing came up in [`skipping_against_always`].
@@ -854,6 +1198,7 @@ impl Pair {
 
 /// What fleets are compared. Of nodes and robots: the fewest, and how many
 /// numbers from there on.
+#[derive(Clone, Copy)]
 struct Setting {
     nodes: (usize, usize),
     robots: (usize, usize),
@@ -861,7 +1206,14 @@ struct Setting {
     longer: usize,
     steps: usize,
     cases: u64,
+    claims: Claims,
 }
+
+/// No limit to how far routes are taken.
+const NO_LIMIT: Claims = Claims {
+    horizon: None,
+    whole_stretches: false,
+};
 
 /// Fleets of many sizes.
 const MIXED: Setting = Setting {
@@ -870,6 +1222,7 @@ const MIXED: Setting = Setting {
     longer: 0,
     steps: 300,
     cases: CASES / 20,
+    claims: NO_LIMIT,
 };
 
 /// Long routes over many nodes: long chains of orders, along which a search for
@@ -880,6 +1233,7 @@ const LONG: Setting = Setting {
     longer: 14,
     steps: 200,
     cases: CASES / 50,
+    claims: NO_LIMIT,
 };
 
 /// Robots that drive on, ask for releases again and again, have their routes
@@ -891,11 +1245,14 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
     let nodes: Vec<String> = (0..fewest + random.below(more))
         .map(|i| format!("N{i}"))
         .collect();
-    let spots = random_spots(&mut random, &nodes);
+    let claims = setting.claims;
+    let spots = with_stretches(random_spots(&mut random, &nodes), &nodes, claims);
     let mut pair = Pair {
         skips: Traffic::new(spots.clone()),
-        always: Traffic::new(spots),
+        always: Traffic::new(spots.clone()),
     };
+    pair.skips.set_claims(claims);
+    pair.always.set_claims(claims);
     pair.skips.set_retry(Retry::AsBuilt);
     pair.always.set_retry(Retry::Always);
     let (fewest, more) = setting.robots;
@@ -1039,6 +1396,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
             fleet.routes[r] = taken(&pair.skips, r, route.clone());
         }
         assert_eq!(pair.skips.state(), pair.always.state(), "seed {seed}");
+        check_claims(seed, &pair.skips, &spots, claims, &fleet, &offered);
         let rings = pair.ask(seed, |t| t.waiting_on_rings());
         seen.rings += usize::from(!rings.is_empty());
     }
@@ -1080,6 +1438,7 @@ const TURNING: Setting = Setting {
     longer: 14,
     steps: 200,
     cases: CASES / 50,
+    claims: NO_LIMIT,
 };
 
 /// Every placement in every test is compared with the plain way of one search for

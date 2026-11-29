@@ -13,6 +13,7 @@ cargo run --release -p botsim -- scenarios/ring_jobs.toml
 
 ```
 botsim [--policy baseline|traffic] [--timing]
+       [--claim-horizon <nodes>|none] [--claim-whole-stretches]
        [--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]]
        [--record-inputs <file>]
        <scenario.toml>
@@ -23,6 +24,8 @@ botsim --replay <file> [--messages-only]
 |---|---|
 | `--policy` | who decides which robot may go: the [bundled baseline](../baseline/README.md) (default) or the traffic module (`botsim-traffic`). The traffic module does not answer RELEASE zone requests yet |
 | `--timing` | add the real time the controller took per step (differs between runs); not with `--policy traffic` yet |
+| `--claim-horizon <nodes>` | traffic module only: take a robot's route into the passing order at most this many nodes beyond the last released one (at least 1), or `none` for no limit; instead of the scenario's `claim_horizon` |
+| `--claim-whole-stretches` | with a horizon: no taken part ends inside a two-way single-lane stretch (scenario: `claim_whole_stretches`) |
 | `--record <file>` | also write a recording (JSON Lines) for the [viewer](../viewer/README.md) and the [PNG exporter](../export/README.md); the summary is the same with or without it |
 | `--record-interval <s>` | simulated seconds between snapshots (default 0.1) |
 | `--geometry <file>` | add walls, racks and shelves to the recording |

@@ -7,10 +7,21 @@
 use std::path::Path;
 
 use botsim_replay::Rules;
-use botsim_server::traffic_policy::TrafficAdapter;
+use botsim_server::traffic_policy::{Claims, TrafficAdapter};
 use botsim_space::{MapOptions, TypeRef};
 
 use crate::scenario::Scenario;
+
+/// How far ahead the module takes routes for a scenario.
+fn claims(scenario: &Scenario) -> Result<Claims, String> {
+    if scenario.claim_whole_stretches && scenario.claim_horizon.is_none() {
+        return Err("claim_whole_stretches needs a claim horizon (claim_horizon)".into());
+    }
+    Ok(Claims {
+        horizon: scenario.claim_horizon,
+        whole_stretches: scenario.claim_whole_stretches,
+    })
+}
 
 /// What the module's conflict map counts for a scenario.
 fn map_options(scenario: &Scenario) -> MapOptions {
@@ -54,21 +65,60 @@ fn inputs(scenario: &Scenario, scenario_file: &Path, text: &str) -> Result<Input
 /// The adapter for a scenario read from `scenario_file`: reads its layout and
 /// factsheets again.
 pub fn adapter(scenario: &Scenario, scenario_file: &Path) -> Result<TrafficAdapter, String> {
+    let claims = claims(scenario)?;
     let text = layout_text(scenario, scenario_file)?;
     let (lif, types, options) = inputs(scenario, scenario_file, &text)?;
-    TrafficAdapter::new(&lif, &types, &options)
+    Ok(TrafficAdapter::new(&lif, &types, &options)?.with_claims(claims))
 }
 
 /// The same as data, for a recording: the traffic rules the adapter is made from,
 /// with the layout as `text` ([`layout_text`]).
 pub fn rules(scenario: &Scenario, scenario_file: &Path, text: &str) -> Result<Rules, String> {
+    let claims = claims(scenario)?;
     let (_, types, options) = inputs(scenario, scenario_file, text)?;
-    Ok(Rules::Traffic { types, options })
+    Ok(Rules::Traffic {
+        types,
+        options,
+        claims,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroUsize;
+
     use super::*;
+
+    #[test]
+    fn the_claims_are_those_of_the_scenario_and_whole_stretches_need_a_horizon() {
+        let text = include_str!("../../../scenarios/m1_short.toml");
+        let mut scenario = Scenario::from_toml(text).expect("scenario");
+        assert_eq!(claims(&scenario), Ok(Claims::default()), "off by default");
+        scenario.claim_whole_stretches = true;
+        assert!(claims(&scenario).unwrap_err().contains("claim_horizon"));
+        scenario.claim_horizon = NonZeroUsize::new(5);
+        let both = Claims {
+            horizon: NonZeroUsize::new(5),
+            whole_stretches: true,
+        };
+        assert_eq!(claims(&scenario), Ok(both));
+    }
+
+    #[test]
+    fn a_horizon_is_at_least_one_node() {
+        let text = include_str!("../../../scenarios/m1_short.toml");
+        let with = |line: &str| Scenario::from_toml(&format!("{line}\n{text}"));
+        let scenario = with("claim_horizon = 1\nclaim_whole_stretches = true").expect("scenario");
+        assert_eq!(scenario.claim_horizon, NonZeroUsize::new(1));
+        assert!(scenario.claim_whole_stretches);
+        for bad in [
+            "claim_horizon = 0",
+            "claim_horizon = -1",
+            "claim_horizon = 2.5",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn the_map_counts_the_protective_field_only_with_the_safety_stop() {

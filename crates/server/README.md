@@ -144,7 +144,7 @@ and dispatchers add their own state with their `checksum` method.
 | Rules | Made with |
 |---|---|
 | first come, first served, the reference | `botsim_baseline::controller(&config)` of [botsim-baseline](../baseline/README.md) |
-| the traffic module, [botsim-traffic](../traffic/README.md) | `traffic_policy::TrafficAdapter::new(&lif, &types, &options)`: the layout, the robot types and what the conflict map counts ([botsim-space](../space/README.md)) |
+| the traffic module, [botsim-traffic](../traffic/README.md) | `traffic_policy::TrafficAdapter::new(&lif, &types, &options)`: the layout, the robot types and what the conflict map counts ([botsim-space](../space/README.md)); `.with_claims(claims)` limits how far ahead it takes routes |
 | any other | `Controller::with_policy(&config, rules)` |
 
 The controller's work and the rules the baseline follows are in

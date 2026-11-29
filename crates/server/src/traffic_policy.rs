@@ -29,6 +29,9 @@
 //! who is ordered before it at its next node, or who keeps the rest from being
 //! taken; of several, the one with the lowest module number is named.
 //!
+//! **How far ahead** the module takes routes is its own setting ([`Claims`],
+//! [`TrafficAdapter::with_claims`]); without it there is no limit.
+//!
 //! Built so far: plain job runs. Not yet: routes that are given up (cancel), RELEASE
 //! zones (no request is answered), the holder queries (`node_holder`,
 //! `edge_holder`) and the reservations for a watcher.
@@ -41,6 +44,9 @@ use botsim_model::graph::NodeIdx;
 use botsim_space::{MapOptions, TypeRef};
 use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic};
 use vdma_lif::Lif;
+
+/// How far ahead the module takes routes.
+pub use botsim_traffic::Claims;
 
 use crate::order_builder::Plan;
 use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer};
@@ -102,6 +108,14 @@ impl TrafficAdapter {
             types: Vec::new(),
             robots: Vec::new(),
         })
+    }
+
+    /// Take routes only so far ahead as `claims` says; to be said before the
+    /// first cycle.
+    #[must_use]
+    pub fn with_claims(mut self, claims: Claims) -> TrafficAdapter {
+        self.traffic.set_claims(claims);
+        self
     }
 
     /// The route of a robot in the module's terms; `None` if the plan names what

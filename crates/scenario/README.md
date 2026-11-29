@@ -38,6 +38,8 @@ Examples are in [scenarios/](../../scenarios).
 | `conflict_reservation` | true | the controller gets the conflict map of the layout |
 | `conflict_clearance` | 0.10 | metres: bodies nearer than this conflict |
 | `route_load_weight`, `route_wait_weight` | 0 | metres added to a route's cost for busy places (baseline controller) |
+| `claim_horizon` | none | traffic module only: nodes beyond the last released one that a route is taken into the passing order (at least 1); without it there is no limit |
+| `claim_whole_stretches` | false | traffic module only, with `claim_horizon`: no taken part ends inside a two-way single-lane stretch |
 
 ### `[[robot]]`: a group of robots of one type (at least one)
 

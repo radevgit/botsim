@@ -23,6 +23,8 @@ when asked, looks for another way. The crate depends only on
   there.
 - A route that cannot be ordered whole is **taken as far as it can be**; later releases take
   more.
+- With a **claim horizon** (below, off unless asked for) a route is taken only a few nodes
+  ahead, and grows as the robot is released further.
 - **Release** is first come, first served where that is safe: a robot that asks first may be
   put ahead, for the whole group, if the orders stay valid.
 - It asks for **another way** after a new or changed route of which nothing beyond what the
@@ -36,14 +38,38 @@ when asked, looks for another way. The crate depends only on
   it leaves a piece the attempt looked at, or has been released such a piece. The answers are
   those of trying every time; why: [`src/retry.rs`](src/retry.rs).
 
+## Claim horizon
+
+`Traffic::set_claims(Claims { horizon, whole_stretches })`, before the first robot; the
+default is no limit. With a horizon of H nodes:
+
+- A part ends at most **H nodes beyond the last released node**, for new, changed and further
+  parts alike. While the horizon reaches no further than the part, nothing is tried.
+- **Taking more keeps the places held**: the part and its orders stay, and only conflicts
+  without an order get one. A group without any is placed as a new route would be. In a group
+  that has some, the rest gets the same direction, or the part ends earlier. (Without a
+  horizon, taking more orders everything not released anew.) A changed route is ordered anew
+  beyond what is released, as without a horizon.
+- **`whole_stretches`**: no part is made to end inside a two-way single-lane stretch (nodes
+  with two neighbours, edges both ways to each) unless the route ends there; it goes on to the
+  way out, beyond H, or ends before the way in. A single two-way edge between two crossings
+  has no node inside, so this does nothing there.
+
+How it works and why skipped attempts and the one-search placement stay exact:
+[`src/traffic/horizon.rs`](src/traffic/horizon.rs).
+
 ## What it guarantees
 
 - **No collision**, as far as the conflict map lists every pair, the progress reports are
   true and the robots keep to what is released: the module releases no robot into a place
   that conflicts with one another robot holds. It cannot undo robots that already stand in
-  conflicting places when the second one is added; it names them.
+  conflicting places when the second one is added; it names them. A claim horizon does not
+  change this: a part has its orders before any of it is released.
 - **No deadlock guarantee.** An order over whole routes would give one, but routes are taken
-  in parts, and robots can come to wait for each other for good (see below).
+  in parts, and robots can come to wait for each other for good (see below). With a claim
+  horizon the order covers only parts of at most H nodes (longer only for a stretch kept
+  whole), so robots wait at the ends of their parts more often, and the module sees less far
+  ahead what could lock them.
 
 The same calls give the same answers. Wrong names and impossible reports are answered with
 an error or `None`.
@@ -72,6 +98,7 @@ if let Some(answer) = traffic.release(robot, 4) {
 | call | when | answer |
 |---|---|---|
 | `Spots::new`, `Spots::add_zone` | once, before the fleet | an error for names that are unknown or listed twice |
+| `set_claims(Claims)` | once, before the fleet; not needed for no limit | |
 | `add(route)` | a robot enters, standing on the first node | its number. `NotAdded::Standing`: it is kept on that node, with the reason and the robots already released there |
 | `new_order(robot, route)` | the next order, from a robot at the end of its route | `NotAdded::Reroute`: it is on the new order, but nothing beyond its node is taken yet. Other errors change nothing |
 | `change(robot, route)` | another route beyond what is released | `NotAdded` if nothing more can be taken; the route then ends at the last released node |
@@ -90,7 +117,12 @@ conflict's group by hand.
 
 ```sh
 cargo run --release -p botsim -- --policy traffic scenarios/mixed_fleet.toml
+cargo run --release -p botsim -- --policy traffic --claim-horizon 5 scenarios/m1_short.toml
 ```
+
+The horizon is set by the scenario's `claim_horizon` and `claim_whole_stretches`
+([botsim-scenario](../scenario/README.md)), or by `--claim-horizon <nodes>|none` and
+`--claim-whole-stretches`, which go before the scenario.
 
 The adapter is [`server/src/traffic_policy.rs`](../server/src/traffic_policy.rs), behind the
 slot of the [fleet server](../server/README.md) for the traffic rules. It builds the conflict
@@ -148,3 +180,11 @@ Skipping attempts is checked in two ways on random fleets, driven on, changed, c
 cancelled and given new orders: a module that makes every attempt must answer every call and
 keep every route and order as the one that skips does; and in all other tests an attempt that
 would be skipped is made all the same and must fail again and change nothing.
+
+Random fleets are also driven under horizons of 1, 2, 3 and 5 nodes, with and without whole
+stretches (their layouts have none, so every second node counts as inside one). Checked after
+the steps: no release gives a piece that conflicts with a held one; every conflict between two
+parts has an order; no part ends beyond what the claims allow; no order is lost when a part
+grows; each longer part agrees with trying every choice for the conflicts without an order;
+skipping comes to the same as trying always; and the orders are those of the plain way with a
+search for each group.

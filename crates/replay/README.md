@@ -18,7 +18,7 @@ happened in a simulated run, for the viewer.)
 | Part | |
 |---|---|
 | header | the format number and the botsim version that wrote it |
-| setup | the layout (LIF text), the fleet, zones, lifts, doors, the start time; the traffic rules (the baseline's, or the traffic module with the robot types and conflict map settings it is made from) and the dispatcher; every set-up call (route weights, charging, conflict lists) |
+| setup | the layout (LIF text), the fleet, zones, lifts, doors, the start time; the traffic rules (the baseline's, or the traffic module with the robot types and conflict map settings it is made from, and its claim horizon if it has one) and the dispatcher; every set-up call (route weights, charging, conflict lists) |
 | every cycle | the time and the inbox (state reports, lift states, new jobs, whether somebody watches); a checksum of what came out and one of the state left |
 | end | the number of cycles; a file without it was cut off |
 

@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::io::{self, Write};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output as Finished};
 use std::sync::{Arc, Mutex};
@@ -20,6 +21,7 @@ use botsim_replay::{
 };
 use botsim_server::cycle::Inbox;
 use botsim_server::policy::TrafficPolicy;
+use botsim_server::traffic_policy::Claims;
 use botsim_sim::world::World;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -583,6 +585,98 @@ fn the_command_line_records_and_replays() {
         assert_eq!(older.status.code(), Some(0), "{older:?}");
         assert_eq!(json(&older)["recorded_with"], "0.0.9");
         assert!(String::from_utf8_lossy(&older.stderr).contains("0.0.9"));
+    }
+}
+
+/// The claims written in a recording.
+fn claims_of(file: &[u8]) -> Claims {
+    match Reader::new(file).unwrap().setup().rules {
+        Rules::Traffic { claims, .. } => claims,
+        ref other => panic!("{other:?}"),
+    }
+}
+
+fn claims(horizon: usize, whole_stretches: bool) -> Claims {
+    Claims {
+        horizon: NonZeroUsize::new(horizon),
+        whole_stretches,
+    }
+}
+
+#[test]
+fn a_run_with_a_claim_horizon_replays() {
+    let plain = scenario_file("horizon-none", "m1_short.toml", |t| lasting(&t, 600));
+    let limited = scenario_file("horizon-2", "m1_short.toml", |t| {
+        let lines = "claim_horizon = 2\nclaim_whole_stretches = true";
+        with_setting(&lasting(&t, 600), lines)
+    });
+    let (without, whole) = record_and_replay(&plain, Policy::Traffic);
+    let (with, short) = record_and_replay(&limited, Policy::Traffic);
+    assert_eq!(claims_of(&whole), Claims::default());
+    assert_eq!(claims_of(&short), claims(2, true));
+    // the horizon acts: the server sends other messages
+    assert_ne!(whole, short);
+    assert_ne!(without, with);
+    assert!(with.jobs.done > 0, "{:?}", with.jobs);
+    assert_eq!(with.collision_count, 0, "{:?}", with.collisions);
+    // the baseline rules take no notice
+    assert_eq!(
+        unrecorded(&limited, Policy::Baseline),
+        unrecorded(&plain, Policy::Baseline)
+    );
+}
+
+#[test]
+fn the_command_line_sets_the_claims() {
+    let file = scenario_file("cli-claims", "m1_short.toml", |t| {
+        with_setting(&lasting(&t, 100), "claim_horizon = 4")
+    });
+    let scenario = file.to_str().unwrap();
+    let recording = file.with_file_name("run.inputs");
+    let recording_text = recording.to_str().unwrap();
+    let run = |options: &[&str]| {
+        let mut args = vec!["--policy", "traffic", "--record-inputs", recording_text];
+        args.extend(options);
+        args.push(scenario);
+        let o = cli(&args);
+        assert!(o.status.success(), "{o:?}");
+        claims_of(&fs::read(&recording).unwrap())
+    };
+    assert_eq!(run(&[]), claims(4, false));
+    assert_eq!(run(&["--claim-horizon", "2"]), claims(2, false));
+    assert_eq!(run(&["--claim-horizon", "none"]), Claims::default());
+    assert_eq!(run(&["--claim-whole-stretches"]), claims(4, true));
+
+    // whole stretches without a horizon: exit 1, with or without a recording
+    let without = [
+        "--policy",
+        "traffic",
+        "--claim-horizon",
+        "none",
+        "--claim-whole-stretches",
+    ];
+    for extra in [&[][..], &["--record-inputs", recording_text]] {
+        let mut args = without.to_vec();
+        args.extend(extra);
+        args.push(scenario);
+        let o = cli(&args);
+        assert_eq!(o.status.code(), Some(1), "{o:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("claim_horizon"));
+    }
+    // wrong command lines: exit 2
+    for args in [
+        &["--claim-horizon", "3", scenario][..],
+        &["--claim-whole-stretches", scenario],
+        &["--policy", "baseline", "--claim-horizon", "none", scenario],
+        &["--policy", "traffic", "--claim-horizon", "0", scenario],
+        &["--policy", "traffic", "--claim-horizon", "-1", scenario],
+        &["--policy", "traffic", "--claim-horizon", "two", scenario],
+        &["--policy", "traffic", scenario, "--claim-horizon"],
+        &["--replay", recording_text, "--claim-whole-stretches"],
+    ] {
+        let o = cli(args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("usage"));
     }
 }
 

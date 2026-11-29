@@ -2,6 +2,7 @@
 //! that is cut off, changed, foreign or made of what cannot be gives an error.
 
 use std::io::{self, Write};
+use std::num::NonZeroUsize;
 
 use botsim_dispatcher::ChargePolicy;
 use botsim_link::message::{FromRobot, Header, Millis};
@@ -20,6 +21,7 @@ use botsim_server::conflicts::{ConflictInput, NodeConflictInput, NodeNodeConflic
 use botsim_server::cycle::{Config, FleetRobot, Inbox};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
+use botsim_server::traffic_policy::Claims;
 use botsim_space::{MapOptions, TypeRef};
 use vdma_lif::Lif;
 
@@ -163,6 +165,22 @@ fn traffic() -> Rules {
             0.8,
         )],
         options: MapOptions::default(),
+        claims: Claims::default(),
+    }
+}
+
+/// [`traffic`] with these claims.
+fn limited(nodes: usize, whole_stretches: bool) -> Rules {
+    let Rules::Traffic { types, options, .. } = traffic() else {
+        unreachable!();
+    };
+    Rules::Traffic {
+        types,
+        options,
+        claims: Claims {
+            horizon: NonZeroUsize::new(nodes),
+            whole_stretches,
+        },
     }
 }
 
@@ -266,6 +284,25 @@ fn a_run_with_every_part_of_a_setup_replays() {
         assert_eq!(again, file);
         // and the end stays the end
         assert!(reader.next_cycle().unwrap().is_none());
+    }
+}
+
+#[test]
+fn the_claims_come_back_and_only_a_limit_changes_the_file() {
+    let plain = recording(&full(traffic()));
+    // no node at all is no limit: the same file
+    assert_eq!(recording(&full(limited(0, false))), plain);
+    for (nodes, whole_stretches) in [(1, false), (5, true), (300, false), (0, true)] {
+        let file = recording(&full(limited(nodes, whole_stretches)));
+        assert_ne!(file, plain);
+        let outcome = replay(&file[..]).unwrap();
+        assert!(outcome.is_same(), "{outcome:?}");
+        let read = Reader::new(&file[..]).unwrap().setup().clone();
+        let Rules::Traffic { claims, .. } = read.rules else {
+            panic!("{:?}", read.rules);
+        };
+        assert_eq!(claims.horizon, NonZeroUsize::new(nodes));
+        assert_eq!(claims.whole_stretches, whole_stretches);
     }
 }
 
@@ -398,12 +435,17 @@ fn a_setup_of_what_cannot_be_is_refused() {
         let Rules::Traffic {
             mut types,
             mut options,
+            claims,
         } = traffic()
         else {
             unreachable!();
         };
         change(&mut types[0], &mut options);
-        Rules::Traffic { types, options }
+        Rules::Traffic {
+            types,
+            options,
+            claims,
+        }
     };
     refused(with(|_, o| o.sample_step = 0.0), |_| {});
     refused(with(|_, o| o.sample_step = 1e-300), |_| {});

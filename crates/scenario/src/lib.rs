@@ -14,6 +14,10 @@
 //! message_delay = 0.0            # optional: seconds a message takes, each way (default 0)
 //! stop_at_first_deadlock = false # optional debug: end the run when a deadlock is reported
 //! zone_set = "zones.json"        # optional VDA 5050 zone set; robots react to RELEASE zones only
+//! claim_horizon = 5              # optional, traffic rules: nodes a route is taken ahead
+//!                                # of what is released (at least 1); default: no limit
+//! claim_whole_stretches = false  # optional, with a horizon: no taken part ends inside
+//!                                # a two-way single-lane stretch (default false)
 //!
 //! [[door]]                       # optional, any number: a door on layout edges
 //! id = "D1"
@@ -81,6 +85,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use botsim_model::graph::Graph;
@@ -184,6 +189,16 @@ pub struct Scenario {
     /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
     #[serde(default = "default_conflict_clearance")]
     pub conflict_clearance: f64,
+    /// Traffic rules (`--policy traffic`) only: the claim horizon, how many nodes
+    /// beyond the last released one a robot's route is taken into the passing order,
+    /// at least 1. Default: no limit.
+    #[serde(default)]
+    pub claim_horizon: Option<NonZeroUsize>,
+    /// Traffic rules only, with a claim horizon: no taken part ends inside a two-way
+    /// single-lane stretch of the layout (it goes on to the way out, or ends before
+    /// the way in). Default `false`; without a horizon the traffic rules refuse it.
+    #[serde(default)]
+    pub claim_whole_stretches: bool,
     /// The file the scenario was read from (set by [`Scenario::load`]).
     #[serde(skip)]
     pub source: Option<PathBuf>,

@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use super::horizon::{Fixed, Stop, closing};
 use super::{Blocked, Traffic, allowed, cannot_happen, reroute, reversed};
 use crate::graph::{Before, OrderGraph, Refused};
 use crate::groups::Route;
@@ -32,6 +33,12 @@ pub(crate) struct Counts {
     pub of_standing: usize,
     pub waiting_for_ever: usize,
     pub awaited: usize,
+    /// Longer parts under a horizon: ordered with no group turned round and with
+    /// some; refused for fixed orders that close a cycle, and for a group that
+    /// would close one and may not be turned round.
+    pub further: [usize; 2],
+    pub further_fixed_closes: usize,
+    pub further_refused_turning: usize,
 }
 
 thread_local! {
@@ -111,6 +118,76 @@ pub(super) fn compare(
     let seen = |r: &Result<OrderGraph, Blocked>| match r {
         Ok(graph) => Ok(format!("{graph:?}")),
         Err(b) => Err((b.why.clone(), b.first, b.by.clone())),
+    };
+    assert_eq!(seen(result), seen(expected));
+}
+
+/// What the plain way makes of a longer part under a horizon
+/// ([`super::horizon`]): the fixed orders one group after the other, then a search
+/// for each group where the new robot waits, and all of them again once one is
+/// turned round.
+pub(super) fn expected_further(
+    graph: &OrderGraph,
+    new: usize,
+    old: usize,
+    fixed: &[Fixed],
+    after: &[Vec<Before>],
+) -> Result<OrderGraph, Stop> {
+    let mut start = graph.clone();
+    for (orders, first_new) in fixed {
+        if let Err(refused) = start.order(orders) {
+            count(|c| c.further_fixed_closes += 1);
+            return Err(closing(refused, new, old, *first_new));
+        }
+    }
+    let mut ahead: Vec<Before> = Vec::new();
+    let mut after = after.to_vec();
+    let mut turned = 0;
+    // the order that closed the cycle for which the last group was turned
+    let mut last: Option<Before> = None;
+    loop {
+        let mut trial = start.clone();
+        if trial.order(&ahead).is_err() {
+            return Err(refusal(last));
+        }
+        let closing = after
+            .iter()
+            .enumerate()
+            .find_map(|(i, group)| trial.order(group).err().map(|why| (i, why)));
+        let Some((i, why)) = closing else {
+            count(|c| c.further[turned.min(1)] += 1);
+            return Ok(trial);
+        };
+        let Refused::Cycle(order) = why else {
+            return Err(Stop::default());
+        };
+        let new_first = reversed(&after.remove(i));
+        if !allowed(&start, &new_first) {
+            return Err(refusal(Some(order)));
+        }
+        last = Some(order);
+        ahead.extend(new_first);
+        turned += 1;
+    }
+}
+
+/// The refusal for a group that closes a cycle and cannot be turned round.
+fn refusal(order: Option<Before>) -> Stop {
+    count(|c| c.further_refused_turning += 1);
+    Stop {
+        first: order.map(|o| o.then.piece),
+        by: order.map(|o| o.first.robot).into_iter().collect(),
+    }
+}
+
+/// The same graph, or the same refusal.
+pub(super) fn compare_further(
+    result: &Result<OrderGraph, Stop>,
+    expected: &Result<OrderGraph, Stop>,
+) {
+    let seen = |r: &Result<OrderGraph, Stop>| match r {
+        Ok(graph) => Ok(format!("{graph:?}")),
+        Err(s) => Err((s.first, s.by.clone())),
     };
     assert_eq!(seen(result), seen(expected));
 }

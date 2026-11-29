@@ -6,6 +6,7 @@
 //! ([`Call`]). [`controller`] makes the controller it describes; a run that is
 //! recorded makes its controller the same way. No other file is needed.
 
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use botsim_baseline::baseline_policy::BaselinePolicy;
@@ -22,7 +23,7 @@ use botsim_server::cycle::{Config, FleetRobot};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
 use botsim_server::policy::TrafficPolicy;
-use botsim_server::traffic_policy::TrafficAdapter;
+use botsim_server::traffic_policy::{Claims, TrafficAdapter};
 use botsim_space::{MapOptions, TypeRef};
 use vdma_lif::Lif;
 
@@ -54,6 +55,8 @@ pub enum Rules {
     Traffic {
         types: Vec<TypeRef>,
         options: MapOptions,
+        /// How far ahead the module takes routes; the default is no limit.
+        claims: Claims,
     },
 }
 
@@ -112,10 +115,14 @@ pub fn controller(setup: &Setup) -> Result<Controller<Box<dyn TrafficPolicy>>, E
     } = setup;
     let policy: Box<dyn TrafficPolicy> = match rules {
         Rules::Baseline => Box::new(BaselinePolicy::new(&config.graph)),
-        Rules::Traffic { types, options } => {
+        Rules::Traffic {
+            types,
+            options,
+            claims,
+        } => {
             let lif = read_lif(lif)?;
             let adapter = TrafficAdapter::new(&lif, types, options).map_err(Error::Setup)?;
-            Box::new(adapter)
+            Box::new(adapter.with_claims(*claims))
         }
     };
     let dispatcher = match dispatch {
@@ -247,8 +254,15 @@ fn write_type(e: &mut Encoder, kind: &TypeRef) {
 fn write_rules(e: &mut Encoder, rules: &Rules) {
     match rules {
         Rules::Baseline => e.byte(0),
-        Rules::Traffic { types, options } => {
-            e.byte(1);
+        Rules::Traffic {
+            types,
+            options,
+            claims,
+        } => {
+            // without a limit as before there were claims, so that such a
+            // recording is the same, byte for byte
+            let limited = *claims != Claims::default();
+            e.byte(if limited { 2 } else { 1 });
             e.list(types, write_type);
             let MapOptions {
                 sample_step,
@@ -260,6 +274,14 @@ fn write_rules(e: &mut Encoder, rules: &Rules) {
             e.float(min_overlap);
             e.float(clearance);
             e.bool(protective_field);
+            if limited {
+                let Claims {
+                    horizon,
+                    whole_stretches,
+                } = *claims;
+                e.option(horizon, |e, nodes| e.index(nodes.get()));
+                e.bool(whole_stretches);
+            }
         }
     }
 }
@@ -498,7 +520,7 @@ fn read_type(d: &mut Decoder) -> Result<TypeRef, Bad> {
 fn read_rules(d: &mut Decoder) -> Result<Rules, Bad> {
     match d.byte()? {
         0 => Ok(Rules::Baseline),
-        1 => {
+        tag @ (1 | 2) => {
             let types = d.list(read_type)?;
             let options = MapOptions {
                 sample_step: read_size(d)?,
@@ -509,10 +531,30 @@ fn read_rules(d: &mut Decoder) -> Result<Rules, Bad> {
             if options.sample_step < FINEST_STEP {
                 return Err("the sample step of the conflict map is too fine");
             }
-            Ok(Rules::Traffic { types, options })
+            let claims = if tag == 2 {
+                read_claims(d)?
+            } else {
+                Claims::default()
+            };
+            Ok(Rules::Traffic {
+                types,
+                options,
+                claims,
+            })
         }
         _ => Err("unknown traffic rules"),
     }
+}
+
+fn read_claims(d: &mut Decoder) -> Result<Claims, Bad> {
+    let horizon = d
+        .option(Decoder::index)?
+        .map(|nodes| NonZeroUsize::new(nodes).ok_or("a claim horizon of no node"))
+        .transpose()?;
+    Ok(Claims {
+        horizon,
+        whole_stretches: d.bool()?,
+    })
 }
 
 fn read_pairs(d: &mut Decoder) -> Result<Vec<(String, String)>, Bad> {
