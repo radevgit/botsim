@@ -1,6 +1,7 @@
 //! The traffic module (`botsim-traffic`) behind the server's slot for the traffic
-//! rules ([`crate::policy`]); `botsim --policy traffic` uses it. This adapter only
-//! translates: who may go now is decided by the module.
+//! rules ([`crate::policy`]); `botsim` uses it for a scenario with
+//! `policy = "traffic"`. This adapter only translates: who may go now is decided by
+//! the module.
 //!
 //! **Robots.** The controller numbers them in the order of its fleet; the module in
 //! the order it gets them. A robot goes into the module standing on its node, the

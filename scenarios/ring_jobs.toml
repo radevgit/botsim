@@ -8,6 +8,7 @@ time_step = 0.05              # seconds per step
 start_time = 2026-11-20T10:00:00Z
 lif = "ring.lif.json"         # paths are relative to this file
 zone_set = "ring_zones.json"  # optional VDA 5050 zones; robots react to RELEASE zones only
+policy = "baseline"           # or "traffic": the traffic rules
 
 [[robot]]
 manufacturer = "ACME"

@@ -941,7 +941,9 @@ fn scenario(net: &Net) -> String {
          time_step = 0.05\n\
          start_time = 2026-11-22T10:00:00Z\n\
          lif = \"warehouse3.lif.json\"\n\
-         deadlock_timeout = 20.0\n"
+         deadlock_timeout = 20.0\n\
+         policy = \"baseline\"           # or \"traffic\": the traffic rules\n\
+         claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released\n"
     );
     for (k, (prefix, factsheet, action, _)) in FLEET.iter().enumerate() {
         let _ = write!(

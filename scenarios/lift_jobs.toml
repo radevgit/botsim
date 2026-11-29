@@ -10,6 +10,8 @@ duration = 3600.0             # simulated seconds
 time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
 lif = "two_floors.lif.json"
+policy = "baseline"           # or "traffic": the traffic rules
+claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 
 [[robot]]
 manufacturer = "ACME"

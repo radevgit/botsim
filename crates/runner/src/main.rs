@@ -1,5 +1,4 @@
-//! `botsim [--policy baseline|traffic] [--timing] [--claim-horizon <nodes>|none]
-//! [--claim-whole-stretches] [--record <file.jsonl>
+//! `botsim [--timing] [--record <file.jsonl>
 //! [--record-interval <seconds>] [--geometry <geometry.json>]]
 //! [--record-inputs <file>] <scenario.toml>`:
 //! run a scenario headless and print the JSON summary on stdout. Errors go to
@@ -8,17 +7,14 @@
 //! `botsim --replay <file> [--messages-only]`: replay the fleet server's inputs
 //! recorded by an earlier run, and say whether it matches (see below).
 //!
-//! `--policy` says who decides which robot may go: the bundled baseline rules (the
-//! default) or the traffic module (see `botsim::traffic_setup`). `--timing`
-//! cannot be used with `traffic` yet.
-//!
-//! `--claim-horizon <nodes>` (at least 1, or `none` for no limit) and
-//! `--claim-whole-stretches` set how far ahead the traffic rules take routes,
-//! instead of the scenario's `claim_horizon` and `claim_whole_stretches`; both
-//! need `--policy traffic`.
+//! The settings of a run are in the scenario file; the options say what is written
+//! besides and what is replayed. The scenario's `policy` says who decides which
+//! robot may go: the bundled baseline rules (the default) or the traffic module
+//! (see `botsim::traffic_setup`).
 //!
 //! `--timing` adds the real time the controller took per step (it differs from
 //! run to run, so without the flag the output of a scenario is always identical).
+//! It cannot be used with `policy = "traffic"` yet.
 //!
 //! `--record <file.jsonl>` also writes a recording of the run (JSON Lines, see
 //! `botsim-record`) for the viewer and the PNG exporter, one snapshot every
@@ -52,19 +48,17 @@
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter};
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use botsim::scenario::Scenario;
+use botsim::scenario::{Policy, Scenario};
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
 use botsim_record::{GeometryFile, LayoutLine, LayoutRobot, Recorder};
 use botsim_replay::{Compare, Outcome, Rules, VERSION};
 use serde::Serialize;
 
-const USAGE: &str = "usage: botsim [--policy baseline|traffic] [--timing] \
-[--claim-horizon <nodes>|none] [--claim-whole-stretches] \
+const USAGE: &str = "usage: botsim [--timing] \
 [--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]] \
 [--record-inputs <file>] <scenario.toml>
        botsim --replay <file> [--messages-only]";
@@ -74,13 +68,6 @@ const DEFAULT_RECORD_INTERVAL: f64 = 0.1;
 
 /// The exit code of a replay that differs from what was recorded.
 const DIFFERS: u8 = 3;
-
-/// Who decides which robot may go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Policy {
-    Baseline,
-    Traffic,
-}
 
 /// What the command line asks for.
 #[derive(Debug)]
@@ -92,7 +79,6 @@ enum Command {
 #[derive(Debug)]
 struct Options {
     scenario: PathBuf,
-    policy: Policy,
     timing: bool,
     record: Option<PathBuf>,
     /// Static geometry file (walls, racks, ...) for the recording.
@@ -100,12 +86,6 @@ struct Options {
     record_interval: f64,
     /// Where the server's inputs are recorded.
     record_inputs: Option<PathBuf>,
-    /// The traffic rules' claim horizon instead of the scenario's: `Some(None)`,
-    /// no limit.
-    claim_horizon: Option<Option<NonZeroUsize>>,
-    /// Keep two-way single-lane stretches whole, also if the scenario does not say
-    /// so.
-    claim_whole_stretches: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Command, String> {
@@ -123,44 +103,16 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             _ => Err("--replay needs a file name and no other argument but --messages-only".into()),
         };
     }
-    let mut policy = Policy::Baseline;
     let mut timing = false;
     let mut record = None;
     let mut record_interval = None;
     let mut geometry = None;
     let mut record_inputs = None;
-    let mut claim_horizon = None;
-    let mut claim_whole_stretches = false;
     let mut scenario = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--policy" => {
-                let value = it.next().ok_or("--policy needs baseline or traffic")?;
-                policy = match value.as_str() {
-                    "baseline" => Policy::Baseline,
-                    "traffic" => Policy::Traffic,
-                    _ => return Err(format!("bad --policy '{value}' (baseline or traffic)")),
-                };
-            }
             "--timing" => timing = true,
-            "--claim-horizon" => {
-                let value = it
-                    .next()
-                    .ok_or("--claim-horizon needs a number of nodes or none")?;
-                claim_horizon = match value.as_str() {
-                    "none" => Some(None),
-                    nodes => match nodes.parse::<NonZeroUsize>() {
-                        Ok(nodes) => Some(Some(nodes)),
-                        Err(_) => {
-                            return Err(format!(
-                                "bad --claim-horizon '{nodes}' (nodes, at least 1, or none)"
-                            ));
-                        }
-                    },
-                };
-            }
-            "--claim-whole-stretches" => claim_whole_stretches = true,
             "--messages-only" => return Err("--messages-only needs --replay".into()),
             "--record" => {
                 let value = it.next().ok_or("--record needs a file name")?;
@@ -193,26 +145,17 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     if geometry.is_some() && record.is_none() {
         return Err("--geometry needs --record".into());
     }
-    if timing && policy == Policy::Traffic {
-        return Err("--timing cannot be used with --policy traffic".into());
-    }
-    if (claim_horizon.is_some() || claim_whole_stretches) && policy != Policy::Traffic {
-        return Err("--claim-horizon and --claim-whole-stretches need --policy traffic".into());
-    }
     if record.is_some() && record == record_inputs {
         return Err("--record and --record-inputs need two files".into());
     }
     let [scenario] = <[PathBuf; 1]>::try_from(scenario).map_err(|_| String::new())?;
     Ok(Command::Run(Options {
         scenario,
-        policy,
         timing,
         record,
         geometry,
         record_interval: record_interval.unwrap_or(DEFAULT_RECORD_INTERVAL),
         record_inputs,
-        claim_horizon,
-        claim_whole_stretches,
     }))
 }
 
@@ -301,12 +244,11 @@ fn replay(file: &Path, compare: Compare) -> Result<ExitCode, String> {
 
 fn run(options: &Options) -> Result<String, String> {
     let path = options.scenario.as_path();
-    let mut scenario = Scenario::load(path).map_err(|e| e.to_string())?;
-    // what the command line says goes before the scenario
-    if let Some(horizon) = options.claim_horizon {
-        scenario.claim_horizon = horizon;
+    let scenario = Scenario::load(path).map_err(|e| e.to_string())?;
+    // before any file is created
+    if options.timing && scenario.policy == Policy::Traffic {
+        return Err("--timing cannot be used with the scenario's policy = \"traffic\"".into());
     }
-    scenario.claim_whole_stretches |= options.claim_whole_stretches;
     // layout and factsheet paths are relative to the scenario file
     let base = path.parent().unwrap_or(Path::new("."));
     let mut world = scenario.build_world(base).map_err(|e| e.to_string())?;
@@ -351,7 +293,7 @@ fn run(options: &Options) -> Result<String, String> {
     };
     let result = match &options.record_inputs {
         Some(file) => run_recorded(options, &scenario, world, file)?,
-        None => match options.policy {
+        None => match scenario.policy {
             Policy::Baseline => summary::run_with(&scenario, world, options.timing),
             Policy::Traffic => {
                 let adapter = traffic_setup::adapter(&scenario, path)?;
@@ -381,7 +323,7 @@ fn run_recorded(
     }
     let path = options.scenario.as_path();
     let lif = traffic_setup::layout_text(scenario, path)?;
-    let rules = match options.policy {
+    let rules = match scenario.policy {
         Policy::Baseline => Rules::Baseline,
         Policy::Traffic => traffic_setup::rules(scenario, path, &lif)?,
     };

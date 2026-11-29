@@ -109,6 +109,20 @@ fn with_setting(text: &str, lines: &str) -> String {
     format!("{lines}\n{text}")
 }
 
+/// `text` without its line for `key`, so that the key has its default.
+fn without_setting(text: &str, key: &str) -> String {
+    text.lines()
+        .filter(|line| !line.starts_with(key))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+/// `text` saying `policy = "<value>"`.
+fn with_policy(text: &str, value: &str) -> String {
+    let line = format!("policy = \"{value}\"");
+    with_setting(&without_setting(text, "policy"), &line)
+}
+
 fn load(file: &Path) -> (Scenario, World) {
     let scenario = Scenario::load(file).unwrap();
     let world = scenario.build_world(file.parent().unwrap()).unwrap();
@@ -518,21 +532,15 @@ fn json(output: &Finished) -> serde_json::Value {
 fn the_command_line_records_and_replays() {
     for (policy, name) in [(Policy::Baseline, "baseline"), (Policy::Traffic, "traffic")] {
         let file = scenario_file(&format!("cli-{name}"), "ring_jobs.toml", |t| {
-            lasting(&t, 200)
+            with_policy(&lasting(&t, 200), name)
         });
         let scenario = file.to_str().unwrap();
         let recording = file.with_file_name("run.inputs");
         let recording_text = recording.to_str().unwrap();
 
-        let plain = cli(&["--policy", name, scenario]);
+        let plain = cli(&[scenario]);
         assert!(plain.status.success(), "{plain:?}");
-        let with = cli(&[
-            "--policy",
-            name,
-            "--record-inputs",
-            recording_text,
-            scenario,
-        ]);
+        let with = cli(&["--record-inputs", recording_text, scenario]);
         assert!(with.status.success(), "{with:?}");
         assert_eq!(with.stdout, plain.stdout);
         // another process gives the same file as this one
@@ -605,10 +613,13 @@ fn claims(horizon: usize, whole_stretches: bool) -> Claims {
 
 #[test]
 fn a_run_with_a_claim_horizon_replays() {
-    let plain = scenario_file("horizon-none", "m1_short.toml", |t| lasting(&t, 600));
+    // no limit: the file without its horizon
+    let plain = scenario_file("horizon-none", "m1_short.toml", |t| {
+        without_setting(&lasting(&t, 600), "claim_horizon")
+    });
     let limited = scenario_file("horizon-2", "m1_short.toml", |t| {
         let lines = "claim_horizon = 2\nclaim_whole_stretches = true";
-        with_setting(&lasting(&t, 600), lines)
+        with_setting(&without_setting(&lasting(&t, 600), "claim_horizon"), lines)
     });
     let (without, whole) = record_and_replay(&plain, Policy::Traffic);
     let (with, short) = record_and_replay(&limited, Policy::Traffic);
@@ -627,57 +638,100 @@ fn a_run_with_a_claim_horizon_replays() {
 }
 
 #[test]
-fn the_command_line_sets_the_claims() {
-    let file = scenario_file("cli-claims", "m1_short.toml", |t| {
-        with_setting(&lasting(&t, 100), "claim_horizon = 4")
-    });
-    let scenario = file.to_str().unwrap();
-    let recording = file.with_file_name("run.inputs");
-    let recording_text = recording.to_str().unwrap();
-    let run = |options: &[&str]| {
-        let mut args = vec!["--policy", "traffic", "--record-inputs", recording_text];
-        args.extend(options);
-        args.push(scenario);
-        let o = cli(&args);
+fn the_command_line_takes_the_rules_and_claims_from_the_scenario() {
+    // the rules in the recording of a run of the shipped file changed by `edit`
+    let run = |test: &str, edit: &dyn Fn(String) -> String| {
+        let file = scenario_file(test, "m1_short.toml", |t| edit(lasting(&t, 100)));
+        let recording = file.with_file_name("run.inputs");
+        let o = cli(&[
+            "--record-inputs",
+            recording.to_str().unwrap(),
+            file.to_str().unwrap(),
+        ]);
         assert!(o.status.success(), "{o:?}");
-        claims_of(&fs::read(&recording).unwrap())
+        let bytes = fs::read(&recording).unwrap();
+        Reader::new(&bytes[..]).unwrap().setup().rules.clone()
     };
-    assert_eq!(run(&[]), claims(4, false));
-    assert_eq!(run(&["--claim-horizon", "2"]), claims(2, false));
-    assert_eq!(run(&["--claim-horizon", "none"]), Claims::default());
-    assert_eq!(run(&["--claim-whole-stretches"]), claims(4, true));
+    let shipped = run("rules-shipped", &|t| t);
+    assert!(matches!(shipped, Rules::Baseline), "{shipped:?}");
+    let default = run("rules-default", &|t| without_setting(&t, "policy"));
+    assert!(matches!(default, Rules::Baseline), "{default:?}");
+    for (test, horizon) in [("rules-traffic", true), ("rules-no-limit", false)] {
+        let rules = run(test, &|t| {
+            let t = with_policy(&t, "traffic");
+            if horizon {
+                t
+            } else {
+                without_setting(&t, "claim_horizon")
+            }
+        });
+        let said = if horizon {
+            claims(3, false)
+        } else {
+            Claims::default()
+        };
+        assert!(
+            matches!(rules, Rules::Traffic { claims, .. } if claims == said),
+            "{test}: {rules:?}"
+        );
+    }
+}
 
-    // whole stretches without a horizon: exit 1, with or without a recording
-    let without = [
-        "--policy",
-        "traffic",
-        "--claim-horizon",
-        "none",
-        "--claim-whole-stretches",
-    ];
-    for extra in [&[][..], &["--record-inputs", recording_text]] {
-        let mut args = without.to_vec();
-        args.extend(extra);
-        args.push(scenario);
+#[test]
+fn the_command_line_refuses_settings_the_scenario_cannot_have() {
+    // a run of the file `text` makes: exit 1, nothing on stdout, nothing created;
+    // the message
+    let refused = |test: &str, text: &dyn Fn(String) -> String, options: &[&str]| {
+        let file = scenario_file(test, "m1_short.toml", |t| text(lasting(&t, 100)));
+        let record = file.with_file_name("run.jsonl");
+        let inputs = file.with_file_name("run.inputs");
+        let mut args = options.to_vec();
+        if options.contains(&"--timing") {
+            args.extend(["--record", record.to_str().unwrap()]);
+            args.extend(["--record-inputs", inputs.to_str().unwrap()]);
+        }
+        args.push(file.to_str().unwrap());
         let o = cli(&args);
         assert_eq!(o.status.code(), Some(1), "{o:?}");
-        assert!(String::from_utf8_lossy(&o.stderr).contains("claim_horizon"));
+        assert!(o.stdout.is_empty(), "{o:?}");
+        assert!(!record.exists() && !inputs.exists(), "{test}");
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    // another value of `policy`
+    for value in ["Traffic", "none"] {
+        let message = refused("bad-policy", &|t| with_policy(&t, value), &[]);
+        for said in ["policy", value, "baseline", "traffic"] {
+            assert!(message.contains(said), "{said}: {message}");
+        }
     }
-    // wrong command lines: exit 2
-    for args in [
-        &["--claim-horizon", "3", scenario][..],
-        &["--claim-whole-stretches", scenario],
-        &["--policy", "baseline", "--claim-horizon", "none", scenario],
-        &["--policy", "traffic", "--claim-horizon", "0", scenario],
-        &["--policy", "traffic", "--claim-horizon", "-1", scenario],
-        &["--policy", "traffic", "--claim-horizon", "two", scenario],
-        &["--policy", "traffic", scenario, "--claim-horizon"],
-        &["--replay", recording_text, "--claim-whole-stretches"],
-    ] {
-        let o = cli(args);
-        assert_eq!(o.status.code(), Some(2), "{args:?}");
-        assert!(String::from_utf8_lossy(&o.stderr).contains("usage"));
-    }
+    // the controller's times are not measured under the traffic rules yet
+    let message = refused(
+        "timed-traffic",
+        &|t| with_policy(&t, "traffic"),
+        &["--timing"],
+    );
+    assert!(message.contains("--timing"), "{message}");
+    assert!(message.contains("policy = \"traffic\""), "{message}");
+    // whole stretches without a horizon
+    let whole = |t: String| {
+        let t = without_setting(&with_policy(&t, "traffic"), "claim_horizon");
+        with_setting(&t, "claim_whole_stretches = true")
+    };
+    let message = refused("whole-stretches", &whole, &[]);
+    assert!(message.contains("claim_horizon"), "{message}");
+    // also with a recording of the inputs, which is then not created
+    let file = scenario_file("whole-recorded", "m1_short.toml", |t| {
+        whole(lasting(&t, 100))
+    });
+    let inputs = file.with_file_name("run.inputs");
+    let o = cli(&[
+        "--record-inputs",
+        inputs.to_str().unwrap(),
+        file.to_str().unwrap(),
+    ]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("claim_horizon"));
+    assert!(!inputs.exists());
 }
 
 #[test]

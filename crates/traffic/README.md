@@ -115,14 +115,21 @@ conflict's group by hand.
 
 ## Running it in botsim
 
-```sh
-cargo run --release -p botsim -- --policy traffic scenarios/mixed_fleet.toml
-cargo run --release -p botsim -- --policy traffic --claim-horizon 5 scenarios/m1_short.toml
+The scenario file says that the module runs
+([botsim-scenario](../scenario/README.md)). The example scenarios say
+`policy = "baseline"`; change that line in the file:
+
+```toml
+policy = "traffic"
 ```
 
-The horizon is set by the scenario's `claim_horizon` and `claim_whole_stretches`
-([botsim-scenario](../scenario/README.md)), or by `--claim-horizon <nodes>|none` and
-`--claim-whole-stretches`, which go before the scenario.
+```sh
+cargo run --release -p botsim -- scenarios/mixed_fleet.toml
+```
+
+The horizon is set there too, by `claim_horizon` and `claim_whole_stretches`. The
+example scenarios say `claim_horizon = 3`, except `ring_jobs.toml`, whose RELEASE
+zone the module does not answer.
 
 The adapter is [`server/src/traffic_policy.rs`](../server/src/traffic_policy.rs), behind the
 slot of the [fleet server](../server/README.md) for the traffic rules. It builds the conflict

@@ -24,7 +24,7 @@ botsim/
 │   ├── server/        fleet server: control loop, slot for the traffic rules,
 │   │                  traffic adapter
 │   ├── baseline/      first come, first served traffic rules, kept as reference
-│   ├── traffic/       passing order at shared spots (--policy traffic)
+│   ├── traffic/       passing order at shared spots (policy = "traffic")
 │   ├── space/         swept robot outlines and the conflict map
 │   ├── runner/        command line, JSON summary; connects the server and the
 │   │                  simulator (package botsim)

@@ -14,6 +14,8 @@
 //! message_delay = 0.0            # optional: seconds a message takes, each way (default 0)
 //! stop_at_first_deadlock = false # optional debug: end the run when a deadlock is reported
 //! zone_set = "zones.json"        # optional VDA 5050 zone set; robots react to RELEASE zones only
+//! policy = "baseline"            # optional: who decides which robot may go, "baseline"
+//!                                # (default) or "traffic" (the traffic module)
 //! claim_horizon = 5              # optional, traffic rules: nodes a route is taken ahead
 //!                                # of what is released (at least 1); default: no limit
 //! claim_whole_stretches = false  # optional, with a horizon: no taken part ends inside
@@ -77,11 +79,9 @@
 //! stop_seconds_max = 15.0
 //! ```
 //!
-//! With `[jobs]` the bundled baseline controller runs: the seed (above) fixes
-//! the random jobs, so a run is repeatable.
-//!
-//! Not yet: a choice of controller in the file (the `botsim` command's `--policy`
-//! chooses the traffic rules).
+//! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
+//! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
+//! repeatable.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -109,6 +109,18 @@ use vdma_lif::Lif;
 /// How long `pick` and `drop` take if `[robot.action_times]` does not list them
 /// (user decision S30).
 pub const DEFAULT_PICK_DROP_SECONDS: f64 = 5.0;
+
+/// A scenario's `policy`: the traffic rules of a run, who decides which robot may
+/// go.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Policy {
+    /// The bundled baseline rules.
+    #[default]
+    Baseline,
+    /// The traffic module (`botsim-traffic`).
+    Traffic,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -189,7 +201,12 @@ pub struct Scenario {
     /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
     #[serde(default = "default_conflict_clearance")]
     pub conflict_clearance: f64,
-    /// Traffic rules (`--policy traffic`) only: the claim horizon, how many nodes
+    /// Who decides which robot may go. Default: the baseline rules. The `botsim`
+    /// command goes by it; the run functions of its library do not read it, there
+    /// the caller gives the rules (`botsim::summary`).
+    #[serde(default)]
+    pub policy: Policy,
+    /// Traffic rules (`policy = "traffic"`) only: the claim horizon, how many nodes
     /// beyond the last released one a robot's route is taken into the passing order,
     /// at least 1. Default: no limit.
     #[serde(default)]

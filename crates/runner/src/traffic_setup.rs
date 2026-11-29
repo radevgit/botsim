@@ -1,4 +1,4 @@
-//! `--policy traffic`: the traffic rules of the fleet server
+//! `policy = "traffic"`: the traffic rules of the fleet server
 //! ([`botsim_server::traffic_policy`]) for a scenario. The server knows no scenario
 //! file: the layout, the factsheets and what the conflict map counts are read here
 //! and given to it, or written into a recording of its inputs
@@ -88,11 +88,47 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use super::*;
+    use crate::scenario::Policy;
+
+    /// `m1_short.toml` without its claim horizon: no limit.
+    fn without_horizon() -> String {
+        include_str!("../../../scenarios/m1_short.toml")
+            .lines()
+            .filter(|line| !line.starts_with("claim_horizon"))
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
+    #[test]
+    fn the_example_scenarios_say_a_horizon_of_3_and_the_baseline_rules() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+        let mut read = 0;
+        for entry in std::fs::read_dir(dir).expect("scenarios") {
+            let path = entry.expect("entry").path();
+            if path.extension().is_none_or(|e| e != "toml") {
+                continue;
+            }
+            let scenario = Scenario::load(&path).expect("scenario");
+            // ring_jobs has a RELEASE zone, which the module does not answer
+            let horizon = if path.ends_with("ring_jobs.toml") {
+                None
+            } else {
+                NonZeroUsize::new(3)
+            };
+            let said = Claims {
+                horizon,
+                whole_stretches: false,
+            };
+            assert_eq!(claims(&scenario), Ok(said), "{}", path.display());
+            assert_eq!(scenario.policy, Policy::Baseline, "{}", path.display());
+            read += 1;
+        }
+        assert_eq!(read, 12);
+    }
 
     #[test]
     fn the_claims_are_those_of_the_scenario_and_whole_stretches_need_a_horizon() {
-        let text = include_str!("../../../scenarios/m1_short.toml");
-        let mut scenario = Scenario::from_toml(text).expect("scenario");
+        let mut scenario = Scenario::from_toml(&without_horizon()).expect("scenario");
         assert_eq!(claims(&scenario), Ok(Claims::default()), "off by default");
         scenario.claim_whole_stretches = true;
         assert!(claims(&scenario).unwrap_err().contains("claim_horizon"));
@@ -106,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_horizon_is_at_least_one_node() {
-        let text = include_str!("../../../scenarios/m1_short.toml");
+        let text = without_horizon();
         let with = |line: &str| Scenario::from_toml(&format!("{line}\n{text}"));
         let scenario = with("claim_horizon = 1\nclaim_whole_stretches = true").expect("scenario");
         assert_eq!(scenario.claim_horizon, NonZeroUsize::new(1));

@@ -797,7 +797,7 @@ swept areas, go-first, the wait timeout and zone answers are the baseline's poli
 rules and no tuning, because the baseline is the reference other policies are
 measured against. The library runs a scenario with another policy with
 `botsim::summary::run_with_policy` (it gets the same conflict lists the baseline
-gets); the command line chooses with `--policy`.
+gets); the `botsim` command chooses by the scenario's `policy`.
 
 - **Free robot**: no job. It stays where it is (**S31**) unless the dispatcher
   sends it to a charger or a parking place (see below). Its position is the layout

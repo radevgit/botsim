@@ -20,6 +20,8 @@ time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
 lif = "warehouse.lif.json"
 deadlock_timeout = 20.0       # seconds a waiting cycle must last (default 30)
+policy = "baseline"           # or "traffic": the traffic rules
+claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 
 [[robot]]
 manufacturer = "ACME"

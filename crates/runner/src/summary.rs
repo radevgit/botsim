@@ -292,7 +292,9 @@ pub fn ticks_for(duration: f64, time_step: f64) -> u64 {
     (duration / time_step).round() as u64
 }
 
-/// Step `world` for the scenario's duration and describe the robots.
+/// Step `world` for the scenario's duration and describe the robots. With `[jobs]`
+/// the controller has the baseline's rules: the scenario's `policy` is not read
+/// here (the `botsim` command goes by it; [`run_with_policy`] takes other rules).
 pub fn run(scenario: &Scenario, world: World) -> Result<Summary, ScenarioError> {
     run_with(scenario, world, false)
 }
@@ -303,6 +305,8 @@ pub fn run(scenario: &Scenario, world: World) -> Result<Summary, ScenarioError> 
 /// Unless the scenario says `conflict_reservation = false`, a scenario read from a
 /// file also gets swept-area reservation: the conflict map of `botsim-space` (made
 /// from the layout and the factsheets) goes to the controller.
+///
+/// The rules are the baseline's, whatever the scenario's `policy` says.
 pub fn run_with(
     scenario: &Scenario,
     world: World,
@@ -320,7 +324,7 @@ pub fn run_with(
 /// gets, computed by the runner (unless the scenario says
 /// `conflict_reservation = false`). Without a `[jobs]` section no controller runs and
 /// the policy is not used. To record the run, attach the observer to `world` first,
-/// as for [`run`].
+/// as for [`run`]. The scenario's `policy` is not read: the rules are those given.
 pub fn run_with_policy(
     scenario: &Scenario,
     world: World,
@@ -348,6 +352,7 @@ pub struct InputRecording {
 /// Like [`run_with`] with the rules of `recording`, and the controller's inputs
 /// are written to its output (see [`botsim_replay`]): the setup, and the time and
 /// the inbox of every cycle with the checksums. The summary is the same as without.
+/// The scenario's `policy` is not read: the rules are `recording.rules`.
 ///
 /// The second value says whether the recording was written whole; a failure to
 /// write does not stop the run. An error if the scenario has no `[jobs]` section

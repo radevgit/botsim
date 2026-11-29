@@ -1161,6 +1161,8 @@ fn scenario(net: &Net) -> String {
          start_time = 2026-11-22T10:00:00Z\n\
          lif = \"warehouse4.lif.json\"\n\
          deadlock_timeout = 20.0\n\
+         policy = \"baseline\"           # or \"traffic\": the traffic rules\n\
+         claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released\n\
          # route with load: each other robot on an edge (or at the node it ends at) makes the\n\
          # edge 5 m longer for the route, so that the empty parallel lane is preferred\n\
          route_load_weight = 5.0\n"
