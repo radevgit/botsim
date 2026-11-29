@@ -137,6 +137,13 @@ the same answers: [`src/graph.rs`](src/graph.rs)). Random operations on it are c
 a plain graph that keeps one set of orders and walks them one by one: every answer, what it
 holds after each step, and that earlier copies stay as they were.
 
+Where a route is placed, one search judges all the groups in which its robot is to wait,
+and one more follows each group that is turned round (why that is enough:
+[`src/graph.rs`](src/graph.rs)). In all tests every placement is also made the plain way,
+with a search for each group and all of them again after a turn, and must give the same
+orders or the same refusal; random fleets in which each kind of placement is counted, and
+random graphs, check the same.
+
 Skipping attempts is checked in two ways on random fleets, driven on, changed, cut short,
 cancelled and given new orders: a module that makes every attempt must answer every call and
 keep every route and order as the one that skips does; and in all other tests an attempt that

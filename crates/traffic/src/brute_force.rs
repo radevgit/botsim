@@ -12,7 +12,7 @@ use crate::graph::{Before, Pass};
 use crate::groups::{Route, group_where, groups_where};
 use crate::spots::{Piece, Spots};
 use crate::testing::{SMALL, edge_pair, empty_map, lif, route};
-use crate::traffic::{Cancel, NotAdded, Report, Retry, Traffic};
+use crate::traffic::{Cancel, NotAdded, Report, Retry, Traffic, by_loop};
 
 /// Cases of the test that always runs, and of the long one.
 const CASES: u64 = 5_000;
@@ -846,7 +846,8 @@ impl Pair {
         mut ask: impl FnMut(&mut Traffic) -> T,
     ) -> T {
         let answer = ask(&mut self.skips);
-        assert_eq!(answer, ask(&mut self.always), "seed {seed}");
+        let again = by_loop::uncounted(|| ask(&mut self.always));
+        assert_eq!(answer, again, "seed {seed}");
         answer
     }
 }
@@ -1070,6 +1071,56 @@ fn skipping_comes_to_the_same_as_trying_always() {
     ];
     assert!(counts.iter().all(|&times| times > 10), "{seen:?}");
     assert!(seen.skipped > 100_000, "{seen:?}");
+}
+
+/// More robots on long routes: placements in which several groups are turned round.
+const TURNING: Setting = Setting {
+    nodes: (20, 10),
+    robots: (8, 5),
+    longer: 14,
+    steps: 200,
+    cases: CASES / 50,
+};
+
+/// Every placement in every test is compared with the plain way of one search for
+/// each group ([`by_loop`]). Here: fleets in which each kind of placement comes up,
+/// counted. Only what the module that skips attempts does is counted. (Orders ahead
+/// that close a cycle are rare in them: the module's tests have such a case.)
+#[test]
+fn placements_of_every_kind_agree_with_the_plain_way() {
+    let mut often = [0; 12];
+    for (name, setting) in [
+        ("mixed", &MIXED),
+        ("long routes", &LONG),
+        ("turning", &TURNING),
+    ] {
+        by_loop::take_counts();
+        let mut seen = Compared::default();
+        // other cases than the comparison of skipping with trying always
+        for seed in 10_000..10_000 + setting.cases {
+            skipping_against_always(setting, seed, &mut seen);
+        }
+        let counts = by_loop::take_counts();
+        println!("{name}, {} fleets: {counts:?}", setting.cases);
+        let these = [
+            counts.refused_at_once,
+            counts.placed[0],
+            counts.placed[1],
+            counts.placed[2],
+            counts.refused_turning_first,
+            counts.refused_turning_later,
+            counts.shorter_parts,
+            counts.partly_ordered,
+            counts.beside_standing,
+            counts.of_standing,
+            counts.waiting_for_ever,
+            counts.awaited,
+        ];
+        for (sum, times) in often.iter_mut().zip(these) {
+            *sum += times;
+        }
+    }
+    assert!(often.iter().all(|&times| times > 100), "{often:?}");
 }
 
 /// `cargo test -p botsim-traffic --release many_cases -- --ignored --nocapture`

@@ -52,7 +52,31 @@
 //! Like such a search it follows only orders whose arrival it has newly covered, and
 //! those arrivals are all still to come, so it comes to no order that is met (what
 //! `retry.rs` relies on).
+//!
+//! # One search for many orders that make one robot wait
+//!
+//! When a route is placed, the robot is to wait in many groups of orders, and each
+//! group is taken only if none of its orders closes a cycle: if its arrival does not
+//! come after the release it holds back. All those releases are one robot's. Write
+//! R(t) for all that comes after its release of node `t`.
+//!
+//! **An order that closes no cycle, once taken, changes no R(t).** Say it holds back
+//! `u` until `x` has arrived; that arrival is not in R(u). A way from release `t`
+//! over taken orders comes to the first of them, say this one, over the orders there
+//! were before: it reaches `x`'s arrival. If `u ≤ t`, release `u` comes before
+//! release `t` and so before that arrival, which was ruled out. So `u > t`, and
+//! release `u` was in R(t) already. The same holds for the next taken order on the
+//! way. So every order can be judged by the graph as it was before the first group,
+//! and the first group that closes a cycle there, with its first such order, is the
+//! one that taking them in turn would stop at. This asks nothing of the graph or of
+//! the reports.
+//!
+//! R(t) holds R(t + 1). So the search takes the releases from the latest to the
+//! earliest and keeps what it has covered: each is added to a coverage that is
+//! complete, so what is said above of the staircases holds, and once release `t` is
+//! added, what is covered is R(t).
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
@@ -937,20 +961,61 @@ impl OrderGraph {
         }
     }
 
+    /// Take groups of orders that all make the same robot wait, unless one of them
+    /// would close a cycle. Then none is taken, and the answer names the first such
+    /// group, by its place in the list, and in it the first such order. Every order
+    /// must be one that [`allows`](OrderGraph::allows) takes. The answer is that of
+    /// [`order`](OrderGraph::order) called group by group (why one search is enough:
+    /// the module text).
+    pub(crate) fn order_unless_closing(
+        &mut self,
+        groups: &[Vec<Before>],
+    ) -> Result<(), (usize, Before)> {
+        // each order with the node whose release it holds back, its group and its
+        // place there
+        let mut waits: Vec<(usize, usize, usize, Before)> = Vec::new();
+        for (g, group) in groups.iter().enumerate() {
+            for (i, &order) in group.iter().enumerate() {
+                let node = Progress::given_with(order.then.piece);
+                waits.push((node, g, i, order));
+            }
+        }
+        // from the latest release to the earliest: what comes after one comes after
+        // all before it, so what is covered stays covered
+        waits.sort_unstable_by_key(|&(node, ..)| Reverse(node));
+        let mut after = vec![usize::MAX; self.robots.len()];
+        let mut open = Vec::new();
+        let mut closing: Option<(usize, usize, Before)> = None;
+        for same in waits.chunk_by(|a, b| a.0 == b.0) {
+            let Some(&(.., order)) = same.first() else {
+                continue;
+            };
+            open.push(events(order).1);
+            self.cover(&mut after, &mut open, |_, _, _| false);
+            for &(_, g, i, order) in same {
+                let Event { robot, moment } = events(order).0;
+                let (Moment::Released(node) | Moment::Reached(node)) = moment;
+                if after.get(robot).is_some_and(|&first| node >= first)
+                    && closing.is_none_or(|(h, j, _)| (g, i) < (h, j))
+                {
+                    closing = Some((g, i, order));
+                }
+            }
+        }
+        if let Some((g, _, order)) = closing {
+            return Err((g, order));
+        }
+        for &order in groups.iter().flatten() {
+            self.file(order);
+        }
+        Ok(())
+    }
+
     /// Is there a way, over the orders there are, from the pass that one of these
     /// orders would make wait back to a first pass of one of them: must any of
     /// their arrivals come after any of their releases? For one order: would it
     /// close a cycle?
-    ///
-    /// A robot's release of a node comes before its arrival there and before all it
-    /// does further on. So what comes after the releases is, for each robot,
-    /// everything from some node on, and it is enough to keep that node. Orders go
-    /// out from arrivals only: each time a robot's node moves down, the arrivals
-    /// newly covered are looked at, and for each robot that waits for them the one
-    /// step of the staircase that stands for all their orders to it (why that
-    /// gives the same answer: the module text).
     fn way_back(&self, orders: &[Before]) -> bool {
-        // by robot: the first node of which everything comes after a release
         let mut after = vec![usize::MAX; self.robots.len()];
         let mut arrivals = BTreeSet::new();
         let mut open = Vec::new();
@@ -959,6 +1024,34 @@ impl OrderGraph {
             arrivals.insert(from);
             open.push(to);
         }
+        self.cover(&mut after, &mut open, |robot, from, upto| {
+            let arrival = |node| Event {
+                robot,
+                moment: Moment::Reached(node),
+            };
+            let mut newly = arrivals.range(arrival(from)..=arrival(upto));
+            newly.next().is_some()
+        })
+    }
+
+    /// Cover all that comes after the events in `open`, beyond what is covered:
+    /// `after` is, by robot, the first node of which everything is. Each time a
+    /// robot's node moves down, `found` is asked about the arrivals newly covered,
+    /// by the robot and the first and last of their nodes; the search ends with
+    /// `true` as soon as it says so, with what is covered unfinished.
+    ///
+    /// A robot's release of a node comes before its arrival there and before all it
+    /// does further on. So what comes after some releases is, for each robot,
+    /// everything from some node on, and it is enough to keep that node. Orders go
+    /// out from arrivals only: of those newly covered, and for each robot that waits
+    /// for them, the one step of the staircase that stands for all their orders to
+    /// it is followed (why that gives the same answer: the module text).
+    fn cover(
+        &self,
+        after: &mut [usize],
+        open: &mut Vec<Event>,
+        found: impl Fn(usize, usize, usize) -> bool,
+    ) -> bool {
         while let Some(Event { robot, moment }) = open.pop() {
             let (Moment::Released(node) | Moment::Reached(node)) = moment;
             let (Some(first), Some(p)) = (after.get_mut(robot), self.robots.get(robot)) else {
@@ -973,15 +1066,7 @@ impl OrderGraph {
                 usize::MAX => p.last.max(node),
                 covered => covered - 1,
             };
-            let arrival = |node| Event {
-                robot,
-                moment: Moment::Reached(node),
-            };
-            if arrivals
-                .range(arrival(node)..=arrival(upto))
-                .next()
-                .is_some()
-            {
+            if found(robot, node, upto) {
                 return true;
             }
             for (then, pair) in self.pairs.get(robot).into_iter().flat_map(|p| p.iter()) {
@@ -1600,6 +1685,116 @@ mod tests {
             ("went back", seen.went_back),
         ];
         assert!(often.iter().all(|&(_, times)| times > 500), "{often:?}");
+    }
+
+    /// [`OrderGraph::order_unless_closing`] against [`OrderGraph::order`] called
+    /// group by group, on random graphs. Some of them have cycles, which the module
+    /// can only come to after reports past unmet orders.
+    #[test]
+    fn one_search_judges_many_groups_as_taking_them_in_turn_does() {
+        // taken; a group closes a cycle: the first, a later one, with an order that
+        // is not its first; groups taken although together they seem to close one;
+        // the named order is not the one that holds back the latest release; a
+        // graph with a cycle
+        let mut seen = [0usize; 7];
+        for case in 0..40_000u64 {
+            let mut random = Random(0x9E37_79B9_7F4A_7C15 ^ (case + 1));
+            let mut graph = OrderGraph::new();
+            let robots = 2 + random.below(4);
+            for _ in 0..robots {
+                let last = 1 + random.below(8);
+                graph.push(Progress {
+                    last,
+                    reached: 0,
+                    released: 0,
+                });
+            }
+            let pass = |graph: &OrderGraph, random: &mut Random, robot: usize| {
+                let piece = random.below(2 * graph.robots[robot].last + 1);
+                Pass { robot, piece }
+            };
+            // a run of one robot's pieces before another's, either way along
+            let run = |graph: &OrderGraph, random: &mut Random, a: usize, b: usize| {
+                let (p, q) = (pass(graph, random, a), pass(graph, random, b));
+                let head_on = random.below(3) == 0;
+                (0..1 + random.below(5))
+                    .filter_map(|i| {
+                        let q = if head_on {
+                            q.piece.checked_sub(i)?
+                        } else {
+                            q.piece + i
+                        };
+                        let order = before(a, p.piece + i, b, q);
+                        graph.allows(order).is_ok().then_some(order)
+                    })
+                    .collect::<Vec<Before>>()
+            };
+            let unchecked = case % 5 == 0;
+            for _ in 0..random.below(24) {
+                let (a, b) = random.two(robots);
+                let p = graph.robots[a];
+                match random.below(10) {
+                    0..=4 => {
+                        let batch = run(&graph, &mut random, a, b);
+                        let _ = graph.order(&batch);
+                    }
+                    5 => {
+                        let released = p.released + random.below(p.last - p.released + 1);
+                        let reached = p.reached + random.below(released - p.reached + 1);
+                        assert_eq!(graph.progress(a, reached, released), Ok(()));
+                    }
+                    6 => assert!(graph.cut(a)),
+                    7 => graph.lengthen(a, random.below(9)),
+                    // filed without a look for cycles
+                    8 if unchecked => {
+                        let batch = run(&graph, &mut random, a, b);
+                        graph.wait_for_standing(&batch);
+                    }
+                    _ => {}
+                }
+            }
+            let new = random.below(robots);
+            let groups: Vec<Vec<Before>> = (0..1 + random.below(6))
+                .map(|_| {
+                    let other = (new + 1 + random.below(robots - 1)) % robots;
+                    run(&graph, &mut random, other, new)
+                })
+                .filter(|group| !group.is_empty())
+                .collect();
+            let all: Vec<Before> = groups.concat();
+            let (together, as_it_was) = (graph.way_back(&all), format!("{graph:?}"));
+            let mut in_turn = graph.clone();
+            let expected =
+                groups
+                    .iter()
+                    .enumerate()
+                    .try_for_each(|(i, group)| match in_turn.order(group) {
+                        Ok(()) => Ok(()),
+                        Err(Refused::Cycle(order)) => Err((i, order)),
+                        Err(other) => panic!("case {case}: {other}"),
+                    });
+            let cyclic = graph.orders().iter().any(|&o| graph.way_back(&[o]));
+            let answer = graph.order_unless_closing(&groups);
+            assert_eq!(answer, expected, "case {case}: {groups:?}");
+            match answer {
+                Ok(()) => {
+                    assert_eq!(format!("{graph:?}"), format!("{in_turn:?}"), "case {case}");
+                    seen[0] += usize::from(!all.is_empty());
+                    seen[4] += usize::from(together);
+                }
+                Err((i, order)) => {
+                    assert_eq!(format!("{graph:?}"), as_it_was, "case {case}");
+                    seen[1] += usize::from(i == 0);
+                    seen[2] += usize::from(i > 0);
+                    seen[3] += usize::from(groups[i][0] != order);
+                    let given = |o: &Before| Progress::given_with(o.then.piece);
+                    let latest = all.iter().map(given).max();
+                    seen[5] += usize::from(latest > Some(given(&order)));
+                }
+            }
+            seen[6] += usize::from(cyclic);
+        }
+        assert!(seen.iter().all(|&times| times > 300), "{seen:?}");
     }
 
     /// The module never shortens a route past orders; should a caller do it, they go.

@@ -59,6 +59,9 @@ use crate::groups::{Against, Route, UnknownName, group_where, groups_where};
 use crate::retry::Failed;
 use crate::spots::{Piece, Spots};
 
+#[cfg(test)]
+pub(crate) mod by_loop;
+
 /// "Cannot place this route": what another route should keep clear of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Reroute {
@@ -1166,6 +1169,10 @@ impl Traffic {
         // who keeps the shortest part that failed from being taken
         let mut by = BTreeSet::new();
         loop {
+            #[cfg(test)]
+            if end < route.pieces().len() / 2 {
+                by_loop::count(|c| c.shorter_parts += 1);
+            }
             let mut part = route.clone();
             part.cut(end);
             let mut shorter = graph.clone();
@@ -1208,7 +1215,9 @@ impl Traffic {
         // the last piece the robot holds already
         let held = 2 * graph.released(new).unwrap_or(0);
 
-        // the orders that put the new robot first, and the groups where it waits
+        // the orders that put the new robot first, and the groups where it waits:
+        // those have no order yet, as an order about a piece of the new robot is
+        // about one it holds, where it cannot wait any more
         let mut ahead = Vec::new();
         let mut after: Vec<Vec<Before>> = Vec::new();
         // is there a group that can go neither way, and which pieces of the new
@@ -1240,6 +1249,8 @@ impl Traffic {
                     })
                     .collect();
                 let new_first = reversed(&they_first);
+                #[cfg(test)]
+                by_loop::check_group(&graph, &they_first, &new_first);
                 // all its conflicts may have their order from before
                 if they_first
                     .iter()
@@ -1272,46 +1283,63 @@ impl Traffic {
             }
         }
         if refused {
+            #[cfg(test)]
+            by_loop::count(|c| c.refused_at_once += 1);
             return Err(Blocked {
                 first: blocked.first().copied(),
                 why: reroute(route, blocked),
                 by,
             });
         }
-        let cannot_happen = || Blocked {
-            why: reroute(route, []),
-            first: None,
-            by: BTreeSet::new(),
-        };
-        // Where waiting closes a cycle, the new robot has to go first, if it may.
-        // That adds orders ahead of it, so all groups are tried again.
-        loop {
-            let mut trial = graph.clone();
-            // cannot close a cycle: no order makes another robot's event still to
-            // come lead to the new robot yet
-            if trial.order(&ahead).is_err() {
-                return Err(cannot_happen()); // all were allowed
-            }
-            let closing = after
-                .iter()
-                .enumerate()
-                .find_map(|(i, group)| trial.order(group).err().map(|why| (i, why)));
-            let Some((i, why)) = closing else {
-                return Ok(trial);
-            };
-            let new_first = reversed(&after.remove(i));
-            if !allowed(&graph, &new_first) {
-                let Refused::Cycle(order) = why else {
-                    return Err(cannot_happen()); // all were allowed
-                };
-                return Err(Blocked {
-                    why: reroute(route, [order.then.piece]),
-                    first: Some(order.then.piece),
-                    by: BTreeSet::from([order.first.robot]),
-                });
-            }
-            ahead.extend(new_first);
+        #[cfg(test)]
+        let expected = by_loop::expected(self, &graph, new, route, &ahead, &after);
+        let result = ordered(graph, route, ahead, after);
+        #[cfg(test)]
+        by_loop::compare(&result, &expected);
+        result
+    }
+}
+
+/// `graph` with a route ordered, of which the new robot goes first by the orders in
+/// `ahead`. In each group of `after`, whose orders all make it wait and are
+/// allowed, it waits unless that closes a cycle; then it goes first there, if it
+/// may.
+fn ordered(
+    mut graph: OrderGraph,
+    route: &Route,
+    ahead: Vec<Before>,
+    mut after: Vec<Vec<Before>>,
+) -> Result<OrderGraph, Blocked> {
+    // cannot close a cycle: no order makes another robot's event still to come
+    // lead to the new robot yet, unless a report has released past an unmet order
+    if graph.order(&ahead).is_err() {
+        return Err(cannot_happen(route)); // all were allowed
+    }
+    // Where waiting closes a cycle, the new robot has to go first. That adds
+    // orders ahead of it, so all groups still waiting are judged again.
+    while let Err((i, order)) = graph.order_unless_closing(&after) {
+        let new_first = reversed(&after.remove(i));
+        if !allowed(&graph, &new_first) {
+            return Err(Blocked {
+                why: reroute(route, [order.then.piece]),
+                first: Some(order.then.piece),
+                by: BTreeSet::from([order.first.robot]),
+            });
         }
+        if graph.order(&new_first).is_err() {
+            return Err(cannot_happen(route)); // as above
+        }
+    }
+    Ok(graph)
+}
+
+/// The refusal where orders that are all allowed close a cycle and no piece can be
+/// named.
+fn cannot_happen(route: &Route) -> Blocked {
+    Blocked {
+        why: reroute(route, []),
+        first: None,
+        by: BTreeSet::new(),
     }
 }
 
@@ -2664,6 +2692,26 @@ mod tests {
         assert_eq!(asks_again(&mut t), (2, 2));
         assert_eq!(t.progress(2, 1, 1), Ok(()));
         assert_eq!(asks_again(&mut t), (0, 2));
+    }
+
+    #[test]
+    fn after_a_release_past_an_order_going_ahead_can_close_a_cycle() {
+        let (a, b) = (["S", "X", "W", "A"], ["T", "X", "W", "B"]);
+        let mut t = traffic(&[&a, &b], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert_eq!(t.add(route(&b)), Ok(1));
+        assert!(before(&t, 0, 2, 1, 2));
+        // a report the module itself cannot cause: b is released X before a
+        assert_eq!(t.progress(1, 0, 1), Ok(()));
+        // b cannot wait behind a at X any more, so it would go first in the whole
+        // group, against the order that is still there at X
+        by_loop::take_counts();
+        assert_eq!(t.change(1, route(&b)), avoid_new(Vec::new()));
+        assert_eq!(by_loop::take_counts().ahead_closes, 1);
+        assert_eq!(t.refused_by(1), [0; 0]);
+        assert_eq!(t.route_end(1), Some(1));
+        assert!(before(&t, 0, 2, 1, 2));
+        assert!(!before(&t, 1, 4, 0, 4));
     }
 
     #[test]
