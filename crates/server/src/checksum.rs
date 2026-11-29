@@ -31,8 +31,9 @@
 //! kept, a field of a lift state that nothing reads.
 //!
 //! **Cost.** One pass over that state; it grows with the fleet, the length of the
-//! routes, the jobs that wait for a robot and the orders the traffic rules keep,
-//! not with the jobs already done.
+//! routes, the jobs that wait for a robot and the pairs of robots the traffic rules
+//! keep a passing order for, not with the jobs already done. (Of such a pair they
+//! give a digest of its orders, kept up to date as the orders change.)
 
 use std::hash::{Hash, Hasher};
 

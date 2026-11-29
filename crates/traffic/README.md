@@ -131,6 +131,12 @@ The random cases compare how a route is placed (`add`, `change`, `new_order`) wi
 every order. They use the module's own grouping of conflicts, list edge pairs only, and do
 not check that no longer part of a route could have been taken.
 
+The order graph keeps the orders by pair of robots, shared between its copies until one
+writes, and searches for cycles only over the orders no other one implies (why that gives
+the same answers: [`src/graph.rs`](src/graph.rs)). Random operations on it are compared with
+a plain graph that keeps one set of orders and walks them one by one: every answer, what it
+holds after each step, and that earlier copies stay as they were.
+
 Skipping attempts is checked in two ways on random fleets, driven on, changed, cut short,
 cancelled and given new orders: a module that makes every attempt must answer every call and
 keep every route and order as the one that skips does; and in all other tests an attempt that
