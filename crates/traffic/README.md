@@ -30,6 +30,11 @@ when asked, looks for another way. The crate depends only on
   there, and when the robot is on a ring of waiting robots (then: keep clear of its next
   node).
 - What is released is not taken back, except by a confirmed cancel.
+- A robot asks again and again; an attempt that **must fail the same way** is skipped. A
+  failed attempt (more route, the next node) is made again once a route or an order has
+  changed anywhere, or a robot it looked at, its own among them, has reached a node by which
+  it leaves a piece the attempt looked at, or has been released such a piece. The answers are
+  those of trying every time; why: [`src/retry.rs`](src/retry.rs).
 
 ## What it guarantees
 
@@ -125,3 +130,8 @@ cargo test -p botsim-traffic --release many_cases -- --ignored --nocapture
 The random cases compare how a route is placed (`add`, `change`, `new_order`) with trying
 every order. They use the module's own grouping of conflicts, list edge pairs only, and do
 not check that no longer part of a route could have been taken.
+
+Skipping attempts is checked in two ways on random fleets, driven on, changed, cut short,
+cancelled and given new orders: a module that makes every attempt must answer every call and
+keep every route and order as the one that skips does; and in all other tests an attempt that
+would be skipped is made all the same and must fail again and change nothing.

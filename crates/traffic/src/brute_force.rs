@@ -12,7 +12,7 @@ use crate::graph::{Before, Pass};
 use crate::groups::{Route, group_where, groups_where};
 use crate::spots::{Piece, Spots};
 use crate::testing::{SMALL, edge_pair, empty_map, lif, route};
-use crate::traffic::{Cancel, NotAdded, Report, Traffic};
+use crate::traffic::{Cancel, NotAdded, Report, Retry, Traffic};
 
 /// Cases of the test that always runs, and of the long one.
 const CASES: u64 = 5_000;
@@ -74,7 +74,7 @@ fn random_route(random: &mut Random, nodes: &[String], fleet: &Fleet) -> Route {
     let mut tries = 0;
     loop {
         let first = random.below(nodes.len());
-        let route = walk(random, nodes, vec![first]);
+        let route = walk(random, nodes, vec![first], fleet.longer);
         let ends = [route.pieces().first(), route.pieces().last()];
         tries += 1;
         if tries > 5 || ends.into_iter().flatten().all(|p| !taken.contains(p)) {
@@ -127,7 +127,7 @@ fn walk_on(
         .collect();
     let mut tries = 0;
     loop {
-        let route = walk(random, nodes, through.clone());
+        let route = walk(random, nodes, through.clone(), fleet.longer);
         tries += 1;
         if tries > 5 || route.pieces().last().is_some_and(|p| !taken.contains(p)) {
             return route;
@@ -135,10 +135,10 @@ fn walk_on(
     }
 }
 
-/// The route through the nodes `through` and up to 5 more, each another one than
-/// the one before.
-fn walk(random: &mut Random, nodes: &[String], mut through: Vec<usize>) -> Route {
-    for _ in 0..random.below(6) {
+/// The route through the nodes `through` and up to `5 + longer` more, each another
+/// one than the one before.
+fn walk(random: &mut Random, nodes: &[String], mut through: Vec<usize>, longer: usize) -> Route {
+    for _ in 0..random.below(6 + longer) {
         let at = through[through.len() - 1];
         through.push((at + 1 + random.below(nodes.len() - 1)) % nodes.len());
     }
@@ -154,6 +154,8 @@ struct Fleet {
     released: Vec<usize>,
     /// New orders taken so far.
     new_orders: usize,
+    /// How many nodes longer than usual its random routes may be.
+    longer: usize,
 }
 
 impl Fleet {
@@ -802,6 +804,272 @@ fn releases_between_changes(seed: u64) -> usize {
 fn a_skipped_attempt_would_fail_again() {
     let skipped: usize = (0..CASES / 5).map(releases_between_changes).sum();
     assert!(skipped > 20_000, "only {skipped} to check");
+}
+
+/// How often each kind of thing came up in [`skipping_against_always`].
+#[derive(Debug, Default)]
+struct Compared {
+    /// Attempts the first module skipped.
+    skipped: usize,
+    /// Releases that gave a further node.
+    released: usize,
+    /// Releases in which more of a route was taken.
+    taken_more: usize,
+    changed: usize,
+    extended: usize,
+    cut: usize,
+    cancelled: usize,
+    /// New orders of robots that have finished.
+    new_orders: usize,
+    turned: usize,
+    /// Releases that asked for another way.
+    another_way: usize,
+    /// Steps after which some robot waited on a ring.
+    rings: usize,
+    /// Reports that released past an unmet order.
+    unmet: usize,
+}
+
+/// Two modules that are told the same about one fleet.
+struct Pair {
+    /// Skips attempts, as the program does.
+    skips: Traffic,
+    /// Makes every attempt: the plain reference.
+    always: Traffic,
+}
+
+impl Pair {
+    /// Ask both the same; the answers must be the same.
+    fn ask<T: PartialEq + std::fmt::Debug>(
+        &mut self,
+        seed: u64,
+        mut ask: impl FnMut(&mut Traffic) -> T,
+    ) -> T {
+        let answer = ask(&mut self.skips);
+        assert_eq!(answer, ask(&mut self.always), "seed {seed}");
+        answer
+    }
+}
+
+/// What fleets are compared. Of nodes and robots: the fewest, and how many
+/// numbers from there on.
+struct Setting {
+    nodes: (usize, usize),
+    robots: (usize, usize),
+    /// As [`Fleet::longer`].
+    longer: usize,
+    steps: usize,
+    cases: u64,
+}
+
+/// Fleets of many sizes.
+const MIXED: Setting = Setting {
+    nodes: (8, 25),
+    robots: (3, 10),
+    longer: 0,
+    steps: 300,
+    cases: CASES / 20,
+};
+
+/// Long routes over many nodes: long chains of orders, along which a search for
+/// cycles comes to robots an attempt does not look at.
+const LONG: Setting = Setting {
+    nodes: (20, 10),
+    robots: (4, 3),
+    longer: 14,
+    steps: 200,
+    cases: CASES / 50,
+};
+
+/// Robots that drive on, ask for releases again and again, have their routes
+/// changed, cut short and cancelled, finish and get new orders. After every step
+/// both modules must have answered alike and keep the same.
+fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
+    let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let (fewest, more) = setting.nodes;
+    let nodes: Vec<String> = (0..fewest + random.below(more))
+        .map(|i| format!("N{i}"))
+        .collect();
+    let spots = random_spots(&mut random, &nodes);
+    let mut pair = Pair {
+        skips: Traffic::new(spots.clone()),
+        always: Traffic::new(spots),
+    };
+    pair.skips.set_retry(Retry::AsBuilt);
+    pair.always.set_retry(Retry::Always);
+    let (fewest, more) = setting.robots;
+    let most = fewest + random.below(more);
+    // a few fleets also report releases the module has not given
+    let unruly = seed.is_multiple_of(4);
+    let mut fleet = Fleet {
+        longer: setting.longer,
+        ..Fleet::default()
+    };
+    // the route each robot was offered last; the module has a first part of it
+    let mut offered: Vec<Route> = Vec::new();
+    for _ in 0..setting.steps {
+        let robots = fleet.routes.len();
+        if robots == 0 || (robots < most && random.below(8) == 0) {
+            let route = random_route(&mut random, &nodes, &fleet);
+            match pair.ask(seed, |t| t.add(route.clone())) {
+                Ok(_) | Err(NotAdded::Standing { .. }) => {}
+                Err(other) => panic!("seed {seed}: {other}"),
+            }
+            fleet.routes.push(taken(&pair.skips, robots, route.clone()));
+            fleet.reached.push(0);
+            fleet.released.push(0);
+            offered.push(route);
+        } else {
+            let r = random.below(robots);
+            match random.below(40) {
+                0 => {
+                    let route = random_change(&mut random, &nodes, &fleet, r);
+                    let longer = route.pieces().len() > offered[r].pieces().len();
+                    match pair.ask(seed, |t| t.change(r, route.clone())) {
+                        Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
+                        Err(other) => panic!("seed {seed}: {other}"),
+                    }
+                    seen.changed += 1;
+                    seen.extended += usize::from(longer);
+                }
+                1 => {
+                    assert!(pair.ask(seed, |t| t.cut_short(r)));
+                    offered[r] = taken(&pair.skips, r, offered[r].clone());
+                    seen.cut += 1;
+                }
+                2 => {
+                    let held = fleet.released[r] - fleet.reached[r];
+                    let node = fleet.reached[r] + random.below(held + 1);
+                    let confirmed = Cancel {
+                        finished: true,
+                        nothing_left: true,
+                        standing_on: Some(node),
+                    };
+                    assert_eq!(pair.ask(seed, |t| t.cancelled(r, confirmed)), Ok(true));
+                    fleet.reached[r] = node;
+                    offered[r].cut(node);
+                    seen.cancelled += 1;
+                }
+                3..=5 if fleet.reached[r] == fleet.last(r) => {
+                    let route = random_next(&mut random, &nodes, &fleet, r);
+                    match pair.ask(seed, |t| t.new_order(r, route.clone())) {
+                        Ok(()) | Err(NotAdded::Reroute(_)) => {
+                            offered[r] = route;
+                            fleet.reached[r] = 0;
+                        }
+                        Err(other) => panic!("seed {seed}: {other}"),
+                    }
+                    seen.new_orders += 1;
+                }
+                // turn round the group of one of the orders there are
+                6 => {
+                    let orders = pair.skips.graph().orders();
+                    if !orders.is_empty() {
+                        let chosen = orders.iter().nth(random.below(orders.len()));
+                        let Before { first, then } = *chosen.expect("an order");
+                        let turned = pair.ask(seed, |t| t.reverse(first, then));
+                        seen.turned += usize::from(turned.is_ok());
+                    }
+                }
+                7 => {
+                    pair.ask(seed, |t| t.give_next(r));
+                }
+                8 if unruly && fleet.released[r] < fleet.last(r) => {
+                    let report = Report {
+                        robot: r,
+                        reached: fleet.reached[r],
+                        released: fleet.released[r] + 1,
+                    };
+                    let unmet = !pair
+                        .skips
+                        .graph()
+                        .holding_back(r, report.released)
+                        .is_empty();
+                    assert_eq!(pair.ask(seed, |t| t.cycle_start(&[report])), []);
+                    seen.unmet += usize::from(unmet);
+                }
+                // some robots go on, and report
+                9..=18 => {
+                    let mut reports = Vec::new();
+                    for robot in 0..robots {
+                        if random.below(3) == 0 {
+                            if fleet.reached[robot] < fleet.released[robot] {
+                                fleet.reached[robot] += 1;
+                            }
+                            reports.push(Report {
+                                robot,
+                                reached: fleet.reached[robot],
+                                released: fleet.released[robot],
+                            });
+                        }
+                    }
+                    assert_eq!(pair.ask(seed, |t| t.cycle_start(&reports)), []);
+                }
+                // all ask for releases, as in a cycle of the server
+                what => {
+                    let asking = if what < 30 { 0..robots } else { r..r + 1 };
+                    for robot in asking {
+                        let limit =
+                            pair.skips.graph().released(robot).expect("a robot") + random.below(3);
+                        let end = pair.skips.route_end(robot);
+                        let answer = pair.ask(seed, |t| t.release(robot, limit));
+                        let answer = answer.expect("a robot");
+                        seen.released += usize::from(answer.through > fleet.released[robot]);
+                        fleet.released[robot] = answer.through;
+                        seen.taken_more += usize::from(pair.skips.route_end(robot) > end);
+                        seen.another_way += usize::from(answer.reroute.is_some());
+                        // sometimes the robot gets another way at once
+                        if answer.reroute.is_some() && random.below(4) == 0 {
+                            fleet.routes[robot] = taken(&pair.skips, robot, offered[robot].clone());
+                            let route = random_change(&mut random, &nodes, &fleet, robot);
+                            match pair.ask(seed, |t| t.change(robot, route.clone())) {
+                                Ok(()) | Err(NotAdded::Reroute(_)) => offered[robot] = route,
+                                Err(other) => panic!("seed {seed}: {other}"),
+                            }
+                            seen.changed += 1;
+                        }
+                    }
+                }
+            }
+        }
+        // as the modules have it now
+        for (r, route) in offered.iter().enumerate() {
+            fleet.released[r] = pair.skips.graph().released(r).expect("a robot");
+            fleet.routes[r] = taken(&pair.skips, r, route.clone());
+        }
+        assert_eq!(pair.skips.state(), pair.always.state(), "seed {seed}");
+        let rings = pair.ask(seed, |t| t.waiting_on_rings());
+        seen.rings += usize::from(!rings.is_empty());
+    }
+    assert_eq!(pair.always.skipped(), 0);
+    seen.skipped += pair.skips.skipped();
+}
+
+#[test]
+fn skipping_comes_to_the_same_as_trying_always() {
+    let mut seen = Compared::default();
+    for setting in [&MIXED, &LONG] {
+        for seed in 0..setting.cases {
+            skipping_against_always(setting, seed, &mut seen);
+        }
+    }
+    println!("{seen:?}");
+    // every kind of thing has to come up, or the check says little
+    let counts = [
+        seen.released,
+        seen.taken_more,
+        seen.changed,
+        seen.extended,
+        seen.cut,
+        seen.cancelled,
+        seen.new_orders,
+        seen.turned,
+        seen.another_way,
+        seen.rings,
+        seen.unmet,
+    ];
+    assert!(counts.iter().all(|&times| times > 10), "{seen:?}");
+    assert!(seen.skipped > 100_000, "{seen:?}");
 }
 
 /// `cargo test -p botsim-traffic --release many_cases -- --ignored --nocapture`

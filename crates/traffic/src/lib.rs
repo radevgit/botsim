@@ -13,6 +13,7 @@
 mod brute_force;
 pub mod graph;
 pub mod groups;
+mod retry;
 #[cfg(test)]
 mod scenarios;
 pub mod spots;

@@ -153,6 +153,12 @@ impl Progress {
     }
 }
 
+/// Of a piece of a route: the node the robot must reach to have left it, and the
+/// node whose release gives the robot the piece.
+pub(crate) fn nodes_of(piece: usize) -> (usize, usize) {
+    (Progress::leaves_at(piece), Progress::given_with(piece))
+}
+
 /// The event an order waits for, and the one that waits.
 fn events(order: Before) -> (Event, Event) {
     let from = Event {

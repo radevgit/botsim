@@ -27,9 +27,11 @@
 //! whatever it is asked until it stands on another node
 //! ([`Traffic::waiting_on_rings`], [`Traffic::reroute_needed`]).
 //!
-//! **A failed attempt is not made again** while nothing has changed that it
-//! depends on, to take more of a route or to give a robot its next node: it would
-//! fail the same way.
+//! **A failed attempt is not made again** while it must fail the same way, to take
+//! more of a route or to give a robot its next node: until a route or an order has
+//! changed anywhere, or a robot it looked at, its own among them, has got to a
+//! piece's end or been released one that it looked at. The rule and why it holds:
+//! `retry.rs`.
 //!
 //! A **changed route** ([`Traffic::change`]) keeps what is released. The rest of
 //! the old route is removed and the rest of the new one is added in the same way
@@ -54,6 +56,7 @@ use std::hash::{Hash, Hasher};
 
 use crate::graph::{BadProgress, Before, OrderGraph, Pass, Refused};
 use crate::groups::{Against, Route, UnknownName, group_where, groups_where};
+use crate::retry::Failed;
 use crate::spots::{Piece, Spots};
 
 /// "Cannot place this route": what another route should keep clear of.
@@ -193,21 +196,50 @@ pub struct Traffic {
     /// The whole route of each robot of which only a part, or nothing beyond what
     /// it holds, is taken.
     wanted: BTreeMap<usize, Route>,
-    /// Goes up whenever something changes that an attempt to take more of a route,
-    /// or to give a robot its next node, depends on: the order graph and the routes
-    /// taken and wanted. Also when a robot's `refused_by` may change other than by
-    /// its own attempt.
+    /// Goes up whenever routes or orders change, other than by the removal of
+    /// orders that are met, and with every call that may change what a robot wants
+    /// or its `refused_by` other than by its own attempt. Every failed attempt is
+    /// then made again ([`crate::retry`]); progress and releases it watches robot by
+    /// robot.
     changes: u64,
-    /// By robot: what `changes` was at its last attempt to take more of its route
-    /// that failed.
-    failed_take: BTreeMap<usize, u64>,
+    /// A report has released a node about which an order was not met, which the
+    /// module's own releases never do: from then on every progress counts as a
+    /// change.
+    unmet_release: bool,
+    /// By robot: its last attempt to take more of its route that failed.
+    failed_take: BTreeMap<usize, Failed>,
     /// The same for its next node.
-    failed_give: BTreeMap<usize, u64>,
+    failed_give: BTreeMap<usize, Failed>,
     /// By robot: what it has been asked to keep clear of for rings.
     asked: BTreeMap<usize, Asked>,
-    /// How many attempts would have been skipped; tests make them all the same.
+    /// What the tests do with the attempts that would be skipped.
+    #[cfg(test)]
+    retry: Retry,
+    /// How many attempts would have been skipped.
     #[cfg(test)]
     skipped: usize,
+}
+
+/// What the tests do with an attempt that would be skipped.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Retry {
+    /// It is made all the same: it must fail again and change nothing.
+    #[default]
+    Checked,
+    /// It is skipped, as in the program.
+    AsBuilt,
+    /// Nothing is skipped: the plain reference to compare with.
+    Always,
+}
+
+/// How a robot got its next node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Given {
+    /// Nothing held it back.
+    AsOrdered,
+    /// Orders were turned round for it.
+    Turned,
 }
 
 /// What a robot has been asked to keep clear of for rings since it came to the node
@@ -231,10 +263,13 @@ impl Hash for Traffic {
             refused_by,
             wanted,
             changes,
+            unmet_release,
             failed_take,
             failed_give,
             asked,
-            // (a count of the tests)
+            // (of the tests)
+            #[cfg(test)]
+                retry: _,
             #[cfg(test)]
                 skipped: _,
         } = self;
@@ -244,6 +279,7 @@ impl Hash for Traffic {
         refused_by.hash(h);
         wanted.hash(h);
         changes.hash(h);
+        unmet_release.hash(h);
         failed_take.hash(h);
         failed_give.hash(h);
         asked.hash(h);
@@ -279,35 +315,59 @@ impl Traffic {
             refused_by: BTreeMap::new(),
             wanted: BTreeMap::new(),
             changes: 0,
+            unmet_release: false,
             failed_take: BTreeMap::new(),
             failed_give: BTreeMap::new(),
             asked: BTreeMap::new(),
+            #[cfg(test)]
+            retry: Retry::default(),
             #[cfg(test)]
             skipped: 0,
         }
     }
 
-    /// Note a change: failed attempts are worth making again.
+    /// Note a change: every failed attempt is worth making again.
     fn changed(&mut self) {
         self.changes = self.changes.wrapping_add(1);
     }
 
-    /// In tests an attempt that would be skipped is made all the same: it must
-    /// fail again and change nothing.
-    #[cfg(test)]
-    fn check_skipped(&mut self, attempt: impl FnOnce(&mut Traffic) -> bool) {
-        let state = |t: &Traffic| {
-            let routes = (&t.routes, &t.wanted, &t.refused, &t.refused_by);
-            format!("{:?} {routes:?}", t.graph)
-        };
-        let (before, changes) = (state(self), self.changes);
-        assert!(!attempt(self), "a skipped attempt succeeds");
-        assert_eq!(state(self), before, "a skipped attempt changes something");
-        self.changes = changes;
-        self.skipped += 1;
+    /// Is this failed attempt not to be made again yet?
+    fn stands(&self, failed: Option<&Failed>) -> bool {
+        #[cfg(test)]
+        if self.retry == Retry::Always {
+            return false;
+        }
+        failed.is_some_and(|failed| failed.stands(self.changes, &self.graph))
     }
 
-    /// How many attempts the checks have seen that would have been skipped.
+    /// In tests an attempt that is skipped is counted and, unless the test wants it
+    /// skipped, made all the same: it must fail again and change nothing.
+    #[cfg(test)]
+    fn check_skipped(&mut self, attempt: impl FnOnce(&mut Traffic) -> bool) {
+        self.skipped += 1;
+        if self.retry != Retry::Checked {
+            return;
+        }
+        let (before, changes) = (self.state(), self.changes);
+        assert!(!attempt(self), "a skipped attempt succeeds");
+        assert_eq!(self.state(), before, "a skipped attempt changes something");
+        self.changes = changes;
+    }
+
+    /// All the module keeps, without what it keeps to skip attempts.
+    #[cfg(test)]
+    pub(crate) fn state(&self) -> String {
+        let routes = (&self.routes, &self.wanted);
+        let refused = (&self.refused, &self.refused_by, &self.asked);
+        format!("{:?} {routes:?} {refused:?}", self.graph)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_retry(&mut self, retry: Retry) {
+        self.retry = retry;
+    }
+
+    /// How many attempts the module has skipped, or would have.
     #[cfg(test)]
     pub(crate) fn skipped(&self) -> usize {
         self.skipped
@@ -488,25 +548,28 @@ impl Traffic {
     /// Take more of the route the robot wants, if that can be done now: as by
     /// [`change`](Traffic::change), if it gets further than what is taken.
     /// Otherwise nothing changes but what [`refused_by`](Traffic::refused_by) says.
-    /// After a failure it tries again only once something has changed.
+    /// After a failure it tries again only once that may end otherwise
+    /// ([`crate::retry`]).
     fn take_more(&mut self, robot: usize) {
-        if self.failed_take.get(&robot) == Some(&self.changes) {
+        if self.stands(self.failed_take.get(&robot)) {
             #[cfg(test)]
-            self.check_skipped(|t| t.try_take_more(robot));
+            self.check_skipped(|t| t.try_take_more(robot, &mut Failed::default()));
             return;
         }
         let before = self.changes;
-        if self.try_take_more(robot) {
+        let mut failed = Failed::new(robot, before, &self.graph);
+        if self.try_take_more(robot, &mut failed) {
             self.changed();
         } else {
             // what the attempt did has been undone
             self.changes = before;
-            self.failed_take.insert(robot, before);
+            self.failed_take.insert(robot, failed);
         }
     }
 
     /// The attempt of [`take_more`](Traffic::take_more); `true` if it got further.
-    fn try_take_more(&mut self, robot: usize) -> bool {
+    /// Notes in `failed` the passes of others it looks at.
+    fn try_take_more(&mut self, robot: usize, failed: &mut Failed) -> bool {
         let Some(whole) = self.wanted.get(&robot).cloned() else {
             return false;
         };
@@ -516,8 +579,8 @@ impl Traffic {
         let end = old.pieces().len() / 2;
         let graph = self.graph.clone();
         let refused = self.refused.get(&robot).cloned();
-        let further =
-            self.change(robot, whole.clone()).is_ok() && self.route_end(robot) > Some(end);
+        let further = self.change_noting(robot, whole.clone(), failed).is_ok()
+            && self.route_end(robot) > Some(end);
         if !further {
             self.graph = graph;
             if let Some(taken) = self.routes.get_mut(robot) {
@@ -541,8 +604,14 @@ impl Traffic {
     ) -> Result<(), BadProgress> {
         let before = self.graph.position(robot);
         let taken = self.graph.progress(robot, reached, released);
+        let after = self.graph.position(robot);
+        if let (Some((_, from)), Some((_, to))) = (before, after)
+            && (from + 1..=to).any(|node| !self.graph.holding_back(robot, node).is_empty())
+        {
+            self.unmet_release = true;
+        }
         // most reports say what the one before said
-        if self.graph.position(robot) != before {
+        if after != before && self.unmet_release {
             self.changed();
         }
         taken
@@ -556,7 +625,7 @@ impl Traffic {
             .iter()
             .filter_map(|r| self.progress(r.robot, r.reached, r.released).err())
             .collect();
-        if self.graph.remove_passed() {
+        if self.graph.remove_passed() && self.unmet_release {
             self.changed();
         }
         bad
@@ -624,7 +693,7 @@ impl Traffic {
         if a.robot == b.robot {
             return Err(Refused::SameRobot(Before { first: a, then: b }));
         }
-        let old = self.group_orders(route_a, route_b, a, b);
+        let old = self.group_orders(route_a, route_b, a, b, &mut Failed::default());
         if old.is_empty() {
             return Err(Refused::NoOrder(a, b));
         }
@@ -639,66 +708,78 @@ impl Traffic {
     /// together, under the rules of [`reverse`](Traffic::reverse), and stay turned
     /// only if the robot then gets the node. `true`: the node is released to it.
     /// `false`: it has to wait, its route has no further node, or there is no such
-    /// robot; nothing has changed. After that it tries again only once something
-    /// has changed.
+    /// robot; nothing has changed. After that it tries again only once that may end
+    /// otherwise (the rule: `retry.rs`).
     pub fn give_next(&mut self, robot: usize) -> bool {
-        if self.failed_give.get(&robot) == Some(&self.changes) {
+        if self.stands(self.failed_give.get(&robot)) {
             #[cfg(test)]
-            self.check_skipped(|t| t.try_give_next(robot));
+            self.check_skipped(|t| t.try_give_next(robot, &mut Failed::default()).is_some());
             return false;
         }
-        let given = self.try_give_next(robot);
-        if given {
-            self.changed();
-        } else {
-            self.failed_give.insert(robot, self.changes);
+        let mut failed = Failed::new(robot, self.changes, &self.graph);
+        match self.try_give_next(robot, &mut failed) {
+            Some(given) => {
+                // a release alone is progress like any other
+                if given == Given::Turned || self.unmet_release {
+                    self.changed();
+                }
+                true
+            }
+            None => {
+                self.failed_give.insert(robot, failed);
+                false
+            }
         }
-        given
     }
 
-    /// The attempt of [`give_next`](Traffic::give_next).
-    fn try_give_next(&mut self, robot: usize) -> bool {
-        let Some(released) = self.graph.released(robot) else {
-            return false;
-        };
+    /// The attempt of [`give_next`](Traffic::give_next); `None` if the node is not
+    /// given. Notes in `failed` the passes of others it looks at.
+    fn try_give_next(&mut self, robot: usize, failed: &mut Failed) -> Option<Given> {
+        let released = self.graph.released(robot)?;
         let node = released + 1;
         let holding = self.graph.holding_back(robot, node);
         if holding.is_empty() {
-            return self.graph.release_next(robot);
+            return self.graph.release_next(robot).then_some(Given::AsOrdered);
         }
         // each order of each group once, also if a group holds back with several
         let mut old = BTreeSet::new();
         for order in holding {
+            failed.looks_at(order.first, &self.graph);
             if old.contains(&order) {
                 continue; // its group is there already
             }
             let (mine, theirs) = (order.then, order.first);
-            let (Some(a), Some(b)) = (self.routes.get(mine.robot), self.routes.get(theirs.robot))
-            else {
-                return false;
-            };
-            old.extend(self.group_orders(a, b, mine, theirs));
+            let (a, b) = (self.routes.get(mine.robot)?, self.routes.get(theirs.robot)?);
+            old.extend(self.group_orders(a, b, mine, theirs, failed));
         }
         let old: Vec<Before> = old.into_iter().collect();
-        let Ok(mut trial) = turned(&self.graph, &old) else {
-            return false;
-        };
+        let mut trial = turned(&self.graph, &old).ok()?;
         if !trial.holding_back(robot, node).is_empty() || !trial.release_next(robot) {
-            return false;
+            return None;
         }
         self.graph = trial;
-        true
+        Some(Given::Turned)
     }
 
     /// The orders of the group that holds the conflict between pass `a`, on
     /// `route_a`, and pass `b`, on `route_b`; none if that is not a conflict still
-    /// to come.
-    fn group_orders(&self, route_a: &Route, route_b: &Route, a: Pass, b: Pass) -> Vec<Before> {
+    /// to come. Notes in `failed` the passes of `b`'s robot in the group.
+    fn group_orders(
+        &self,
+        route_a: &Route,
+        route_b: &Route,
+        a: Pass,
+        b: Pass,
+        failed: &mut Failed,
+    ) -> Vec<Before> {
         let pass = |robot, piece| Pass { robot, piece };
         // a pass that is over takes no part in a group
         let group = group_where(&self.spots, route_a, route_b, (a.piece, b.piece), |p, q| {
             !self.graph.has_left(pass(a.robot, p)) && !self.graph.has_left(pass(b.robot, q))
         });
+        for &(_, q) in group.iter().flatten() {
+            failed.looks_at(pass(b.robot, q), &self.graph);
+        }
         // the routes are in the module, so their names are known
         group
             .iter()
@@ -861,7 +942,7 @@ impl Traffic {
         let route = self.numbered(route);
         let mut graph = self.graph.clone();
         let new = graph.add_robot(&route);
-        match self.place_far(graph, new, route.clone()) {
+        match self.place_far(graph, new, route.clone(), &mut Failed::default()) {
             Ok((graph, taken, by)) => {
                 self.graph = graph;
                 if taken.pieces().len() < route.pieces().len() {
@@ -955,6 +1036,17 @@ impl Traffic {
     /// after [`cut_short`](Traffic::cut_short), until more of it or of another
     /// changed route is taken.
     pub fn change(&mut self, robot: usize, route: Route) -> Result<(), NotAdded> {
+        self.change_noting(robot, route, &mut Failed::default())
+    }
+
+    /// [`change`](Traffic::change), noting in `failed` what it looks at, for
+    /// [`take_more`](Traffic::take_more).
+    fn change_noting(
+        &mut self,
+        robot: usize,
+        route: Route,
+        failed: &mut Failed,
+    ) -> Result<(), NotAdded> {
         // remove what is not released; this stays if the new rest is not taken
         if !self.cut_short(robot) {
             return Err(NotAdded::UnknownRobot(robot));
@@ -968,7 +1060,7 @@ impl Traffic {
         let route = self.numbered(route);
         let mut graph = self.graph.clone();
         graph.lengthen(robot, route.pieces().len() / 2);
-        match self.place_far(graph, robot, route.clone()) {
+        match self.place_far(graph, robot, route.clone(), failed) {
             Ok((graph, taken, by)) => {
                 self.take(graph, robot, route, taken, by);
                 Ok(())
@@ -1030,7 +1122,7 @@ impl Traffic {
         // without anything changing
         self.changed();
         let route = self.numbered(route);
-        match self.place_far(graph, robot, route.clone()) {
+        match self.place_far(graph, robot, route.clone(), &mut Failed::default()) {
             Ok((graph, taken, by)) => {
                 self.take(graph, robot, route, taken, by);
                 Ok(())
@@ -1058,12 +1150,14 @@ impl Traffic {
     /// (not necessarily the longest part there is). `graph` knows the whole length.
     /// Returns the graph, the route as taken, and the robots that keep the next
     /// piece from being taken; none if it is taken whole. An error if nothing
-    /// beyond what the robot holds can be taken.
+    /// beyond what the robot holds can be taken. `failed` is for
+    /// [`place`](Traffic::place).
     fn place_far(
         &self,
         graph: OrderGraph,
         robot: usize,
         route: Route,
+        failed: &mut Failed,
     ) -> Result<(OrderGraph, Route, Vec<usize>), Blocked> {
         let held = graph.released(robot).unwrap_or(0);
         let mut end = route.pieces().len() / 2;
@@ -1076,7 +1170,7 @@ impl Traffic {
             part.cut(end);
             let mut shorter = graph.clone();
             shorter.lengthen(robot, end);
-            let blocked = match self.place(shorter, robot, &part) {
+            let blocked = match self.place(shorter, robot, &part, failed) {
                 Ok(placed) => return Ok((placed, part, by.into_iter().collect())),
                 Err(blocked) => blocked,
             };
@@ -1099,8 +1193,15 @@ impl Traffic {
 
     /// Order the passes of robot `new`, with this route, that have no order yet
     /// against those of the other robots. `graph` knows the route's length and how
-    /// far the robot is; the result is that graph with the orders.
-    fn place(&self, graph: OrderGraph, new: usize, route: &Route) -> Result<OrderGraph, Blocked> {
+    /// far the robot is; the result is that graph with the orders. Notes in `failed`
+    /// the passes of others it looks at.
+    fn place(
+        &self,
+        graph: OrderGraph,
+        new: usize,
+        route: &Route,
+        failed: &mut Failed,
+    ) -> Result<OrderGraph, Blocked> {
         // one look-up table of the new route for all others; its names are checked
         // also when there is no other robot
         let mut against = Against::new(&self.spots, route)?;
@@ -1127,6 +1228,9 @@ impl Traffic {
             let found = against.groups_where(theirs, |q, p| {
                 !graph.has_left(theirs_pass(q)) && !graph.has_left(new_pass(p))
             })?;
+            for &(q, _) in found.iter().flatten() {
+                failed.looks_at(theirs_pass(q), &graph);
+            }
             for group in found {
                 let they_first: Vec<Before> = group
                     .iter()
@@ -2509,6 +2613,57 @@ mod tests {
         assert_eq!(t.add(route(&a)), Ok(0));
         assert_eq!(t.progress(0, 2, 2), Ok(()));
         assert_eq!(t.add(route(&b)), Ok(1));
+    }
+
+    /// Robot 1 is to follow robot 0 through X and is held back while robot 0 holds
+    /// it; robot 2 is nowhere near. Its attempts are two: to take more of its route,
+    /// of which nothing is left, and to get its next node.
+    fn held_back_and_a_stranger() -> Traffic {
+        let (a, b, c) = (["W", "X", "Y"], ["Z", "X", "V"], ["P", "Q", "R"]);
+        let mut t = traffic(&[&a, &b, &c], &empty_map());
+        for (robot, route_of) in [a, b, c].iter().enumerate() {
+            assert_eq!(t.add(route(route_of)), Ok(robot));
+        }
+        assert_eq!(t.release(0, 1).map(|r| r.through), Some(1));
+        assert_eq!(t.release(2, 1).map(|r| r.through), Some(1));
+        assert_eq!(t.release(1, 9).map(|r| r.through), Some(0));
+        t
+    }
+
+    /// How many of its attempts robot 1 skips when it asks for releases, and how far
+    /// it is then released.
+    fn asks_again(t: &mut Traffic) -> (usize, usize) {
+        let before = t.skipped();
+        let through = t.release(1, 9).expect("a robot").through;
+        (t.skipped() - before, through)
+    }
+
+    #[test]
+    fn a_failed_attempt_waits_for_what_concerns_it() {
+        let mut t = held_back_and_a_stranger();
+        assert_eq!(asks_again(&mut t), (2, 0));
+        // a robot it has not looked at goes on
+        assert_eq!(t.progress(2, 1, 1), Ok(()));
+        assert_eq!(asks_again(&mut t), (2, 0));
+        // the robot it waits for goes on, but not far enough to leave X
+        assert_eq!(t.progress(0, 1, 1), Ok(()));
+        assert_eq!(asks_again(&mut t), (2, 0));
+        // now it leaves X: the next node is asked for again, and given
+        assert_eq!(t.release(0, 2).map(|r| r.through), Some(2));
+        assert_eq!(t.progress(0, 2, 2), Ok(()));
+        assert_eq!(asks_again(&mut t), (1, 2));
+    }
+
+    #[test]
+    fn after_a_release_past_an_order_every_progress_counts() {
+        let mut t = held_back_and_a_stranger();
+        // a report the module itself cannot cause: X is released to both
+        assert_eq!(t.progress(1, 0, 1), Ok(()));
+        assert_eq!(asks_again(&mut t), (0, 2));
+        assert_eq!(asks_again(&mut t), (1, 2));
+        assert_eq!(asks_again(&mut t), (2, 2));
+        assert_eq!(t.progress(2, 1, 1), Ok(()));
+        assert_eq!(asks_again(&mut t), (0, 2));
     }
 
     #[test]
