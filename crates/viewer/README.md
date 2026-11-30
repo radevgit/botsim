@@ -29,6 +29,7 @@ Controls:
 | **Home** / **End**, or **Ctrl + Left** / **Ctrl + Right** | jump to the start / the end |
 | **[** / **]** | slower / faster |
 | **W**, or the **Waits** box | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (the legend is beside the box), and a ring in that colour round a robot whose blocker is unknown; "no wait data in this recording" for a recording without it |
+| the **Held road** box | the nodes and edges each robot holds, drawn under the robots, each robot in its own colour (the same for the whole recording); with a robot selected, the others are faded and its held road is drawn strong. Off at the start. A recording made without a watcher has none, so the box shows nothing for it; the road-use heat map (**Usage**) counts the same edges |
 | **click a robot** | its details appear in the side panel; click empty floor to deselect |
 | the slider | scrub through the run |
 | the speed menu | simulated seconds per real second (0.5× to 100×) |
@@ -42,8 +43,9 @@ and the robots that wait for it. It follows the robot as time moves.
 
 The time line at the bottom is a stacked histogram of the robot statuses over
 time (the colours of the table at the right) and is also the scrubber: click or
-drag on it to jump. The wheel zooms, dragging moves the picture, a double click
-shows all.
+drag on it to jump. The wheel zooms, dragging moves the picture, and the **Show
+all** button (beside the zoom factor) shows the whole floor again. A click does not
+change the zoom.
 
 ## Layout check
 

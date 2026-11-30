@@ -474,7 +474,8 @@ each lift and door by its number.
 - The data is plain (no file format). Observing changes nothing: a run with and
   without an observer gives the same result, and the same run gives the same
   snapshots. Without an observer no snapshot is built.
-- The baseline controller publishes its reservations to the observer; any
+- The baseline controller and the traffic rules publish their reservations to the
+  observer (the holder queries' answers, asked only of a watched run); any
   controller can do the same.
 - Lifts and doors are in the snapshot (state, queue, edges). Not in it yet:
   stations, zones (they are not part of the layout the observer gets), RELEASE

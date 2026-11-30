@@ -1,8 +1,8 @@
 //! Drawing one frame: geometry, track graph and robots of one floor.
 
 use botsim_record::{
-    EdgePath, EdgeRecord, GeometryKind, LayoutLine, Outline, RobotRecord, ShapeRecord,
-    SnapshotLine, StatusRecord,
+    EdgePath, EdgeRecord, GeometryKind, LayoutLine, Outline, ReservationRecord, RobotRecord,
+    ShapeRecord, SnapshotLine, StatusRecord,
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
@@ -42,6 +42,12 @@ const DEADLOCK_RING_GAP: f64 = 0.15;
 const OVERLAP_RING_GAP: f64 = DEADLOCK_RING_GAP + RING_WIDTH + 0.05;
 /// The ring of a wait with an unknown blocker lies outside both, so all three show.
 const WAIT_RING_GAP: f64 = OVERLAP_RING_GAP + RING_WIDTH + 0.05;
+/// Width of a held edge, metres: of every robot's, and of the selected robot's.
+const HELD_WIDTH: f64 = 0.05;
+const HELD_SELECTED_WIDTH: f64 = 0.14;
+/// Radius of a held node, as a factor of a node's radius: the same two cases.
+const HELD_NODE: f64 = 0.7;
+const HELD_SELECTED_NODE: f64 = 1.2;
 
 /// Draws the frames of one floor of a recording. The geometry and the track
 /// graph never change, so they are drawn once; every frame starts from that
@@ -58,6 +64,8 @@ pub struct Renderer {
     show_brand: bool,
     /// Draw the waits instead of the blocking arrows (see [`Renderer::set_waits`]).
     show_waits: bool,
+    /// Draw the held road (see [`Renderer::set_held`]).
+    show_held: bool,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
     /// metres inside the right wall of the building.
     brand_right: f32,
@@ -120,6 +128,7 @@ impl Renderer {
             show_clock: false,
             show_brand: false,
             show_waits: false,
+            show_held: false,
             brand_right,
             clock_left,
         })
@@ -165,6 +174,15 @@ impl Renderer {
         self.show_waits = on;
     }
 
+    /// The held road overlay: when on, every [`Renderer::frame`] shows, under the
+    /// robots, the nodes and edges each robot holds (the snapshot's reservations), in
+    /// the colour of that robot; with a robot selected, the others are faded and its
+    /// held road is drawn strong. Off at first. A recording has reservations only if
+    /// it was watched.
+    pub fn set_held(&mut self, on: bool) {
+        self.show_held = on;
+    }
+
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
         if !(self.show_clock || self.show_brand) {
@@ -204,6 +222,18 @@ impl Renderer {
         });
         if let Some(robot_type) = robot_type {
             draw_selected_curves(&mut pixmap, &self.layout, &self.view, self.map, robot_type);
+        }
+        if self.show_held {
+            let selected_robot =
+                selected.and_then(|id| snapshot.robots.iter().position(|r| r.id == id));
+            draw_held(
+                &mut pixmap,
+                &self.layout,
+                &self.view,
+                self.map,
+                &snapshot.reservations,
+                selected_robot,
+            );
         }
         // a robot in a lift cabin is not on any floor (its pose is where it got in)
         let on_floor =
@@ -367,6 +397,121 @@ fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usi
 fn draw_graph(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
     draw_edges(pixmap, layout, view, map);
     draw_nodes(pixmap, layout, view, map);
+}
+
+/// The colour of a robot's held road: the same for the whole recording (by its number
+/// in the controller), the colours spread round the hue circle.
+fn held_colour(robot: usize) -> Rgb {
+    let hue = (robot as f64 * 0.618_033_988_749_895).fract();
+    hsv(hue, 0.8, 0.75)
+}
+
+/// HSV (each in 0 to 1) as a colour.
+fn hsv(h: f64, s: f64, v: f64) -> Rgb {
+    let sector = (h * 6.0).floor();
+    let f = h * 6.0 - sector;
+    let p = v * (1.0 - s);
+    let q = v * (1.0 - s * f);
+    let t = v * (1.0 - s * (1.0 - f));
+    let (r, g, b) = match (sector as i64).rem_euclid(6) {
+        0 => (v, t, p),
+        1 => (q, v, p),
+        2 => (p, v, t),
+        3 => (p, q, v),
+        4 => (t, p, v),
+        _ => (v, p, q),
+    };
+    [r, g, b].map(|x| (x * 255.0).round() as u8)
+}
+
+/// `c` mixed half-way with white.
+fn faded(c: Rgb) -> Rgb {
+    c.map(|v| ((v as u16 + 255) / 2) as u8)
+}
+
+/// The held road of this floor: each robot's held nodes and edges in its colour. With
+/// a robot selected, the others are faded and its own is drawn over them, strong.
+fn draw_held(
+    pixmap: &mut Pixmap,
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    reservations: &[ReservationRecord],
+    selected: Option<usize>,
+) {
+    for is_selected in [false, true] {
+        for r in reservations
+            .iter()
+            .filter(|r| (selected == Some(r.robot)) == is_selected)
+        {
+            let full = held_colour(r.robot);
+            let (c, width, node) = match (selected, is_selected) {
+                (None, _) => (full, HELD_WIDTH, HELD_NODE),
+                (Some(_), false) => (faded(full), HELD_WIDTH, HELD_NODE),
+                (Some(_), true) => (full, HELD_SELECTED_WIDTH, HELD_SELECTED_NODE),
+            };
+            for &n in &r.nodes {
+                draw_held_node(pixmap, layout, view, map, n, c, node);
+            }
+            for &e in &r.edges {
+                draw_held_edge(pixmap, layout, view, map, e, c, width);
+            }
+        }
+    }
+}
+
+/// A held node of this floor, as a dot.
+fn draw_held_node(
+    pixmap: &mut Pixmap,
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    n: usize,
+    c: Rgb,
+    factor: f64,
+) {
+    let Some(node) = layout.nodes.get(n).filter(|node| node.map == map) else {
+        return;
+    };
+    let (x, y) = view.to_px(node.x, node.y);
+    let radius = view.px(node_radius(view) * factor).max(MIN_NODE_RADIUS_PX);
+    if let Some(path) = PathBuilder::from_circle(x, y, radius) {
+        fill(pixmap, &path, c);
+    }
+}
+
+/// A held edge of this floor, along its curves (or straight between its nodes).
+fn draw_held_edge(
+    pixmap: &mut Pixmap,
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    e: usize,
+    c: Rgb,
+    width: f64,
+) {
+    let Some(edge) = layout.edges.get(e) else {
+        return;
+    };
+    let (Some(a), Some(b)) = (layout.nodes.get(edge.start), layout.nodes.get(edge.end)) else {
+        return;
+    };
+    if edge.map_transition || a.map != map || b.map != map {
+        return;
+    }
+    let px = view.px(width).max(MIN_ROAD_PX);
+    if edge.paths.is_empty() {
+        if let Some(path) = polyline(view, &[(a.x, a.y), (b.x, b.y)], false) {
+            line(pixmap, &path, c, px);
+        }
+        return;
+    }
+    for path in distinct_paths(edge) {
+        let points: Vec<(f64, f64)> = path.points.iter().map(|p| (p[0], p[1])).collect();
+        if let Some(path) = polyline(view, &points, false) {
+            line(pixmap, &path, c, px);
+        }
+    }
 }
 
 /// The distinct curves of an edge (several robot types can follow the same one).

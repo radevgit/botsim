@@ -108,6 +108,6 @@ fn under_the_traffic_rules_no_route_is_released_beyond_the_release() {
     );
     let adapter = TrafficAdapter::new(&lif, &[x1], &MapOptions::default()).unwrap();
     let ctl = Controller::with_policy(&config(graph.clone()), adapter);
-    // (the adapter gives no reservations)
+    // (this test does not look at the reservations the adapter shows a watcher)
     nothing_beyond_the_release(ctl, &graph, |_| Vec::new());
 }

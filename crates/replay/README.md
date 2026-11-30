@@ -52,6 +52,13 @@ found.
   differs in the state checksum from the first cycle. Comparing the messages only
   leaves the state aside (it is not computed) and says whether every cycle gave the
   same messages, held-back reasons and reservations.
+- **Watched traffic recordings made before the held road was shown** (botsim
+  `b415c5a`, where a watcher got no reservations under the traffic rules) do not
+  replay as recorded: a watched outbox now carries the held road, which is in the
+  **messages** checksum, so the first cycle with a held road differs. Their state is
+  the same in every cycle (checked on a 600 s `m1_short` run: with the reservations
+  of each outbox taken as `Some(empty)`, the messages match the recorded checksums
+  and the state matches, in all 12,001 cycles). Unwatched recordings and baseline recordings replay unchanged.
 - Only the traffic rules and the dispatcher that botsim has can be recorded.
 - A file that is damaged, cut off or something else gives an error, not a panic. The
   cycles before a break are replayed.

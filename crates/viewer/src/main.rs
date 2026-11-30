@@ -146,9 +146,11 @@ struct ViewerApp {
     texture: Option<egui::TextureHandle>,
     /// What the texture shows: time, view and selected robot. The picture is drawn
     /// again when this changes.
-    shown: Option<(f64, View, Option<String>, bool)>,
+    shown: Option<(f64, View, Option<String>, bool, bool)>,
     /// The "waiting caused by others" overlay is on (instead of the blocking arrows).
     show_waits: bool,
+    /// The held road overlay is on: the nodes and edges each robot holds.
+    show_held: bool,
     /// Some snapshot of the recording has a wait (older recordings have none).
     has_waits: bool,
     /// Zoomed in: how many times closer than the whole floor, and the world point in
@@ -184,6 +186,7 @@ impl ViewerApp {
             show_conflicts: true,
             statuses: status_series(&recording),
             show_waits: false,
+            show_held: false,
             has_waits: recording
                 .snapshots
                 .iter()
@@ -477,11 +480,11 @@ impl eframe::App for ViewerApp {
                         }
                     });
                 self.playback.set_speed(speed);
-                // the zoom: the wheel zooms, a drag moves, a double click shows it all
+                // the zoom: the wheel zooms, a drag moves, the button shows all of it
                 let zoom = self.camera.map_or(1.0, |(z, _)| z);
                 if ui
                     .add_enabled(self.camera.is_some(), egui::Button::new("Show all"))
-                    .on_hover_text("Wheel: zoom, drag: move, double click: show all")
+                    .on_hover_text("Wheel: zoom, drag: move")
                     .clicked()
                 {
                     self.camera = None;
@@ -490,6 +493,11 @@ impl eframe::App for ViewerApp {
                 ui.checkbox(&mut self.show_waits, "Waits").on_hover_text(
                     "W: who waits for whom, coloured by reason, instead of the blocking arrows; \
                      a ring: the blocker is unknown",
+                );
+                ui.checkbox(&mut self.show_held, "Held road").on_hover_text(
+                    "The nodes and edges each robot holds, in its own colour, under the robots; \
+                     with a robot selected, its held road is drawn strong. A recording made \
+                     without a watcher has none.",
                 );
                 if self.show_waits {
                     if self.has_waits {
@@ -745,29 +753,25 @@ impl eframe::App for ViewerApp {
                 (points.x * ppp).round().max(1.0) as u32,
                 (points.y * ppp).round().max(1.0) as u32,
             ];
-            // the wheel (or a pinch) zooms round the pointer, a drag moves the picture, a
-            // double click shows the whole floor
+            // the wheel (or a pinch) zooms round the pointer, a drag moves the picture; a
+            // click does not change the zoom (the "Show all" button does)
             let rect = ui.available_rect_before_wrap();
             let id = ui.make_persistent_id("picture");
             let response = ui.interact(rect, id, egui::Sense::click_and_drag());
-            if response.double_clicked() {
-                self.camera = None;
-            } else {
-                let (scroll, pinch, hover) = ui.input(|i| {
-                    (
-                        i.smooth_scroll_delta.y,
-                        i.zoom_delta(),
-                        i.pointer.hover_pos(),
-                    )
-                });
-                let factor = f64::from(pinch) * (f64::from(scroll) * 0.0015).exp();
-                let drag = response.drag_delta() * ppp;
-                if (factor - 1.0).abs() > 1e-9 || drag != egui::Vec2::ZERO {
-                    let at = hover.filter(|p| rect.contains(*p)).unwrap_or(rect.center());
-                    let anchor = (at - rect.min) * ppp;
-                    self.move_camera(size, factor, (anchor.x, anchor.y), (drag.x, drag.y));
-                    ui.ctx().request_repaint();
-                }
+            let (scroll, pinch, hover) = ui.input(|i| {
+                (
+                    i.smooth_scroll_delta.y,
+                    i.zoom_delta(),
+                    i.pointer.hover_pos(),
+                )
+            });
+            let factor = f64::from(pinch) * (f64::from(scroll) * 0.0015).exp();
+            let drag = response.drag_delta() * ppp;
+            if (factor - 1.0).abs() > 1e-9 || drag != egui::Vec2::ZERO {
+                let at = hover.filter(|p| rect.contains(*p)).unwrap_or(rect.center());
+                let anchor = (at - rect.min) * ppp;
+                self.move_camera(size, factor, (anchor.x, anchor.y), (drag.x, drag.y));
+                ui.ctx().request_repaint();
             }
             let Some(view) = self.view_for(size) else {
                 ui.label("There is nothing to show on this floor.");
@@ -779,7 +783,14 @@ impl eframe::App for ViewerApp {
                 return;
             };
             renderer.set_waits(self.show_waits);
-            let wanted = (time, view, self.selected.clone(), self.show_waits);
+            renderer.set_held(self.show_held);
+            let wanted = (
+                time,
+                view,
+                self.selected.clone(),
+                self.show_waits,
+                self.show_held,
+            );
             if self.shown.as_ref() != Some(&wanted) {
                 // the selected robot's own curves are drawn strong
                 let pixmap = renderer.frame_selected(&snapshot, self.selected.as_deref());

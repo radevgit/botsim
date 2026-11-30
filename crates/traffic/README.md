@@ -164,8 +164,7 @@ released, does not count.
     with such zones stalls (`ring_jobs`: no job done, 29 of 35 without its zones).
   - Refused or cancelled orders are not passed on: what was released of such an order and
     not left stays held, also in the holder queries.
-  - The controller can only be told nodes to keep clear of; the reservations for a viewer
-    are not answered.
+  - The controller can only be told nodes to keep clear of.
 
 ## Tests
 

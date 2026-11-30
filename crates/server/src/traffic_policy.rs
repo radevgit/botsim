@@ -44,14 +44,19 @@
 //! a change of the module and keeps the answer until the next change, so a route is
 //! planned without asking the module for every piece of the layout.
 //!
-//! Built so far: plain job runs. Not yet: routes that are given up (cancel), RELEASE
-//! zones (no request is answered) and the reservations for a watcher.
+//! **What a watcher is shown** (`reservations`, asked only of a watched run) is the
+//! same table: for each robot the nodes and edges it holds, in index order. Robots
+//! that hold nothing are left out, as for the baseline. Nothing is changed by asking.
+//!
+//! Built so far: plain job runs. Not yet: routes that are given up (cancel) and RELEASE
+//! zones (no request is answered).
 
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use botsim_link::ids::OrderId;
 use botsim_model::graph::{EdgeIdx, NodeIdx};
+use botsim_model::reservation::Reservation;
 use botsim_space::{MapOptions, TypeRef};
 use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic};
 use vdma_lif::Lif;
@@ -430,6 +435,35 @@ impl TrafficPolicy for TrafficAdapter {
 
     fn edge_holder(&self, edge: EdgeIdx) -> Option<usize> {
         self.held().edges.get(&edge).copied()
+    }
+
+    fn reservations(&self) -> Vec<Reservation> {
+        // (the same table as the holder queries; the maps are in index order)
+        let held = self.held();
+        let mut by_robot: BTreeMap<usize, Reservation> = BTreeMap::new();
+        for (&node, &robot) in &held.nodes {
+            by_robot
+                .entry(robot)
+                .or_insert_with(|| Reservation {
+                    robot,
+                    nodes: Vec::new(),
+                    edges: Vec::new(),
+                })
+                .nodes
+                .push(node);
+        }
+        for (&edge, &robot) in &held.edges {
+            by_robot
+                .entry(robot)
+                .or_insert_with(|| Reservation {
+                    robot,
+                    nodes: Vec::new(),
+                    edges: Vec::new(),
+                })
+                .edges
+                .push(edge);
+        }
+        by_robot.into_values().collect()
     }
 
     fn blocker(&self, robot: usize, _route: &Plan, _released_through: usize) -> Option<usize> {
