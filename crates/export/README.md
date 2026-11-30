@@ -67,16 +67,33 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 - The view is fitted once to the floor and stays the same in all frames.
 - Errors go to stderr with exit code 1; a wrong command line gives exit code 2.
 
+### The movie file: the held road
+
+Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
+`.jsonl` replaced) sets what the frames show. Its only key:
+
+```toml
+held_road = true   # draw the held road under the robots (default false)
+```
+
+- No file, or no key: the frames as without it. The recording needs reservations for
+  the held road: a recording made without a watcher has none, and shows none.
+- A file that cannot be read, is not TOML, has a key other than `held_road`, or has a
+  value that is not `true` or `false` stops the export with exit code 1 and a message
+  that names the file. Nothing is drawn.
+- It is not a command line option, and the viewer does not read it.
+
 What a frame shows: static geometry (walls, racks, shelves, stations), the track
 graph (one-way edges have an arrowhead; a curved edge is drawn as its curve, and if
-robot types follow different curves on an edge, all of them are drawn dimmed), the robots (body and heading, coloured
-by status), red rings around robots in a deadlock, magenta rings around robots
-that overlap (in a big hall the roads, nodes and arrowheads are drawn at least 2, 6
-and 7 pixels big, so they stay visible), a red arrow from each waiting robot to the
-robot that blocks it,
-the clock (top-left), and the name `botsim` (at the bottom, ending a few metres
-inside the right wall of the building). The colours are in
-`src/palette.rs`.
+robot types follow different curves on an edge, all of them are drawn dimmed), the
+held road if the movie file asks for it (each robot's held nodes and edges in its own
+colour, under the robots), the robots (body and heading, coloured by status), red rings
+around robots in a deadlock, magenta rings around robots that overlap (in a big hall
+the roads, nodes and arrowheads are drawn at least 2, 6 and 7 pixels big, so they stay
+visible), a red arrow from each waiting robot to the robot that blocks it, the clock
+(top-left), and the name `botsim` (at the bottom, ending a few metres inside the right
+wall of the building). The colours are in `src/palette.rs`; the colour of a robot's
+held road is set in `src/render.rs`.
 
 The text needs a font; it is looked up on the system (monospace fonts first).
 Without one the export stops with a message.

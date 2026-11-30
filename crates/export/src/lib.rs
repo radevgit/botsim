@@ -3,6 +3,7 @@
 
 mod clock;
 mod export;
+pub mod movie_file;
 pub mod palette;
 mod render;
 mod sample;

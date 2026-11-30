@@ -26,6 +26,8 @@ pub struct ExportOptions {
     pub clock: bool,
     /// Draw the waits (who waits for whom, and why) instead of the blocking arrows.
     pub waits: bool,
+    /// Draw the held road under the robots (see [`crate::Renderer::set_held`]).
+    pub held_road: bool,
 }
 
 impl Default for ExportOptions {
@@ -40,6 +42,7 @@ impl Default for ExportOptions {
             to: None,
             clock: true,
             waits: false,
+            held_road: false,
         }
     }
 }
@@ -169,6 +172,7 @@ pub fn export_frames(
         .and_then(|r| r.with_brand(true))
         .map_err(|e| ExportError::BadOption(e.to_string()))?;
     renderer.set_waits(options.waits);
+    renderer.set_held(options.held_road);
 
     let from = options.from.unwrap_or(first.time);
     let to = options.to.unwrap_or(last.time);

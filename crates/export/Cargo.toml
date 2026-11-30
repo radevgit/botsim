@@ -12,6 +12,7 @@ botsim-record = { path = "../record" }
 ab_glyph = "0.2.32"
 fontdb = "0.24.0"
 tiny-skia = "0.12.0"
+toml = "1.1.2"
 
 [dev-dependencies]
 botsim-model = { path = "../model" }

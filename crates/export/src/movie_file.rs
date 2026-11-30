@@ -1,0 +1,89 @@
+//! The movie file beside a recording, read by `botsim-export` only (not by the viewer).
+//!
+//! It is `<recording>.movie.toml`: the recording's name with `.jsonl` replaced (a name
+//! without `.jsonl` gets `.movie.toml` added). Its keys:
+//!
+//! - `held_road = true` or `false`: draw the held road (see [`Renderer::set_held`]).
+//!
+//! No file, or no key, means the defaults (off). A file that cannot be read or is not
+//! TOML, a key that is not known, or a value of the wrong type is an error: the export
+//! draws nothing and says why.
+//!
+//! [`Renderer::set_held`]: crate::Renderer::set_held
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+/// The file name ending of a movie file, after the name of its recording.
+pub const SUFFIX: &str = ".movie.toml";
+
+/// The settings a movie file gives; the defaults for those it does not give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MovieSettings {
+    /// Draw the held road of the robots (the reservations of the recording).
+    pub held_road: bool,
+}
+
+/// The movie file of `recording`: its name with `.jsonl` replaced by `.movie.toml`.
+pub fn movie_file_of(recording: &Path) -> PathBuf {
+    let mut name = recording.as_os_str().to_os_string();
+    match recording
+        .as_os_str()
+        .to_str()
+        .and_then(|s| s.strip_suffix(".jsonl"))
+    {
+        Some(stem) => name = OsString::from(format!("{stem}{SUFFIX}")),
+        None => name.push(SUFFIX),
+    }
+    PathBuf::from(name)
+}
+
+/// The settings of the movie file of `recording`; the defaults if there is no file.
+/// The error names the file and says what is wrong with it.
+pub fn read(recording: &Path) -> Result<MovieSettings, String> {
+    let path = movie_file_of(recording);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(MovieSettings::default()),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The settings in the text of a movie file.
+pub fn parse(text: &str) -> Result<MovieSettings, String> {
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e| format!("not a valid TOML file: {e}"))?;
+    let mut settings = MovieSettings::default();
+    for (key, value) in &table {
+        match (key.as_str(), value) {
+            ("held_road", toml::Value::Boolean(on)) => settings.held_road = *on,
+            ("held_road", other) => {
+                return Err(format!(
+                    "held_road must be true or false, not {}",
+                    describe(other)
+                ));
+            }
+            (unknown, _) => {
+                return Err(format!(
+                    "unknown key '{unknown}' (the only key is held_road)"
+                ));
+            }
+        }
+    }
+    Ok(settings)
+}
+
+/// What kind of value a TOML value is, for a message.
+fn describe(value: &toml::Value) -> &'static str {
+    match value {
+        toml::Value::String(_) => "a string",
+        toml::Value::Integer(_) => "an integer",
+        toml::Value::Float(_) => "a float",
+        toml::Value::Boolean(_) => "a boolean",
+        toml::Value::Datetime(_) => "a date or time",
+        toml::Value::Array(_) => "an array",
+        toml::Value::Table(_) => "a table",
+    }
+}

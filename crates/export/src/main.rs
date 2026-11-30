@@ -10,6 +10,12 @@
 //!
 //! (the options are explained in the README of the crate)
 //!
+//! A movie file beside the recording, `<name>.movie.toml` for `<name>.jsonl`, sets
+//! what is drawn: `held_road = true` draws the held road. No file, or no key, draws
+//! as without it; a file that cannot be read, is not TOML, or has an unknown key or
+//! a value of the wrong type stops the export with exit code 1 (see
+//! [`botsim_export::movie_file`]). The viewer does not read it.
+//!
 //! Frame k shows the simulated time `from + k × speed / fps`; `--speed 10` makes
 //! the video ten times faster than the run. Errors go to stderr with exit code 1,
 //! a wrong command line gives exit code 2.
@@ -19,7 +25,7 @@ use std::io::BufReader;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use botsim_export::{ExportOptions, export_frames};
+use botsim_export::{ExportOptions, export_frames, movie_file};
 use botsim_record::read_recording_partial;
 
 const USAGE: &str = "usage: botsim-export <recording.jsonl> <out-dir> [--map <mapId>] \
@@ -116,6 +122,12 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &Args) -> Result<String, String> {
+    // the settings of the movie file beside the recording (not a command line option)
+    let settings = movie_file::read(&args.recording)?;
+    let options = ExportOptions {
+        held_road: settings.held_road,
+        ..args.options.clone()
+    };
     let file = File::open(&args.recording)
         .map_err(|e| format!("cannot read {}: {e}", args.recording.display()))?;
     // (a run that was stopped leaves a recording whose last line is cut off: the viewer shows
@@ -137,7 +149,7 @@ fn run(args: &Args) -> Result<String, String> {
             last.time
         );
     }
-    let s = export_frames(&recording, &args.out_dir, &args.options).map_err(|e| e.to_string())?;
+    let s = export_frames(&recording, &args.out_dir, &options).map_err(|e| e.to_string())?;
     Ok(format!(
         "wrote {} frames {}x{} of map {} to {} (simulated {:.1} s to {:.1} s, {} fps, speed {})",
         s.frames,
