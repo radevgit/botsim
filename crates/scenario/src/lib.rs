@@ -169,15 +169,15 @@ pub struct Scenario {
     /// every node (slower, as before S66).
     #[serde(default = "yes")]
     pub drive_through_nodes: bool,
-    /// Route with load (baseline): metres added to the cost of an edge for each
-    /// other robot that holds it or the node it ends at, when a route is planned,
-    /// so that an empty parallel lane is preferred to a busy one. Default 0 (the
-    /// plain shortest route).
+    /// Route with load: metres added to the cost of an edge for each other robot
+    /// that holds it or the node it ends at, as the traffic rules say, when a route
+    /// is planned, so that an empty parallel lane is preferred to a busy one.
+    /// Default 0 (the plain shortest route).
     #[serde(default)]
     pub route_load_weight: f64,
-    /// Route with load, second part (baseline): metres added to the cost of an edge
-    /// for each robot that has recently waited on the node it ends at (a moving
-    /// average over 60 s). Default 0.
+    /// Route with load, second part: metres added to the cost of an edge for each
+    /// robot that has recently waited on the node it ends at (a moving average over
+    /// 60 s). Default 0.
     #[serde(default)]
     pub route_wait_weight: f64,
     /// Swept-area reservation (baseline): a robot is released onto an edge only if

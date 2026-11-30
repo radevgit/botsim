@@ -108,6 +108,6 @@ fn under_the_traffic_rules_no_route_is_released_beyond_the_release() {
     );
     let adapter = TrafficAdapter::new(&lif, &[x1], &MapOptions::default()).unwrap();
     let ctl = Controller::with_policy(&config(graph.clone()), adapter);
-    // (the module says nothing of what is held)
+    // (the adapter gives no reservations)
     nothing_beyond_the_release(ctl, &graph, |_| Vec::new());
 }

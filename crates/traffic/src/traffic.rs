@@ -917,8 +917,9 @@ impl Traffic {
     }
 
     /// For every node and edge that has one, the robot [`holder`](Traffic::holder)
-    /// names: all at once, for those who ask about many.
-    fn holders(&self) -> BTreeMap<&Piece, usize> {
+    /// names: all at once, for those who ask about many. The cost grows with the
+    /// pieces held, not with the layout or the routes.
+    pub fn holders(&self) -> BTreeMap<&Piece, usize> {
         let mut holders = BTreeMap::new();
         for robot in 0..self.routes.len() {
             for piece in self.held(robot) {
@@ -942,13 +943,13 @@ impl Traffic {
         firsts.into_iter().collect()
     }
 
-    /// The pieces released to the robot that it has not left, in route order.
+    /// The pieces released to the robot that it has not left, in route order: from
+    /// the node it has reached, as all before it are left, to the last one
+    /// released.
     fn held(&self, robot: usize) -> impl Iterator<Item = &Piece> {
         let route = self.routes.get(robot);
-        let released = self.graph.released(robot).unwrap_or(0);
-        (0..=2 * released)
-            .filter(move |&piece| !self.graph.has_left(Pass { robot, piece }))
-            .filter_map(move |piece| route?.pieces().get(piece))
+        let (reached, released) = self.graph.position(robot).unwrap_or((0, 0));
+        (2 * reached..=2 * released).filter_map(move |piece| route?.pieces().get(piece))
     }
 
     /// Add one more robot, standing on the first node of its route. Returns its

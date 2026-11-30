@@ -38,7 +38,7 @@ Examples are in [scenarios/](../../scenarios).
 | `charge_low` | 25 | percent below which the controller sends a robot to charge |
 | `conflict_reservation` | true | the controller gets the conflict map of the layout |
 | `conflict_clearance` | 0.10 | metres: bodies nearer than this conflict |
-| `route_load_weight`, `route_wait_weight` | 0 | metres added to a route's cost for busy places (baseline controller) |
+| `route_load_weight`, `route_wait_weight` | 0 | metres added to a route's cost for busy places: for each other robot that holds an edge or the node it ends at (as the rules of `policy` say), and for the robots that have waited there |
 | `claim_horizon` | none | traffic module only: nodes beyond the last released one that a route is taken into the passing order (at least 1); without it there is no limit |
 | `claim_whole_stretches` | false | traffic module only, with `claim_horizon`: no taken part ends inside a two-way single-lane stretch |
 

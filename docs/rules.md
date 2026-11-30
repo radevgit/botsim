@@ -876,7 +876,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   weight for each **other** robot that holds the edge and for each that holds the
   node it ends at (so 0 to 2 times the weight). It applies when a job is assigned
   and in the timeout re-route (§9, S53), which can now find the empty lane. Load
-  is the current reservations. **Waiting average (S93):** the setting
+  is the current reservations; under the traffic module it is what the module has
+  released to a robot and the robot has not left. **Waiting average (S93):** the setting
   `route_wait_weight` (metres, default 0) adds to an edge the weight times the
   moving average (time constant 60 s) of how many robots waited on the node the
   edge ends at (1.0 = one robot waiting all the time), so routes also avoid places

@@ -108,7 +108,7 @@ if let Some(answer) = traffic.release(robot, 4) {
 | `cut_short(robot)` | its order is refused or being cancelled | it still holds what was released |
 | `cancelled(robot, Cancel)` | a state report on the cancel | `true` once confirmed: what is beyond where it stands is free |
 | `zone_request(robot, zone_set, zone)` | a request to enter a RELEASE zone | `Granted` or `Queued` |
-| `holder`, `blockers`, `next_holder`, `refused_by`, `waiting_on_rings` | questions; change nothing | who holds a piece or a robot back |
+| `holder`, `holders`, `blockers`, `next_holder`, `refused_by`, `waiting_on_rings` | questions; change nothing | who holds a piece (`holders`: every held piece at once) or a robot back |
 
 `give_next` (one node) is the step `release` repeats; `reverse` turns the order of one
 conflict's group by hand.
@@ -138,6 +138,12 @@ scenario's safety stop on, the map also counts what the protective field of a st
 reaches along an edge (`MapOptions::protective_field`), so that the order covers the wait of
 a robot stopped by its field. `--timing` cannot be used with this policy.
 
+The server asks the adapter who holds a node or an edge: the robot to which it is released
+and which has not left it (a robot without a route: the node it stands on). Routes planned
+with `route_load_weight` keep away from what others hold, and the dispatcher sends no robot
+to a charger or parking place another one holds. What is only in a taken part, not yet
+released, does not count.
+
 ## Not solved
 
 - **Deadlocks remain.** In botsim's M1 measurement (12 robots, 90 runs of two hours, at
@@ -154,9 +160,10 @@ a robot stopped by its field. `--timing` cannot be used with this policy.
 - **Adapter gaps:**
   - RELEASE zones are not given to the module and zone requests are not answered: a scenario
     with such zones stalls (`ring_jobs`: no job done, 29 of 35 without its zones).
-  - Refused or cancelled orders are not passed on.
-  - The controller can only be told nodes to keep clear of; its holder queries and the
-    reservations for a viewer are not answered.
+  - Refused or cancelled orders are not passed on: what was released of such an order and
+    not left stays held, also in the holder queries.
+  - The controller can only be told nodes to keep clear of; the reservations for a viewer
+    are not answered.
 
 ## Tests
 

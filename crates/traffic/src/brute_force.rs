@@ -6,7 +6,7 @@
 //! The brute force has its own rules for which order may be taken and its own cycle
 //! check, so it shares only the groups with the code under test.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 
 use crate::graph::{Before, Pass};
@@ -1480,6 +1480,33 @@ fn placements_of_every_kind_agree_with_the_plain_way() {
         }
     }
     assert!(often.iter().all(|&times| times > 100), "{often:?}");
+}
+
+/// [`Traffic::holders`] walks only what is held. Here against a walk over every
+/// released piece of every route that sorts out those left.
+#[test]
+fn the_holders_are_those_of_a_walk_over_all_released_pieces() {
+    let (mut left, mut held) = (0, 0);
+    for seed in 1..=CASES {
+        let s = random_state(seed);
+        let mut all = BTreeMap::new();
+        for (robot, route) in s.fleet.routes.iter().enumerate() {
+            let released = 2 * s.fleet.released[robot];
+            for (piece, at) in route.pieces().iter().enumerate().take(released + 1) {
+                if s.traffic.graph().has_left(Pass { robot, piece }) {
+                    left += 1;
+                } else {
+                    all.entry(at).or_insert(robot);
+                }
+            }
+        }
+        held += all.len();
+        assert_eq!(s.traffic.holders(), all, "seed {seed}");
+        for (&piece, &robot) in &all {
+            assert_eq!(s.traffic.holder(piece), Some(robot), "seed {seed}");
+        }
+    }
+    assert!(left > 100 && held > 100, "{left} {held}");
 }
 
 /// `cargo test -p botsim-traffic --release many_cases -- --ignored --nocapture`

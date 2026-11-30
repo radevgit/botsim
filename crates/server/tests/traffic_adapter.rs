@@ -1,10 +1,14 @@
 //! The server with the traffic module behind its slot, on a hand-written layout
 //! and robot type.
 
-use botsim_model::graph::Graph;
+use botsim_dispatcher::ChargePolicy;
+use botsim_link::message::{FromRobot, ToRobotBody};
+use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::spec::{Kinematics, Shape};
 use botsim_model::waiting::{HeldBack, WaitReason};
 use botsim_server::controller::Controller;
+use botsim_server::cycle::{Message, Outbox};
+use botsim_server::policy::TrafficPolicy;
 use botsim_server::traffic_policy::TrafficAdapter;
 use botsim_space::{MapOptions, TypeRef};
 use vdma_lif::Lif;
@@ -43,6 +47,14 @@ fn lif(nodes: &[(&str, f64, f64)], edges: &[(&str, &str)]) -> Lif {
         edges.join(",")
     ))
     .unwrap()
+}
+
+/// `layout` with a station of the type `kind` at the node `at`.
+fn with_station(mut layout: Lif, at: &str, kind: &str) -> Lif {
+    let station =
+        format!(r#"{{"stationId":"S","interactionNodeIds":["{at}"],"stationType":"{kind}"}}"#);
+    layout.origins[0].layouts[0].stations = Some(vec![serde_json::from_str(&station).unwrap()]);
+    layout
 }
 
 /// The type ACME/X1, 1.2 m by 0.8 m.
@@ -158,6 +170,226 @@ fn the_second_robot_waits_for_the_first_at_a_crossing() {
     let out = cycle(&mut ctl, 3, &states, []);
     assert_eq!(orders(&out), [(1, 1, vec![c, m, d])]);
     assert_eq!(ctl.completed().len(), 1);
+}
+
+/// Which robot the rules name for each of these nodes, and for each of these edges
+/// (start, end).
+fn holders(
+    ctl: &Controller<TrafficAdapter>,
+    graph: &Graph,
+    nodes: &[NodeIdx],
+    edges: &[(NodeIdx, NodeIdx)],
+) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
+    let rules = ctl.policy();
+    let nodes = nodes.iter().map(|&n| rules.node_holder(n)).collect();
+    let edges = edges
+        .iter()
+        .map(|&(from, to)| {
+            let edge = graph
+                .edges
+                .iter()
+                .position(|e| (e.start, e.end) == (from, to));
+            rules.edge_holder(edge.expect("an edge of the layout"))
+        })
+        .collect();
+    (nodes, edges)
+}
+
+#[test]
+fn a_node_or_edge_has_a_holder_from_its_release_until_it_is_left() {
+    // A → M → B and C → M → D cross at M
+    let layout = lif(
+        &[
+            ("A", -10.0, 0.0),
+            ("M", 0.0, 0.0),
+            ("B", 10.0, 0.0),
+            ("C", 0.0, -10.0),
+            ("D", 0.0, 10.0),
+        ],
+        &[("A", "M"), ("M", "B"), ("C", "M"), ("M", "D")],
+    );
+    let g = Graph::from_lif(&layout).unwrap();
+    let [a, m, b, c, d] = ["A", "M", "B", "C", "D"].map(|id| g.node_idx(id).unwrap());
+    let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+    let mut ctl = Controller::with_policy(&config(g.clone()), adapter);
+    let (first, second) = ([a, m, b], [c, m, d]);
+    let nodes = [a, m, b, c, d];
+    let edges = [(a, m), (m, b), (c, m), (m, d)];
+    let now = |ctl: &Controller<TrafficAdapter>| holders(ctl, &g, &nodes, &edges);
+    let (r1, r2) = (Some(0), Some(1));
+
+    // before a robot has reported, nothing is held
+    assert_eq!(now(&ctl), (vec![None; 5], vec![None; 4]));
+    // without a route each holds the node it stands on
+    let idle = [
+        report(&g, 0, "", &[a], 0, false),
+        report(&g, 1, "", &[c], 0, false),
+    ];
+    cycle(&mut ctl, 0, &idle, []);
+    assert_eq!(now(&ctl), (vec![r1, None, None, r2, None], vec![None; 4]));
+
+    // the first is released to B; the second, which must wait, holds C only
+    cycle(&mut ctl, 1, &idle, [job(1, a, b), job(2, c, d)]);
+    assert_eq!(
+        now(&ctl),
+        (vec![r1, r1, r1, r2, None], vec![r1, r1, None, None])
+    );
+
+    // the first is on M: what is behind it is free
+    let states = [
+        report(&g, 0, "job-1", &first, 1, true),
+        report(&g, 1, "job-2", &second, 0, false),
+    ];
+    cycle(&mut ctl, 2, &states, []);
+    assert_eq!(
+        now(&ctl),
+        (vec![None, r1, r1, r2, None], vec![None, r1, None, None])
+    );
+
+    // it has arrived and has no route: it holds B. The second is released.
+    let states = [
+        report(&g, 0, "job-1", &first, 2, false),
+        report(&g, 1, "job-2", &second, 0, false),
+    ];
+    cycle(&mut ctl, 3, &states, []);
+    cycle(&mut ctl, 4, &states, []);
+    assert_eq!(ctl.completed().len(), 1);
+    assert_eq!(
+        now(&ctl),
+        (vec![None, r2, r1, r2, r2], vec![None, None, r2, r2])
+    );
+}
+
+/// The nodes of the whole route of the order sent to `robot`.
+fn route_of(out: &Outbox, robot: u32) -> Vec<NodeIdx> {
+    let order = out.messages.iter().find_map(|m| match m {
+        Message::Robot(m) if m.header.robot.slot() == robot => match &m.body {
+            ToRobotBody::Order(order) => Some(order),
+            _ => None,
+        },
+        _ => None,
+    });
+    let order = order.expect("an order");
+    std::iter::once(order.start())
+        .chain(order.legs().iter().map(|leg| leg.end))
+        .collect()
+}
+
+/// Two ways from A to J, by U and, 0.34 m longer, by L; J leads on to B and to D.
+/// R-1 stands on A and gets a job to B, R-2 stands before A and gets one to D, both
+/// in one cycle. Returns their routes.
+fn two_ways(weight: f64) -> [Vec<String>; 2] {
+    let layout = lif(
+        &[
+            ("C", -10.0, 0.0),
+            ("A", 0.0, 0.0),
+            ("U", 20.0, 3.0),
+            ("L", 20.0, -4.0),
+            ("J", 40.0, 0.0),
+            ("B", 50.0, 5.0),
+            ("D", 50.0, -5.0),
+        ],
+        &[
+            ("C", "A"),
+            ("A", "U"),
+            ("A", "L"),
+            ("U", "J"),
+            ("L", "J"),
+            ("J", "B"),
+            ("J", "D"),
+        ],
+    );
+    let g = Graph::from_lif(&layout).unwrap();
+    let [a, b, c, d] = ["A", "B", "C", "D"].map(|id| g.node_idx(id).unwrap());
+    let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+    let mut ctl = Controller::with_policy(&config(g.clone()), adapter);
+    ctl.set_load_weight(weight);
+    let idle = [
+        report(&g, 0, "", &[a], 0, false),
+        report(&g, 1, "", &[c], 0, false),
+    ];
+    let out = cycle(&mut ctl, 0, &idle, [job(1, a, b), job(2, c, d)]);
+    [0, 1].map(|robot| {
+        let route = route_of(&out, robot);
+        route.iter().map(|&n| g.nodes[n].id.clone()).collect()
+    })
+}
+
+#[test]
+fn without_a_load_weight_a_route_takes_the_shorter_way_though_it_is_held() {
+    let [first, second] = two_ways(0.0);
+    assert_eq!(first, ["A", "U", "J", "B"]);
+    assert_eq!(second, ["C", "A", "U", "J", "D"]);
+}
+
+#[test]
+fn with_a_load_weight_a_route_takes_the_free_one_of_two_ways() {
+    let [first, second] = two_ways(5.0);
+    assert_eq!(first, ["A", "U", "J", "B"]);
+    assert_eq!(second, ["C", "A", "L", "J", "D"]);
+}
+
+/// R-1 drives from A through P, a station of the type `kind`, to B. R-2 stands on
+/// C, from where P is one edge away, and has `charge` percent from the second cycle
+/// on (the dispatcher looks to the chargers before it gives out jobs, so in the
+/// first cycle P is still free for it). R-2 gets nothing while P is released to
+/// R-1, in the cycle of the job and while R-1 is on P, and goes there once R-1 has
+/// left.
+fn a_station_held_by_a_robot_passing(kind: &str, charge: f64) {
+    let layout = lif(
+        &[
+            ("A", -10.0, 0.0),
+            ("P", 0.0, 0.0),
+            ("B", 10.0, 0.0),
+            ("C", 0.0, -10.0),
+        ],
+        &[("A", "P"), ("P", "B"), ("C", "P")],
+    );
+    let layout = with_station(layout, "P", kind);
+    let g = Graph::from_lif(&layout).unwrap();
+    let [a, p, b, c] = ["A", "P", "B", "C"].map(|id| g.node_idx(id).unwrap());
+    let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+    let mut ctl = Controller::with_policy(&config(g.clone()), adapter);
+    ctl.set_charging(ChargePolicy {
+        low: 25.0,
+        high: 80.0,
+        critical: 10.0,
+    });
+    let low = |mut report: FromRobot| {
+        report.state.charge = charge;
+        report
+    };
+    let idle = [
+        report(&g, 0, "", &[a], 0, false),
+        report(&g, 1, "", &[c], 0, false),
+    ];
+    let out = cycle(&mut ctl, 0, &idle, [job(1, a, b)]);
+    assert_eq!(orders(&out), [(0, 0, vec![a, p, b])]);
+
+    let on_it = [
+        report(&g, 0, "job-1", &[a, p, b], 1, true),
+        low(report(&g, 1, "", &[c], 0, false)),
+    ];
+    let out = cycle(&mut ctl, 1, &on_it, []);
+    assert!(out.messages.is_empty(), "{:?}", out.messages);
+
+    // R-1 is on B: P is free
+    let gone = [
+        report(&g, 0, "job-1", &[a, p, b], 2, false),
+        low(report(&g, 1, "", &[c], 0, false)),
+    ];
+    let out = cycle(&mut ctl, 2, &gone, []);
+    assert_eq!(orders(&out), [(1, 0, vec![c, p])]);
+}
+
+#[test]
+fn no_robot_is_sent_to_a_charger_another_robot_holds() {
+    a_station_held_by_a_robot_passing("charger", 20.0);
+}
+
+#[test]
+fn no_robot_is_sent_to_a_parking_place_another_robot_holds() {
+    a_station_held_by_a_robot_passing("parking", 100.0);
 }
 
 #[test]

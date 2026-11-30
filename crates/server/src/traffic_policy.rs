@@ -33,15 +33,25 @@
 //! **How far ahead** the module takes routes is its own setting ([`Claims`],
 //! [`TrafficAdapter::with_claims`]); without it there is no limit.
 //!
+//! **Who holds a node or an edge** (`node_holder`, `edge_holder`, asked for the
+//! route load and by the dispatcher for free chargers and parking places) is the
+//! module's holder query: the piece is released to the robot and it has not left
+//! it. A robot without a route holds the node it stands on, once it is in the
+//! module. What the module only has in a robot's part of a route, and has not
+//! released, has no holder, and neither has a piece that only conflicts with a held
+//! one. As a refused or cancelled order is not passed on, what was released of it
+//! stays held. The adapter asks the module for all holders at the first query after
+//! a change of the module and keeps the answer until the next change, so a route is
+//! planned without asking the module for every piece of the layout.
+//!
 //! Built so far: plain job runs. Not yet: routes that are given up (cancel), RELEASE
-//! zones (no request is answered), the holder queries (`node_holder`,
-//! `edge_holder`) and the reservations for a watcher.
+//! zones (no request is answered) and the reservations for a watcher.
 
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use botsim_link::ids::OrderId;
-use botsim_model::graph::NodeIdx;
+use botsim_model::graph::{EdgeIdx, NodeIdx};
 use botsim_space::{MapOptions, TypeRef};
 use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic};
 use vdma_lif::Lif;
@@ -52,16 +62,73 @@ pub use botsim_traffic::Claims;
 use crate::order_builder::Plan;
 use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer};
 
+/// The module and what is kept of its holders: the two are apart from the rest so
+/// that the module can be changed only through [`Module::change`](module::Module::change),
+/// which drops the holders.
+mod module {
+    use std::collections::BTreeMap;
+    use std::sync::OnceLock;
+
+    use botsim_model::graph::{EdgeIdx, NodeIdx};
+    use botsim_traffic::Traffic;
+
+    /// Who holds which node and edge, by the controller's numbers; what it does
+    /// not name is not held.
+    #[derive(Debug, Default)]
+    pub(super) struct Held {
+        pub nodes: BTreeMap<NodeIdx, usize>,
+        pub edges: BTreeMap<EdgeIdx, usize>,
+    }
+
+    #[derive(Debug)]
+    pub(super) struct Module {
+        traffic: Traffic,
+        /// Set by the first holder query after a change.
+        held: OnceLock<Held>,
+    }
+
+    impl Module {
+        pub fn new(traffic: Traffic) -> Module {
+            Module {
+                traffic,
+                held: OnceLock::new(),
+            }
+        }
+
+        /// To ask the module.
+        pub fn get(&self) -> &Traffic {
+            &self.traffic
+        }
+
+        /// To change the module: who holds what is asked anew after it.
+        pub fn change(&mut self) -> &mut Traffic {
+            self.held.take();
+            &mut self.traffic
+        }
+
+        /// Who holds what now; `ask` finds it out if the module has changed since
+        /// it was asked last.
+        pub fn held(&self, ask: impl FnOnce(&Traffic) -> Held) -> &Held {
+            self.held.get_or_init(|| ask(&self.traffic))
+        }
+    }
+}
+
+use module::{Held, Module};
+
 /// The traffic module as a traffic policy.
 #[derive(Debug)]
 pub struct TrafficAdapter {
-    traffic: Traffic,
+    module: Module,
     /// The layout's node ids, by node index.
     nodes: Vec<String>,
     /// The layout's edges by edge index: id and the node it ends at.
     edges: Vec<(String, NodeIdx)>,
     node_by_id: BTreeMap<String, NodeIdx>,
+    /// By edge id: the node the edge ends at.
     edge_by_id: BTreeMap<String, NodeIdx>,
+    /// By edge id: the edge's index.
+    edge_index: BTreeMap<String, EdgeIdx>,
     /// By controller number: the type, `manufacturer/seriesName`.
     types: Vec<String>,
     /// By controller number; `None` for a robot the module does not have.
@@ -101,11 +168,12 @@ impl TrafficAdapter {
             .ok_or("no conflict map: the layout cannot be turned into a graph")?;
         let spots = Spots::new(lif, &map).map_err(|e| e.to_string())?;
         Ok(TrafficAdapter {
-            traffic: Traffic::new(spots),
+            module: Module::new(Traffic::new(spots)),
             nodes: Vec::new(),
             edges: Vec::new(),
             node_by_id: BTreeMap::new(),
             edge_by_id: BTreeMap::new(),
+            edge_index: BTreeMap::new(),
             types: Vec::new(),
             robots: Vec::new(),
         })
@@ -115,7 +183,7 @@ impl TrafficAdapter {
     /// first cycle.
     #[must_use]
     pub fn with_claims(mut self, claims: Claims) -> TrafficAdapter {
-        self.traffic.set_claims(claims);
+        self.module.change().set_claims(claims);
         self
     }
 
@@ -152,7 +220,7 @@ impl TrafficAdapter {
 
     /// Put a robot into the module with this route.
     fn enter(&mut self, robot: usize, route: Route, order_before: Option<Option<OrderId>>) {
-        let number = match self.traffic.add(route) {
+        let number = match self.module.change().add(route) {
             Ok(number) => number,
             // nothing beyond its first node can be taken yet
             Err(NotAdded::Standing { robot, .. }) => robot,
@@ -177,7 +245,9 @@ impl TrafficAdapter {
             return;
         };
         // with a "re-route" it is on the new order too, holding its node
-        if let Ok(()) | Err(NotAdded::Reroute(_)) = self.traffic.new_order(known.number, route) {
+        if let Ok(()) | Err(NotAdded::Reroute(_)) =
+            self.module.change().new_order(known.number, route)
+        {
             known.pending = None;
         }
     }
@@ -195,13 +265,46 @@ impl TrafficAdapter {
         if robot.pending.is_some() {
             return wait;
         }
-        match self.traffic.release(robot.number, ask.limit) {
+        let number = robot.number;
+        match self.module.change().release(number, ask.limit) {
             Some(release) => Release {
                 through: release.through,
                 reroute: release.reroute.and_then(|wish| self.avoid(&wish)),
             },
             None => wait,
         }
+    }
+
+    /// Who holds what now, by the controller's numbers.
+    fn held(&self) -> &Held {
+        self.module.held(|traffic| {
+            // by module number: the controller's
+            let numbers: BTreeMap<usize, usize> = self
+                .robots
+                .iter()
+                .enumerate()
+                .filter_map(|(robot, known)| Some((known.as_ref()?.number, robot)))
+                .collect();
+            let mut held = Held::default();
+            for (piece, number) in traffic.holders() {
+                let Some(&robot) = numbers.get(&number) else {
+                    continue;
+                };
+                match piece {
+                    Piece::Node(id) => {
+                        if let Some(&node) = self.node_by_id.get(id) {
+                            held.nodes.insert(node, robot);
+                        }
+                    }
+                    Piece::Edge(id) => {
+                        if let Some(&edge) = self.edge_index.get(id) {
+                            held.edges.insert(edge, robot);
+                        }
+                    }
+                }
+            }
+            held
+        })
     }
 }
 
@@ -212,6 +315,9 @@ impl TrafficPolicy for TrafficAdapter {
         self.edges = graph.edges.iter().map(|e| (e.id.clone(), e.end)).collect();
         self.node_by_id = self.nodes.iter().cloned().zip(0..).collect();
         self.edge_by_id = self.edges.iter().cloned().collect();
+        self.edge_index = graph.edges.iter().map(|e| e.id.clone()).zip(0..).collect();
+        // (the numbers of the holders go by what is set here)
+        self.module.change();
         self.types = setup
             .robots
             .iter()
@@ -239,12 +345,12 @@ impl TrafficPolicy for TrafficAdapter {
                 Some(Report {
                     robot: robot.number,
                     reached: state.last_step() as usize,
-                    released: self.traffic.graph().released(robot.number)?,
+                    released: self.module.get().graph().released(robot.number)?,
                 })
             })
             .collect();
         // a report that cannot be is left out by the module
-        self.traffic.cycle_start(&reports);
+        self.module.change().cycle_start(&reports);
     }
 
     fn place(&mut self, ask: &Ask) -> Release {
@@ -281,7 +387,7 @@ impl TrafficPolicy for TrafficAdapter {
             self.offer(robot);
         } else {
             // what the module cannot take now it keeps, and says in the releases
-            let _ = self.traffic.change(known.number, route);
+            let _ = self.module.change().change(known.number, route);
         }
     }
 
@@ -303,29 +409,40 @@ impl TrafficPolicy for TrafficAdapter {
 
     fn checksum(&self, mut hasher: &mut dyn Hasher) {
         let TrafficAdapter {
-            traffic,
+            // (of this, only the module: its holders follow from it)
+            module,
             // (fixed by the setup)
             nodes: _,
             edges: _,
             node_by_id: _,
             edge_by_id: _,
+            edge_index: _,
             types: _,
             robots,
         } = self;
-        traffic.hash(&mut hasher);
+        module.get().hash(&mut hasher);
         robots.hash(&mut hasher);
+    }
+
+    fn node_holder(&self, node: NodeIdx) -> Option<usize> {
+        self.held().nodes.get(&node).copied()
+    }
+
+    fn edge_holder(&self, edge: EdgeIdx) -> Option<usize> {
+        self.held().edges.get(&edge).copied()
     }
 
     fn blocker(&self, robot: usize, _route: &Plan, _released_through: usize) -> Option<usize> {
         let known = self.robots.get(robot)?.as_ref()?;
-        let held_back = self.traffic.blockers(known.number);
+        let traffic = self.module.get();
+        let held_back = traffic.blockers(known.number);
         // at the end of the part taken: who keeps the rest from being taken
         let others = if held_back.is_empty() {
-            self.traffic.refused_by(known.number)
+            traffic.refused_by(known.number)
         } else {
             held_back
         };
-        let holder = self.traffic.next_holder(known.number);
+        let holder = traffic.next_holder(known.number);
         let other = holder.or_else(|| others.into_iter().find(|&o| o != known.number))?;
         self.robots
             .iter()
