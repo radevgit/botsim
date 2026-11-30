@@ -39,6 +39,10 @@ pub(crate) struct Counts {
     pub further: [usize; 2],
     pub further_fixed_closes: usize,
     pub further_refused_turning: usize,
+    /// Comparisons of two routes that began after the first piece of the other one,
+    /// and the pieces of it skipped by such comparisons.
+    pub comparisons_shortened: usize,
+    pub pieces_skipped: usize,
 }
 
 thread_local! {

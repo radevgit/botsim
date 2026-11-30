@@ -181,7 +181,7 @@ pub(crate) fn groups_where(
 ) -> Result<Vec<Group>, UnknownName> {
     // an unknown name in `a` is told first
     a.numbers(spots)?;
-    Against::new(spots, b)?.groups_where(a, live)
+    Against::new(spots, b, 0)?.groups_where(a, 0, live)
 }
 
 /// The one group of [`groups_where`] that holds the pair `at`; empty if that is
@@ -225,53 +225,94 @@ pub(crate) fn group_where(
 /// One route, to find the groups of others against it. Which pieces of a type of
 /// robot conflict with which of the route's is worked out once for the type; then
 /// each piece of another route takes one look-up.
+///
+/// The pieces before the start given for the route (`from`) are over, so `live`
+/// rules out every conflict of them: they are not looked at, and the groups are
+/// the same as from the first piece.
 pub(crate) struct Against<'a> {
     spots: &'a Spots,
     route: Cow<'a, Numbers>,
+    /// The first piece of the route that is not over; the look-ups begin there.
+    from: usize,
     /// By the other type: (its piece, index in the route), sorted.
     by_type: BTreeMap<usize, Vec<(usize, usize)>>,
 }
 
 impl<'a> Against<'a> {
-    pub(crate) fn new(spots: &'a Spots, route: &'a Route) -> Result<Against<'a>, UnknownName> {
+    /// `from`: the first piece of `route` that is not over.
+    pub(crate) fn new(
+        spots: &'a Spots,
+        route: &'a Route,
+        from: usize,
+    ) -> Result<Against<'a>, UnknownName> {
         Ok(Against {
             spots,
             route: route.numbers(spots)?,
+            from,
             by_type: BTreeMap::new(),
         })
     }
 
-    /// As [`groups_where`] gives them for `a` and this route.
+    /// As [`groups_where`] gives them for `a` and this route, where `from` is the
+    /// first piece of `a` that is not over. Every name of `a` is still told.
     pub(crate) fn groups_where(
         &mut self,
         a: &Route,
+        from: usize,
         live: impl Fn(usize, usize) -> bool,
     ) -> Result<Vec<Group>, UnknownName> {
         let theirs = a.numbers(self.spots)?;
         let found = self
             .by_type
             .entry(theirs.type_number)
-            .or_insert_with(|| conflicts(self.spots, &self.route, theirs.type_number));
-        // the conflicts not yet in a group
-        let mut open = BTreeSet::new();
-        for (p, &piece) in theirs.pieces.iter().enumerate() {
-            let from = found.partition_point(|&(other, _)| other < piece);
-            let same = found.iter().skip(from);
-            for &(_, q) in same.take_while(|&&(other, _)| other == piece) {
-                if live(p, q) {
-                    open.insert((p, q));
-                }
-            }
+            .or_insert_with(|| conflicts(self.spots, &self.route, theirs.type_number, self.from));
+        let open = open_pairs(found, &theirs.pieces, from, &live);
+        #[cfg(test)]
+        {
+            let whole = conflicts(self.spots, &self.route, theirs.type_number, 0);
+            assert_eq!(
+                open,
+                open_pairs(&whole, &theirs.pieces, 0, &live),
+                "a comparison from a piece that is not over gives other groups"
+            );
+            crate::traffic::by_loop::count(|c| {
+                c.comparisons_shortened += usize::from(from > 0);
+                c.pieces_skipped += from.min(theirs.pieces.len());
+            });
         }
         Ok(connected(open))
     }
 }
 
+/// The live conflicts, as (piece index of the other route, index in the route),
+/// looking only at the pieces of the other route from `from` on.
+fn open_pairs(
+    found: &[(usize, usize)],
+    pieces: &[usize],
+    from: usize,
+    live: &impl Fn(usize, usize) -> bool,
+) -> BTreeSet<(usize, usize)> {
+    let mut open = BTreeSet::new();
+    for (p, &piece) in pieces.iter().enumerate().skip(from) {
+        let first = found.partition_point(|&(other, _)| other < piece);
+        for &(_, q) in found[first..]
+            .iter()
+            .take_while(|&&(other, _)| other == piece)
+        {
+            if live(p, q) {
+                open.insert((p, q));
+            }
+        }
+    }
+    open
+}
+
 /// For a robot of type `other`: each of its pieces that conflicts with a piece of
-/// the route, with that piece's index in the route; sorted.
-fn conflicts(spots: &Spots, route: &Numbers, other: usize) -> Vec<(usize, usize)> {
+/// the route, from the route's piece `from` on, with that piece's index in the
+/// route; sorted.
+fn conflicts(spots: &Spots, route: &Numbers, other: usize, from: usize) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
-    for (q, &piece) in route.pieces.iter().enumerate() {
+    for (q, &piece) in route.pieces.iter().enumerate().skip(from) {
         found.push((piece, q)); // the same piece
         // the list goes both ways
         let listed = spots.listed_against(route.type_number, piece, other);

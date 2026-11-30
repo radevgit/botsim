@@ -60,7 +60,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 
 use crate::graph::{BadProgress, Before, OrderGraph, Pass, Refused};
-use crate::groups::{Against, Route, UnknownName, group_where, groups_where};
+use crate::groups::{Against, Route, UnknownName, group_where};
 use crate::retry::Failed;
 use crate::spots::{Piece, Spots};
 
@@ -934,6 +934,10 @@ impl Traffic {
             self.refused
                 .insert(self.watched.routes.len(), reroute.clone());
         }
+        // the new robot has left no piece yet, so all of its route is looked at
+        let Ok(mut against) = Against::new(&self.spots, &route, 0) else {
+            return why;
+        };
         let mut graph = self.watched.graph.clone();
         let robot = graph.add_robot(&route);
         let mut waiting = Vec::new();
@@ -943,7 +947,7 @@ impl Traffic {
                 robot: other,
                 piece,
             };
-            let found = groups_where(&self.spots, theirs, &route, |q, _| {
+            let found = against.groups_where(theirs, graph.first_open_piece(other), |q, _| {
                 !graph.has_left(theirs_pass(q))
             });
             // both routes have only known names
@@ -1155,7 +1159,7 @@ impl Traffic {
     ) -> Result<OrderGraph, Blocked> {
         // one look-up table of the new route for all others; its names are checked
         // also when there is no other robot
-        let mut against = Against::new(&self.spots, route)?;
+        let mut against = Against::new(&self.spots, route, graph.first_open_piece(new))?;
         // the last piece the robot holds already
         let held = 2 * graph.released(new).unwrap_or(0);
 
@@ -1178,7 +1182,7 @@ impl Traffic {
                 piece,
             };
             let new_pass = |piece| Pass { robot: new, piece };
-            let found = against.groups_where(theirs, |q, p| {
+            let found = against.groups_where(theirs, graph.first_open_piece(other), |q, p| {
                 !graph.has_left(theirs_pass(q)) && !graph.has_left(new_pass(p))
             })?;
             for &(q, _) in found.iter().flatten() {

@@ -189,7 +189,7 @@ impl Traffic {
         failed: &mut Failed,
     ) -> Result<OrderGraph, Stop> {
         // the names of a route that is wanted are known
-        let Ok(mut against) = Against::new(&self.spots, route) else {
+        let Ok(mut against) = Against::new(&self.spots, route, graph.first_open_piece(new)) else {
             return Err(Stop::default());
         };
         // the last piece of the part taken so far: those after it are new
@@ -212,7 +212,7 @@ impl Traffic {
                 piece,
             };
             let new_pass = |piece| Pass { robot: new, piece };
-            let Ok(found) = against.groups_where(theirs, |q, p| {
+            let Ok(found) = against.groups_where(theirs, graph.first_open_piece(other), |q, p| {
                 !graph.has_left(theirs_pass(q)) && !graph.has_left(new_pass(p))
             }) else {
                 return Err(Stop::default());

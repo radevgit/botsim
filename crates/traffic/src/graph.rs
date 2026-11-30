@@ -576,6 +576,12 @@ impl OrderGraph {
         self.robots.get(robot).map(|p| (p.reached, p.released))
     }
 
+    /// The index of the robot's first piece it has not left: every piece before it
+    /// is over (`has_left`). 0 for an unknown robot.
+    pub(crate) fn first_open_piece(&self, robot: usize) -> usize {
+        self.position(robot).map_or(0, |(reached, _)| 2 * reached)
+    }
+
     /// Does the robot stand on the last node of its route? `false` for an unknown
     /// robot.
     pub(crate) fn at_end(&self, robot: usize) -> bool {

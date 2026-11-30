@@ -1149,6 +1149,8 @@ fn skipping_under_a_horizon_comes_to_the_same_as_trying_always() {
     check_ring_answers(&seen, kept);
     assert!(seen.taken_more > 100 && seen.rings > 100, "{seen:?}");
     assert!(seen.skipped > 50_000, "{seen:?}");
+    assert!(counts.comparisons_shortened > 10_000, "{counts:?}");
+    assert!(counts.pieces_skipped > 100_000, "{counts:?}");
     let often = [
         counts.further[0],
         counts.further_fixed_closes,
@@ -1462,15 +1464,20 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
 #[test]
 fn skipping_comes_to_the_same_as_trying_always() {
     take_served_kept();
+    by_loop::take_counts();
     let mut seen = Compared::default();
     for setting in [&MIXED, &LONG] {
         for seed in 0..setting.cases {
             skipping_against_always(setting, seed, &mut seen);
         }
     }
+    let counts = by_loop::take_counts();
     let kept = take_served_kept();
-    println!("{seen:?}\n{kept} kept ring answers");
+    println!("{seen:?}\n{counts:?}\n{kept} kept ring answers");
     check_ring_answers(&seen, kept);
+    // comparisons from a piece that is over were made, and skipped pieces counted
+    assert!(counts.comparisons_shortened > 10_000, "{counts:?}");
+    assert!(counts.pieces_skipped > 100_000, "{counts:?}");
     // every kind of thing has to come up, or the check says little
     let counts = [
         seen.released,
