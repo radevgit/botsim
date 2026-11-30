@@ -13,7 +13,7 @@ use crate::graph::{Before, Pass};
 use crate::groups::{Route, group_where, groups_where};
 use crate::spots::{Piece, Spots};
 use crate::testing::{SMALL, edge_pair, empty_map, lif, route};
-use crate::traffic::{Cancel, Claims, NotAdded, Report, Retry, Traffic, by_loop};
+use crate::traffic::{Cancel, Claims, NotAdded, Report, Retry, Traffic, by_loop, take_served_kept};
 
 /// Cases of the test that always runs, and of the long one.
 const CASES: u64 = 5_000;
@@ -1071,6 +1071,12 @@ fn releases_between_changes(seed: u64, claims: Claims, seen: &mut Further) -> us
             fleet.routes[r] = taken(&traffic, r, route.clone());
         }
         check_claims(seed, &traffic, &spots, claims, &fleet, &offered);
+        // kept or found now, the ring query's answer is the one found anew
+        assert_eq!(
+            traffic.waiting_on_rings(),
+            traffic.rings_by_names(),
+            "seed {seed}"
+        );
     }
     traffic.skipped()
 }
@@ -1126,6 +1132,7 @@ fn releases_under_a_horizon() {
 /// every longer part is ordered as the plain way orders it ([`by_loop`]).
 #[test]
 fn skipping_under_a_horizon_comes_to_the_same_as_trying_always() {
+    take_served_kept();
     by_loop::take_counts();
     let mut seen = Compared::default();
     for claims in claims_to_try() {
@@ -1137,7 +1144,9 @@ fn skipping_under_a_horizon_comes_to_the_same_as_trying_always() {
         }
     }
     let counts = by_loop::take_counts();
-    println!("{seen:?}\n{counts:?}");
+    let kept = take_served_kept();
+    println!("{seen:?}\n{counts:?}\n{kept} kept ring answers");
+    check_ring_answers(&seen, kept);
     assert!(seen.taken_more > 100 && seen.rings > 100, "{seen:?}");
     assert!(seen.skipped > 50_000, "{seen:?}");
     let often = [
@@ -1172,6 +1181,33 @@ struct Compared {
     rings: usize,
     /// Reports that released past an unmet order.
     unmet: usize,
+    /// Calls after which the ring query says something else than before.
+    ring_answers_changed: usize,
+    /// Calls after which a robot is on a ring that was on none before.
+    rings_formed: usize,
+    /// Calls after which a robot that was on a ring is on none.
+    rings_broken: usize,
+    /// Releases that asked a robot on a ring for another way.
+    asked_for_rings: usize,
+}
+
+/// The kept ring answer says something only if the answers change: they must have,
+/// in each way, and some have been served as kept.
+fn check_ring_answers(seen: &Compared, kept: usize) {
+    let counts = [
+        seen.ring_answers_changed,
+        seen.rings_formed,
+        seen.rings_broken,
+        seen.asked_for_rings,
+    ];
+    assert!(counts.iter().all(|&times| times > 100), "{seen:?}");
+    assert!(kept > 10_000, "only {kept} kept answers");
+}
+
+/// The robots that are on a ring themselves, by the ring query's answer.
+fn on_rings(answer: &BTreeMap<usize, BTreeSet<usize>>) -> BTreeSet<usize> {
+    let on = answer.iter().filter(|(robot, ring)| ring.contains(robot));
+    on.map(|(&robot, _)| robot).collect()
 }
 
 /// Two modules that are told the same about one fleet.
@@ -1180,18 +1216,31 @@ struct Pair {
     skips: Traffic,
     /// Makes every attempt: the plain reference.
     always: Traffic,
+    /// What the ring query said after the last call.
+    rings: BTreeMap<usize, BTreeSet<usize>>,
 }
 
 impl Pair {
-    /// Ask both the same; the answers must be the same.
+    /// Ask both the same; the answers must be the same. After it the ring query,
+    /// kept or found now, must say what is found anew; that leaves an answer kept,
+    /// which the next call must drop if it changes what the query reads.
     fn ask<T: PartialEq + std::fmt::Debug>(
         &mut self,
         seed: u64,
+        seen: &mut Compared,
         mut ask: impl FnMut(&mut Traffic) -> T,
     ) -> T {
         let answer = ask(&mut self.skips);
         let again = by_loop::uncounted(|| ask(&mut self.always));
         assert_eq!(answer, again, "seed {seed}");
+        let rings = self.skips.waiting_on_rings();
+        assert_eq!(rings, self.skips.rings_by_names(), "seed {seed}");
+        assert_eq!(rings, self.always.waiting_on_rings(), "seed {seed}");
+        let (before, now) = (on_rings(&self.rings), on_rings(&rings));
+        seen.ring_answers_changed += usize::from(rings != self.rings);
+        seen.rings_formed += usize::from(!now.is_subset(&before));
+        seen.rings_broken += usize::from(!before.is_subset(&now));
+        self.rings = rings;
         answer
     }
 }
@@ -1250,6 +1299,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
     let mut pair = Pair {
         skips: Traffic::new(spots.clone()),
         always: Traffic::new(spots.clone()),
+        rings: BTreeMap::new(),
     };
     pair.skips.set_claims(claims);
     pair.always.set_claims(claims);
@@ -1269,7 +1319,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
         let robots = fleet.routes.len();
         if robots == 0 || (robots < most && random.below(8) == 0) {
             let route = random_route(&mut random, &nodes, &fleet);
-            match pair.ask(seed, |t| t.add(route.clone())) {
+            match pair.ask(seed, seen, |t| t.add(route.clone())) {
                 Ok(_) | Err(NotAdded::Standing { .. }) => {}
                 Err(other) => panic!("seed {seed}: {other}"),
             }
@@ -1283,7 +1333,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                 0 => {
                     let route = random_change(&mut random, &nodes, &fleet, r);
                     let longer = route.pieces().len() > offered[r].pieces().len();
-                    match pair.ask(seed, |t| t.change(r, route.clone())) {
+                    match pair.ask(seed, seen, |t| t.change(r, route.clone())) {
                         Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
                         Err(other) => panic!("seed {seed}: {other}"),
                     }
@@ -1291,7 +1341,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                     seen.extended += usize::from(longer);
                 }
                 1 => {
-                    assert!(pair.ask(seed, |t| t.cut_short(r)));
+                    assert!(pair.ask(seed, seen, |t| t.cut_short(r)));
                     offered[r] = taken(&pair.skips, r, offered[r].clone());
                     seen.cut += 1;
                 }
@@ -1303,14 +1353,17 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                         nothing_left: true,
                         standing_on: Some(node),
                     };
-                    assert_eq!(pair.ask(seed, |t| t.cancelled(r, confirmed)), Ok(true));
+                    assert_eq!(
+                        pair.ask(seed, seen, |t| t.cancelled(r, confirmed)),
+                        Ok(true)
+                    );
                     fleet.reached[r] = node;
                     offered[r].cut(node);
                     seen.cancelled += 1;
                 }
                 3..=5 if fleet.reached[r] == fleet.last(r) => {
                     let route = random_next(&mut random, &nodes, &fleet, r);
-                    match pair.ask(seed, |t| t.new_order(r, route.clone())) {
+                    match pair.ask(seed, seen, |t| t.new_order(r, route.clone())) {
                         Ok(()) | Err(NotAdded::Reroute(_)) => {
                             offered[r] = route;
                             fleet.reached[r] = 0;
@@ -1325,12 +1378,12 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                     if !orders.is_empty() {
                         let chosen = orders.iter().nth(random.below(orders.len()));
                         let Before { first, then } = *chosen.expect("an order");
-                        let turned = pair.ask(seed, |t| t.reverse(first, then));
+                        let turned = pair.ask(seed, seen, |t| t.reverse(first, then));
                         seen.turned += usize::from(turned.is_ok());
                     }
                 }
                 7 => {
-                    pair.ask(seed, |t| t.give_next(r));
+                    pair.ask(seed, seen, |t| t.give_next(r));
                 }
                 8 if unruly && fleet.released[r] < fleet.last(r) => {
                     let report = Report {
@@ -1343,7 +1396,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                         .graph()
                         .holding_back(r, report.released)
                         .is_empty();
-                    assert_eq!(pair.ask(seed, |t| t.cycle_start(&[report])), []);
+                    assert_eq!(pair.ask(seed, seen, |t| t.cycle_start(&[report])), []);
                     seen.unmet += usize::from(unmet);
                 }
                 // some robots go on, and report
@@ -1361,7 +1414,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                             });
                         }
                     }
-                    assert_eq!(pair.ask(seed, |t| t.cycle_start(&reports)), []);
+                    assert_eq!(pair.ask(seed, seen, |t| t.cycle_start(&reports)), []);
                 }
                 // all ask for releases, as in a cycle of the server
                 what => {
@@ -1370,17 +1423,19 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                         let limit =
                             pair.skips.graph().released(robot).expect("a robot") + random.below(3);
                         let end = pair.skips.route_end(robot);
-                        let answer = pair.ask(seed, |t| t.release(robot, limit));
+                        let answer = pair.ask(seed, seen, |t| t.release(robot, limit));
                         let answer = answer.expect("a robot");
                         seen.released += usize::from(answer.through > fleet.released[robot]);
                         fleet.released[robot] = answer.through;
                         seen.taken_more += usize::from(pair.skips.route_end(robot) > end);
                         seen.another_way += usize::from(answer.reroute.is_some());
+                        let on_ring = on_rings(&pair.rings).contains(&robot);
+                        seen.asked_for_rings += usize::from(on_ring && answer.reroute.is_some());
                         // sometimes the robot gets another way at once
                         if answer.reroute.is_some() && random.below(4) == 0 {
                             fleet.routes[robot] = taken(&pair.skips, robot, offered[robot].clone());
                             let route = random_change(&mut random, &nodes, &fleet, robot);
-                            match pair.ask(seed, |t| t.change(robot, route.clone())) {
+                            match pair.ask(seed, seen, |t| t.change(robot, route.clone())) {
                                 Ok(()) | Err(NotAdded::Reroute(_)) => offered[robot] = route,
                                 Err(other) => panic!("seed {seed}: {other}"),
                             }
@@ -1397,7 +1452,7 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
         }
         assert_eq!(pair.skips.state(), pair.always.state(), "seed {seed}");
         check_claims(seed, &pair.skips, &spots, claims, &fleet, &offered);
-        let rings = pair.ask(seed, |t| t.waiting_on_rings());
+        let rings = pair.ask(seed, seen, |t| t.waiting_on_rings());
         seen.rings += usize::from(!rings.is_empty());
     }
     assert_eq!(pair.always.skipped(), 0);
@@ -1406,13 +1461,16 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
 
 #[test]
 fn skipping_comes_to_the_same_as_trying_always() {
+    take_served_kept();
     let mut seen = Compared::default();
     for setting in [&MIXED, &LONG] {
         for seed in 0..setting.cases {
             skipping_against_always(setting, seed, &mut seen);
         }
     }
-    println!("{seen:?}");
+    let kept = take_served_kept();
+    println!("{seen:?}\n{kept} kept ring answers");
+    check_ring_answers(&seen, kept);
     // every kind of thing has to come up, or the check says little
     let counts = [
         seen.released,

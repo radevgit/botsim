@@ -29,7 +29,8 @@
 //! order, for those ordered before it there. A robot on a ring of such waits is
 //! asked to keep clear of its next node, and what it has been asked so stays in
 //! whatever it is asked until it stands on another node
-//! ([`Traffic::waiting_on_rings`], [`Traffic::reroute_needed`]).
+//! ([`Traffic::waiting_on_rings`], [`Traffic::reroute_needed`]). The ring query's
+//! answer is kept until something it reads changes (`rings.rs`).
 //!
 //! **A failed attempt is not made again** while it must fail the same way, to take
 //! more of a route or to give a robot its next node: until a route or an order has
@@ -66,8 +67,12 @@ use crate::spots::{Piece, Spots};
 #[cfg(test)]
 pub(crate) mod by_loop;
 mod horizon;
+mod rings;
 
 pub use horizon::Claims;
+#[cfg(test)]
+pub(crate) use rings::take_served_kept;
+use rings::{Rings, Watched};
 
 /// "Cannot place this route": what another route should keep clear of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -197,17 +202,12 @@ pub struct Traffic {
     spots: Spots,
     /// How far ahead routes are taken.
     claims: Claims,
-    graph: OrderGraph,
-    /// By robot number.
-    routes: Vec<Route>,
+    /// The order graph, the routes, the wanted ones and who kept routes from being
+    /// taken: what the ring query reads, with its answer kept (`rings.rs`).
+    watched: Watched,
     /// The robots whose first or last changed route could not be placed, with what
     /// another one should keep clear of.
     refused: BTreeMap<usize, Reroute>,
-    /// The robots that kept a robot's last route from being taken whole.
-    refused_by: BTreeMap<usize, Vec<usize>>,
-    /// The whole route of each robot of which only a part, or nothing beyond what
-    /// it holds, is taken.
-    wanted: BTreeMap<usize, Route>,
     /// Goes up whenever routes or orders change, other than by the removal of
     /// orders that are met, and with every call that may change what a robot wants
     /// or its `refused_by` other than by its own attempt. Every failed attempt is
@@ -270,11 +270,8 @@ impl Hash for Traffic {
             // (fixed when the module is made)
             spots: _,
             claims: _,
-            graph,
-            routes,
+            watched,
             refused,
-            refused_by,
-            wanted,
             changes,
             unmet_release,
             failed_take,
@@ -286,6 +283,13 @@ impl Hash for Traffic {
             #[cfg(test)]
                 skipped: _,
         } = self;
+        // (all of what is read, not the answer kept, which follows from it)
+        let rings::Read {
+            graph,
+            routes,
+            refused_by,
+            wanted,
+        } = &**watched;
         graph.hash(h);
         routes.hash(h);
         refused.hash(h);
@@ -323,11 +327,8 @@ impl Traffic {
         Traffic {
             spots,
             claims: Claims::default(),
-            graph: OrderGraph::new(),
-            routes: Vec::new(),
+            watched: Watched::default(),
             refused: BTreeMap::new(),
-            refused_by: BTreeMap::new(),
-            wanted: BTreeMap::new(),
             changes: 0,
             unmet_release: false,
             failed_take: BTreeMap::new(),
@@ -351,7 +352,7 @@ impl Traffic {
         if self.retry == Retry::Always {
             return false;
         }
-        failed.is_some_and(|failed| failed.stands(self.changes, &self.graph))
+        failed.is_some_and(|failed| failed.stands(self.changes, &self.watched.graph))
     }
 
     /// In tests an attempt that is skipped is counted and, unless the test wants it
@@ -371,9 +372,16 @@ impl Traffic {
     /// All the module keeps, without what it keeps to skip attempts.
     #[cfg(test)]
     pub(crate) fn state(&self) -> String {
-        let routes = (&self.routes, &self.wanted);
-        let refused = (&self.refused, &self.refused_by, &self.asked);
-        format!("{:?} {routes:?} {refused:?}", self.graph)
+        let read = &*self.watched;
+        let routes = (&read.routes, &read.wanted);
+        let refused = (&self.refused, &read.refused_by, &self.asked);
+        format!("{:?} {routes:?} {refused:?}", read.graph)
+    }
+
+    /// The ring query found anew the plain way, without what is kept.
+    #[cfg(test)]
+    pub(crate) fn rings_by_names(&self) -> Rings {
+        self.watched.rings_by_names()
     }
 
     #[cfg(test)]
@@ -391,49 +399,8 @@ impl Traffic {
     /// robot stands at the end of the part taken; `None` if no other robot does, or
     /// the robot does not stand so.
     pub fn next_holder(&self, robot: usize) -> Option<usize> {
-        let node = self.next_node(robot)?;
+        let node = self.watched.next_node(robot)?;
         self.holder(node).filter(|&holder| holder != robot)
-    }
-
-    /// Does the robot stand at the end of the part taken of its route, and want to
-    /// go on?
-    fn stands_waiting(&self, robot: usize) -> bool {
-        self.wanted.contains_key(&robot) && self.graph.at_end(robot)
-    }
-
-    /// The next node of the route the robot wants, while it stands so.
-    fn next_node(&self, robot: usize) -> Option<&Piece> {
-        if !self.stands_waiting(robot) {
-            return None;
-        }
-        let end = self.route_end(robot)?;
-        self.wanted.get(&robot)?.pieces().get(2 * end + 2)
-    }
-
-    /// For a robot that stands waiting so, whom it waits for: the holder of its
-    /// next node, given as `holder`, else those who keep the rest from being taken.
-    fn waits_for(&self, robot: usize, holder: Option<usize>) -> Vec<usize> {
-        match holder {
-            Some(holder) => vec![holder],
-            None => {
-                let mut by = self.refused_by(robot);
-                by.retain(|&other| other != robot);
-                by
-            }
-        }
-    }
-
-    /// Whom a robot waits for that stands inside the part taken of its route, its
-    /// next node held back by the order: those ordered before it there. `None` for
-    /// any other robot.
-    fn waits_inside(&self, robot: usize) -> Option<Vec<usize>> {
-        let (reached, released) = self.graph.position(robot)?;
-        if reached != released || released >= self.route_end(robot)? {
-            return None;
-        }
-        let mut by = self.blockers(robot);
-        by.retain(|&other| other != robot);
-        (!by.is_empty()).then_some(by)
     }
 
     /// The ring query. Of the robots that stand at the end of the part taken of
@@ -444,76 +411,42 @@ impl Traffic {
     /// waits, or wait for one directly or through others: each with the robots on
     /// the rings it comes to. A robot is on a ring itself if it is among them.
     pub fn waiting_on_rings(&self) -> BTreeMap<usize, BTreeSet<usize>> {
-        let holders = self.holders();
-        let waits: BTreeMap<usize, Vec<usize>> = (0..self.routes.len())
-            .filter_map(|robot| {
-                if let Some(by) = self.waits_inside(robot) {
-                    return Some((robot, by));
-                }
-                if !self.stands_waiting(robot) {
-                    return None;
-                }
-                let holder = self
-                    .next_node(robot)
-                    .and_then(|node| holders.get(node).copied())
-                    .filter(|&holder| holder != robot);
-                Some((robot, self.waits_for(robot, holder)))
-            })
-            .collect();
-        // all a robot waits for, directly or through others
-        let behind = |robot: usize| {
-            let mut found = BTreeSet::new();
-            let mut open = vec![robot];
-            while let Some(next) = open.pop() {
-                for &other in waits.get(&next).into_iter().flatten() {
-                    if found.insert(other) {
-                        open.push(other);
-                    }
-                }
-            }
-            found
-        };
-        let all: Vec<(usize, BTreeSet<usize>)> =
-            waits.keys().map(|&robot| (robot, behind(robot))).collect();
-        let on_rings: BTreeSet<usize> = all
-            .iter()
-            .filter(|(robot, behind)| behind.contains(robot))
-            .map(|&(robot, _)| robot)
-            .collect();
-        all.into_iter()
-            .map(|(robot, behind)| (robot, &behind & &on_rings))
-            .filter(|(_, rings)| !rings.is_empty())
-            .collect()
+        self.rings().clone()
+    }
+
+    /// The answer of that query, kept or found now.
+    fn rings(&self) -> &Rings {
+        self.watched.rings(&self.spots)
     }
 
     /// The node the robot shall keep clear of so that a ring opens (D3): its next
     /// one, while it is on a ring of waiting robots itself; `None` otherwise.
     fn ring_avoid(&self, robot: usize) -> Option<Piece> {
         // the query is only needed for a robot that stands waiting
-        let inside = self.waits_inside(robot).is_some();
-        if !inside && !self.stands_waiting(robot) {
+        let inside = self.watched.waits_inside(robot).is_some();
+        if !inside && !self.watched.stands_waiting(robot) {
             return None;
         }
-        let rings = self.waiting_on_rings().remove(&robot)?;
-        if !rings.contains(&robot) {
+        if !self.rings().get(&robot)?.contains(&robot) {
             return None;
         }
         if inside {
-            let released = self.graph.released(robot)?;
-            self.routes
+            let released = self.watched.graph.released(robot)?;
+            self.watched
+                .routes
                 .get(robot)?
                 .pieces()
                 .get(2 * released + 2)
                 .cloned()
         } else {
-            self.next_node(robot).cloned()
+            self.watched.next_node(robot).cloned()
         }
     }
 
     /// The node the robot has reached last, on which it stands unless it drives.
     fn stands_on(&self, robot: usize) -> Option<&Piece> {
-        let (reached, _) = self.graph.position(robot)?;
-        self.routes.get(robot)?.pieces().get(2 * reached)
+        let (reached, _) = self.watched.graph.position(robot)?;
+        self.watched.routes.get(robot)?.pieces().get(2 * reached)
     }
 
     /// What the robot has been asked to keep clear of for rings since it came to
@@ -545,18 +478,18 @@ impl Traffic {
     }
 
     pub fn graph(&self) -> &OrderGraph {
-        &self.graph
+        &self.watched.graph
     }
 
     /// The last node of the part of the robot's route that is taken.
     pub fn route_end(&self, robot: usize) -> Option<usize> {
-        self.routes.get(robot).map(|r| r.pieces().len() / 2)
+        self.watched.route_end(robot)
     }
 
     /// The robots that kept the robot's last route from being taken, or from being
     /// taken further, lowest number first; empty if it was taken whole.
     pub fn refused_by(&self, robot: usize) -> Vec<usize> {
-        self.refused_by.get(&robot).cloned().unwrap_or_default()
+        self.watched.refused_by(robot)
     }
 
     /// Take more of the route the robot wants, if that can be done now: as by
@@ -576,7 +509,7 @@ impl Traffic {
             return;
         }
         let before = self.changes;
-        let mut failed = Failed::new(robot, before, &self.graph);
+        let mut failed = Failed::new(robot, before, &self.watched.graph);
         if self.try_take_more(robot, &mut failed) {
             self.changed();
         } else {
@@ -592,27 +525,28 @@ impl Traffic {
         if self.claims.horizon.is_some() {
             return self.try_extend(robot, failed);
         }
-        let Some(whole) = self.wanted.get(&robot).cloned() else {
+        let Some(whole) = self.watched.wanted.get(&robot).cloned() else {
             return false;
         };
-        let Some(old) = self.routes.get(robot).cloned() else {
+        let Some(old) = self.watched.routes.get(robot).cloned() else {
             return false;
         };
         let end = old.pieces().len() / 2;
-        let graph = self.graph.clone();
+        let graph = self.watched.graph.clone();
         let refused = self.refused.get(&robot).cloned();
         let further = self.change_noting(robot, whole.clone(), failed).is_ok()
             && self.route_end(robot) > Some(end);
         if !further {
-            self.graph = graph;
-            if let Some(taken) = self.routes.get_mut(robot) {
+            let read = self.watched.change();
+            read.graph = graph;
+            if let Some(taken) = read.routes.get_mut(robot) {
                 *taken = old;
             }
+            read.wanted.insert(robot, whole);
             match refused {
                 Some(refused) => self.refused.insert(robot, refused),
                 None => self.refused.remove(&robot),
             };
-            self.wanted.insert(robot, whole);
         }
         further
     }
@@ -624,11 +558,11 @@ impl Traffic {
         reached: usize,
         released: usize,
     ) -> Result<(), BadProgress> {
-        let before = self.graph.position(robot);
-        let taken = self.graph.progress(robot, reached, released);
-        let after = self.graph.position(robot);
+        let before = self.watched.graph.position(robot);
+        let taken = self.watched.progress(robot, reached, released);
+        let after = self.watched.graph.position(robot);
         if let (Some((_, from)), Some((_, to))) = (before, after)
-            && (from + 1..=to).any(|node| !self.graph.holding_back(robot, node).is_empty())
+            && (from + 1..=to).any(|node| !self.watched.graph.holding_back(robot, node).is_empty())
         {
             self.unmet_release = true;
         }
@@ -647,7 +581,7 @@ impl Traffic {
             .iter()
             .filter_map(|r| self.progress(r.robot, r.reached, r.released).err())
             .collect();
-        if self.graph.remove_passed() && self.unmet_release {
+        if self.watched.remove_passed() && self.unmet_release {
             self.changed();
         }
         bad
@@ -660,15 +594,17 @@ impl Traffic {
     /// Robots ordered to pass the end after it are told to re-route
     /// ([`reroute_needed`](Traffic::reroute_needed)). `false` for an unknown robot.
     pub fn cut_short(&mut self, robot: usize) -> bool {
-        let Some(released) = self.graph.released(robot) else {
+        let Some(released) = self.watched.graph.released(robot) else {
             return false;
         };
-        if let Some(route) = self.routes.get_mut(robot) {
+        let read = self.watched.change();
+        if let Some(route) = read.routes.get_mut(robot) {
             route.cut(released);
         }
-        self.wanted.remove(&robot);
+        read.wanted.remove(&robot);
+        let cut = read.graph.cut(robot);
         self.changed();
-        self.graph.cut(robot)
+        cut
     }
 
     /// The robot reports on the cancelling of its order. Once all three signs are
@@ -679,7 +615,7 @@ impl Traffic {
     pub fn cancelled(&mut self, robot: usize, report: Cancel) -> Result<bool, BadProgress> {
         let confirmed = report.finished && report.nothing_left;
         let Some(node) = report.standing_on.filter(|_| confirmed) else {
-            return match self.graph.released(robot) {
+            return match self.watched.graph.released(robot) {
                 Some(_) => Ok(false),
                 // nothing is known about it
                 None => Err(BadProgress {
@@ -689,11 +625,12 @@ impl Traffic {
                 }),
             };
         };
-        self.graph.stop(robot, node)?;
-        if let Some(route) = self.routes.get_mut(robot) {
+        let read = self.watched.change();
+        read.graph.stop(robot, node)?;
+        if let Some(route) = read.routes.get_mut(robot) {
             route.cut(node);
         }
-        self.wanted.remove(&robot);
+        read.wanted.remove(&robot);
         self.changed();
         Ok(true)
     }
@@ -706,7 +643,8 @@ impl Traffic {
     /// they must close no cycle.
     pub fn reverse(&mut self, a: Pass, b: Pass) -> Result<(), Refused> {
         let known = |p: Pass| {
-            self.routes
+            self.watched
+                .routes
                 .get(p.robot)
                 .filter(|r| p.piece < r.pieces().len())
                 .ok_or(Refused::UnknownPass(p))
@@ -719,7 +657,8 @@ impl Traffic {
         if old.is_empty() {
             return Err(Refused::NoOrder(a, b));
         }
-        self.graph = turned(&self.graph, &old)?;
+        let graph = turned(&self.watched.graph, &old)?;
+        self.watched.change().graph = graph;
         self.changed();
         Ok(())
     }
@@ -738,7 +677,7 @@ impl Traffic {
             self.check_skipped(|t| t.try_give_next(robot, &mut Failed::default()).is_some());
             return false;
         }
-        let mut failed = Failed::new(robot, self.changes, &self.graph);
+        let mut failed = Failed::new(robot, self.changes, &self.watched.graph);
         match self.try_give_next(robot, &mut failed) {
             Some(given) => {
                 // a release alone is progress like any other
@@ -757,29 +696,30 @@ impl Traffic {
     /// The attempt of [`give_next`](Traffic::give_next); `None` if the node is not
     /// given. Notes in `failed` the passes of others it looks at.
     fn try_give_next(&mut self, robot: usize, failed: &mut Failed) -> Option<Given> {
-        let released = self.graph.released(robot)?;
+        let released = self.watched.graph.released(robot)?;
         let node = released + 1;
-        let holding = self.graph.holding_back(robot, node);
+        let holding = self.watched.graph.holding_back(robot, node);
         if holding.is_empty() {
-            return self.graph.release_next(robot).then_some(Given::AsOrdered);
+            return self.watched.release_next(robot).then_some(Given::AsOrdered);
         }
         // each order of each group once, also if a group holds back with several
         let mut old = BTreeSet::new();
         for order in holding {
-            failed.looks_at(order.first, &self.graph);
+            failed.looks_at(order.first, &self.watched.graph);
             if old.contains(&order) {
                 continue; // its group is there already
             }
             let (mine, theirs) = (order.then, order.first);
-            let (a, b) = (self.routes.get(mine.robot)?, self.routes.get(theirs.robot)?);
+            let routes = &self.watched.routes;
+            let (a, b) = (routes.get(mine.robot)?, routes.get(theirs.robot)?);
             old.extend(self.group_orders(a, b, mine, theirs, failed));
         }
         let old: Vec<Before> = old.into_iter().collect();
-        let mut trial = turned(&self.graph, &old).ok()?;
+        let mut trial = turned(&self.watched.graph, &old).ok()?;
         if !trial.holding_back(robot, node).is_empty() || !trial.release_next(robot) {
             return None;
         }
-        self.graph = trial;
+        self.watched.change().graph = trial;
         Some(Given::Turned)
     }
 
@@ -797,10 +737,11 @@ impl Traffic {
         let pass = |robot, piece| Pass { robot, piece };
         // a pass that is over takes no part in a group
         let group = group_where(&self.spots, route_a, route_b, (a.piece, b.piece), |p, q| {
-            !self.graph.has_left(pass(a.robot, p)) && !self.graph.has_left(pass(b.robot, q))
+            let graph = &self.watched.graph;
+            !graph.has_left(pass(a.robot, p)) && !graph.has_left(pass(b.robot, q))
         });
         for &(_, q) in group.iter().flatten() {
-            failed.looks_at(pass(b.robot, q), &self.graph);
+            failed.looks_at(pass(b.robot, q), &self.watched.graph);
         }
         // the routes are in the module, so their names are known
         group
@@ -815,7 +756,7 @@ impl Traffic {
                 };
                 [one_way, other_way]
             })
-            .filter(|o| self.graph.is_ordered(o))
+            .filter(|o| self.watched.graph.is_ordered(o))
             .collect()
     }
 
@@ -852,8 +793,8 @@ impl Traffic {
     /// The other way the robot must take for what is wrong with its route itself,
     /// apart from rings.
     fn reroute_for_route(&self, robot: usize) -> Option<Reroute> {
-        let route = self.routes.get(robot)?;
-        let waits = avoiding(route, self.graph.waits_for_ever(robot));
+        let route = self.watched.routes.get(robot)?;
+        let waits = avoiding(route, self.watched.graph.waits_for_ever(robot));
         let Some(refused) = self.refused.get(&robot) else {
             return (!waits.avoid.is_empty()).then_some(waits);
         };
@@ -872,7 +813,7 @@ impl Traffic {
     /// or until it has to wait. `None` for an unknown robot.
     pub fn release(&mut self, robot: usize, limit: usize) -> Option<Release> {
         self.take_more(robot);
-        let mut through = self.graph.released(robot)?;
+        let mut through = self.watched.graph.released(robot)?;
         while through < limit && self.give_next(robot) {
             through += 1;
         }
@@ -895,11 +836,11 @@ impl Traffic {
         zone_set_id: &str,
         zone_id: &str,
     ) -> Option<ZoneAnswer> {
-        let route = self.routes.get(robot)?;
+        let route = self.watched.routes.get(robot)?;
         let inside = self.spots.zone(zone_set_id, zone_id)?;
         let granted = inside
             .get(route.type_name())
-            .is_some_and(|inside| self.held(robot).any(|piece| inside.contains(piece)));
+            .is_some_and(|inside| self.watched.held(robot).any(|piece| inside.contains(piece)));
         Some(if granted {
             ZoneAnswer::Granted
         } else {
@@ -913,20 +854,15 @@ impl Traffic {
     pub fn holder(&self, piece: &Piece) -> Option<usize> {
         // releases of this module give a piece to one robot; should reports say
         // otherwise, the lowest number is named
-        (0..self.routes.len()).find(|&robot| self.held(robot).any(|held| held == piece))
+        (0..self.watched.routes.len())
+            .find(|&robot| self.watched.held(robot).any(|held| held == piece))
     }
 
     /// For every node and edge that has one, the robot [`holder`](Traffic::holder)
     /// names: all at once, for those who ask about many. The cost grows with the
     /// pieces held, not with the layout or the routes.
     pub fn holders(&self) -> BTreeMap<&Piece, usize> {
-        let mut holders = BTreeMap::new();
-        for robot in 0..self.routes.len() {
-            for piece in self.held(robot) {
-                holders.entry(piece).or_insert(robot);
-            }
-        }
-        holders
+        self.watched.holders()
     }
 
     /// Who holds the robot back: the robots ordered to pass before it where its
@@ -935,21 +871,7 @@ impl Traffic {
     /// there is no such robot. Asking changes no order:
     /// [`give_next`](Traffic::give_next) may still turn them round.
     pub fn blockers(&self, robot: usize) -> Vec<usize> {
-        let Some(released) = self.graph.released(robot) else {
-            return Vec::new();
-        };
-        let holding = self.graph.holding_back(robot, released + 1);
-        let firsts: BTreeSet<usize> = holding.into_iter().map(|o| o.first.robot).collect();
-        firsts.into_iter().collect()
-    }
-
-    /// The pieces released to the robot that it has not left, in route order: from
-    /// the node it has reached, as all before it are left, to the last one
-    /// released.
-    fn held(&self, robot: usize) -> impl Iterator<Item = &Piece> {
-        let route = self.routes.get(robot);
-        let (reached, released) = self.graph.position(robot).unwrap_or((0, 0));
-        (2 * reached..=2 * released).filter_map(move |piece| route?.pieces().get(piece))
+        self.watched.blockers(robot)
     }
 
     /// Add one more robot, standing on the first node of its route. Returns its
@@ -963,16 +885,17 @@ impl Traffic {
     pub fn add(&mut self, route: Route) -> Result<usize, NotAdded> {
         self.changed();
         let route = self.numbered(route);
-        let mut graph = self.graph.clone();
+        let mut graph = self.watched.graph.clone();
         let new = graph.add_robot(&route);
         match self.place_far(graph, new, route.clone(), &mut Failed::default()) {
             Ok((graph, taken, by)) => {
-                self.graph = graph;
+                let read = self.watched.change();
+                read.graph = graph;
                 if taken.pieces().len() < route.pieces().len() {
-                    self.wanted.insert(new, route);
+                    read.wanted.insert(new, route);
                 }
-                self.routes.push(taken);
-                self.note_refused_by(new, by);
+                read.routes.push(taken);
+                self.watched.note_refused_by(new, by);
                 Ok(new)
             }
             Err(blocked) => {
@@ -980,9 +903,10 @@ impl Traffic {
                 let wanted = matches!(blocked.why, NotAdded::Reroute(_)).then(|| route.clone());
                 let answer = self.keep_standing(route, blocked.why);
                 if let NotAdded::Standing { robot, .. } = answer {
-                    self.note_refused_by(robot, blocked.by.into_iter().collect());
+                    self.watched
+                        .note_refused_by(robot, blocked.by.into_iter().collect());
                     if let Some(wanted) = wanted {
-                        self.wanted.insert(robot, wanted);
+                        self.watched.change().wanted.insert(robot, wanted);
                     }
                 }
                 Err(answer)
@@ -997,14 +921,6 @@ impl Traffic {
         route
     }
 
-    fn note_refused_by(&mut self, robot: usize, by: Vec<usize>) {
-        if by.is_empty() {
-            self.refused_by.remove(&robot);
-        } else {
-            self.refused_by.insert(robot, by);
-        }
-    }
-
     /// A new robot's route is not taken, for the reason `why`: keep the robot on
     /// its first node and make the others wait for it, as far as they are not
     /// released there. Returns what to answer.
@@ -1015,13 +931,14 @@ impl Traffic {
         }
         // the number it gets
         if let NotAdded::Reroute(reroute) = &why {
-            self.refused.insert(self.routes.len(), reroute.clone());
+            self.refused
+                .insert(self.watched.routes.len(), reroute.clone());
         }
-        let mut graph = self.graph.clone();
+        let mut graph = self.watched.graph.clone();
         let robot = graph.add_robot(&route);
         let mut waiting = Vec::new();
         let mut released_there = Vec::new();
-        for (other, theirs) in self.routes.iter().enumerate() {
+        for (other, theirs) in self.watched.routes.iter().enumerate() {
             let theirs_pass = |piece| Pass {
                 robot: other,
                 piece,
@@ -1042,8 +959,9 @@ impl Traffic {
             }
         }
         graph.wait_for_standing(&waiting);
-        self.graph = graph;
-        self.routes.push(route);
+        let read = self.watched.change();
+        read.graph = graph;
+        read.routes.push(route);
         NotAdded::Standing {
             robot,
             why: Box::new(why),
@@ -1074,14 +992,14 @@ impl Traffic {
         if !self.cut_short(robot) {
             return Err(NotAdded::UnknownRobot(robot));
         }
-        let Some(held) = self.routes.get(robot) else {
+        let Some(held) = self.watched.routes.get(robot) else {
             return Err(NotAdded::UnknownRobot(robot));
         };
         if held.type_name() != route.type_name() || !route.pieces().starts_with(held.pieces()) {
             return Err(NotAdded::OtherRoute);
         }
         let route = self.numbered(route);
-        let mut graph = self.graph.clone();
+        let mut graph = self.watched.graph.clone();
         graph.lengthen(robot, route.pieces().len() / 2);
         match self.place_far(graph, robot, route.clone(), failed) {
             Ok((graph, taken, by)) => {
@@ -1091,9 +1009,10 @@ impl Traffic {
             Err(blocked) => {
                 if let NotAdded::Reroute(reroute) = &blocked.why {
                     self.refused.insert(robot, reroute.clone());
-                    self.wanted.insert(robot, route);
+                    self.watched.change().wanted.insert(robot, route);
                 }
-                self.note_refused_by(robot, blocked.by.into_iter().collect());
+                self.watched
+                    .note_refused_by(robot, blocked.by.into_iter().collect());
                 Err(blocked.why)
             }
         }
@@ -1109,17 +1028,18 @@ impl Traffic {
         taken: Route,
         by: Vec<usize>,
     ) {
-        self.graph = graph;
+        let read = self.watched.change();
+        read.graph = graph;
         if taken.pieces().len() < route.pieces().len() {
-            self.wanted.insert(robot, route);
+            read.wanted.insert(robot, route);
         } else {
-            self.wanted.remove(&robot);
+            read.wanted.remove(&robot);
         }
-        if let Some(old) = self.routes.get_mut(robot) {
+        if let Some(old) = read.routes.get_mut(robot) {
             *old = taken;
         }
         self.refused.remove(&robot);
-        self.note_refused_by(robot, by);
+        self.watched.note_refused_by(robot, by);
     }
 
     /// A new order for a robot that stands at the end of its route: `route` starts
@@ -1131,10 +1051,10 @@ impl Traffic {
     /// the same, with only the node it stands on as its route for now. Any other
     /// answer changes nothing.
     pub fn new_order(&mut self, robot: usize, route: Route) -> Result<(), NotAdded> {
-        let Some(old) = self.routes.get(robot) else {
+        let Some(old) = self.watched.routes.get(robot) else {
             return Err(NotAdded::UnknownRobot(robot));
         };
-        let mut graph = self.graph.clone();
+        let mut graph = self.watched.graph.clone();
         if !graph.restart(robot, route.pieces().len() / 2) {
             return Err(NotAdded::NotAtEnd);
         }
@@ -1155,14 +1075,16 @@ impl Traffic {
                     // on the new order, with only the node it stands on for now
                     let mut stands = route.clone();
                     stands.cut(0);
-                    self.graph.restart(robot, 0);
-                    if let Some(old) = self.routes.get_mut(robot) {
+                    let read = self.watched.change();
+                    read.graph.restart(robot, 0);
+                    if let Some(old) = read.routes.get_mut(robot) {
                         *old = stands;
                     }
                     self.refused.insert(robot, reroute.clone());
-                    self.wanted.insert(robot, route);
+                    read.wanted.insert(robot, route);
                 }
-                self.note_refused_by(robot, blocked.by.into_iter().collect());
+                self.watched
+                    .note_refused_by(robot, blocked.by.into_iter().collect());
                 Err(blocked.why)
             }
         }
@@ -1247,7 +1169,7 @@ impl Traffic {
         let mut refused = false;
         let mut blocked = BTreeSet::new();
         let mut by = BTreeSet::new();
-        for (other, theirs) in self.routes.iter().enumerate() {
+        for (other, theirs) in self.watched.routes.iter().enumerate() {
             if other == new {
                 continue;
             }
@@ -1412,6 +1334,7 @@ mod tests {
     use super::*;
     use crate::testing::{LARGE, SMALL, edge, empty_map, layout, node, route};
     use botsim_space::{ConflictMap, NodeConflict, NodeTypePair};
+    use std::num::NonZeroUsize;
 
     /// The module over a layout that has what these routes use.
     fn traffic(routes: &[&[&str]], map: &ConflictMap) -> Traffic {
@@ -2441,13 +2364,19 @@ mod tests {
     /// after robot 1 over R. Then 0 gets 1's way to T instead, of which nothing can
     /// be taken.
     fn ring_through_an_order() -> Traffic {
-        let (park, b, c) = (["P", "K"], ["R", "P", "T"], ["U", "R", "V"]);
-        let routes: [&[&str]; 5] = [&park, &b, &c, &["P", "T"], &["P", "R", "Z"]];
+        ring_through_an_order_beside(&["U", "R", "V"], &[])
+    }
+
+    /// The same with `c` as robot 2's route, which starts U, R; the layout also has
+    /// what `way` uses.
+    fn ring_through_an_order_beside(c: &[&str], way: &[&str]) -> Traffic {
+        let (park, b) = (["P", "K"], ["R", "P", "T"]);
+        let routes: [&[&str]; 6] = [&park, &b, c, &["P", "T"], &["P", "R", "Z"], way];
         let mut t = traffic(&routes, &empty_map());
         assert_eq!(t.add(route(&park[..1])), Ok(0));
         assert_eq!(t.new_order(0, route(&park)), Ok(()));
         assert_eq!(t.add(route(&b)), Ok(1));
-        assert_eq!(t.add(route(&c)), Ok(2));
+        assert_eq!(t.add(route(c)), Ok(2));
         assert!(t.change(0, route(&["P", "T"])).is_err());
         t
     }
@@ -2523,6 +2452,164 @@ mod tests {
         assert!(t.new_order(1, route(&a)).is_err());
         assert_eq!(t.next_holder(1), Some(0));
         assert_eq!(t.waiting_on_rings(), BTreeMap::new());
+    }
+
+    // The ring query's answer is kept: in each of the following tests a query
+    // leaves an answer, then one write changes what the next must say.
+
+    /// The ring answer in which these robots come to the ring of `ring`.
+    fn behind(robots: &[usize], ring: &[usize]) -> BTreeMap<usize, BTreeSet<usize>> {
+        let ring: BTreeSet<usize> = ring.iter().copied().collect();
+        robots.iter().map(|&robot| (robot, ring.clone())).collect()
+    }
+
+    /// Robots 0 to 2 stand on a ring, each wanting the node of the next one. Robot
+    /// 3 stands on D and wants M, which is free: its way there passes close to A,
+    /// where robot 0 stands, and so does the way D - N. The layout also has what
+    /// the routes in `more` use.
+    fn behind_a_ring_for_a_free_node(more: &[&[&str]], claims: Claims) -> Traffic {
+        let near = |edge: &str| NodeConflict {
+            node: "A".into(),
+            edge: edge.into(),
+            junction_nodes: None,
+            depth: 0.2,
+            distance: 0.0,
+        };
+        let mut map = empty_map();
+        map.node_pairs.push(NodeTypePair {
+            type_node: SMALL.into(),
+            type_edge: SMALL.into(),
+            conflicts: vec![near("D-M"), near("D-N")],
+        });
+        let ways: [&[&str]; 3] = [&["A", "B", "T"], &["B", "C", "U"], &["C", "A", "V"]];
+        let base: [&[&str]; 2] = [&["S", "D", "M", "W"], &["D", "N", "X"]];
+        let mut t = traffic(&[&ways[..], &base[..], more].concat(), &map);
+        t.set_claims(claims);
+        for (robot, r) in ways.iter().enumerate() {
+            assert_eq!(t.add(route(&r[..1])), Ok(robot));
+        }
+        for (robot, r) in ways.iter().enumerate() {
+            assert!(t.new_order(robot, route(r)).is_err());
+        }
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
+        t
+    }
+
+    /// [`behind_a_ring_for_a_free_node`] with robot 3 there and refused.
+    fn refused_for_a_free_node(more: &[&[&str]]) -> Traffic {
+        let mut t = behind_a_ring_for_a_free_node(more, Claims::default());
+        assert_eq!(t.add(route(&["D"])), Ok(3));
+        assert!(t.new_order(3, route(&["D", "M"])).is_err());
+        assert_eq!(t.refused_by(3), [0]);
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1, 2]));
+        t
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_a_route_cut_short() {
+        let mut t = refused_for_a_free_node(&[]);
+        assert!(t.cut_short(0));
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_a_confirmed_cancel() {
+        let mut t = refused_for_a_free_node(&[]);
+        let stopped = Cancel {
+            finished: true,
+            nothing_left: true,
+            standing_on: Some(0),
+        };
+        assert_eq!(t.cancelled(0, stopped), Ok(true));
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_a_new_robot_and_a_new_order() {
+        let (c, way) = (["U", "R", "V", "X"], ["Q", "V", "Y"]);
+        let mut t = ring_through_an_order_beside(&c, &way);
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        let mut ordered = t.clone();
+        // a new robot, which waits behind robot 2 at V
+        assert_eq!(t.add(route(&way)), Ok(3));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
+        // the same by a new order of a robot that stood there before
+        assert_eq!(ordered.add(route(&way[..1])), Ok(3));
+        assert_eq!(ordered.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        assert_eq!(ordered.new_order(3, route(&way)), Ok(()));
+        assert_eq!(ordered.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_orders_turned_round() {
+        let (c, way) = (["U", "R", "V", "X"], ["Q", "V", "Y"]);
+        let mut t = ring_through_an_order_beside(&c, &way);
+        assert_eq!(t.add(route(&way)), Ok(3));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
+        // turned round, robot 3 goes first at V and waits no more
+        let mut by_hand = t.clone();
+        let at_v = |robot, piece| Pass { robot, piece };
+        assert_eq!(by_hand.reverse(at_v(2, 4), at_v(3, 2)), Ok(()));
+        assert_eq!(by_hand.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        // the same when it asks for the node
+        assert!(t.give_next(3));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_a_robot_that_stays_for_an_unknown_name() {
+        let mut t = refused_for_a_free_node(&[]);
+        // a robot appears on M, with a way on that the layout does not have
+        let added = t.add(route(&["M", "nowhere"]));
+        assert!(matches!(added, Err(NotAdded::Standing { robot: 4, .. })));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_a_node_given_and_with_progress() {
+        let way = ["E", "M", "F"];
+        let mut t = refused_for_a_free_node(&[&way]);
+        assert_eq!(t.add(route(&way)), Ok(4));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1, 2]));
+        // robot 4 gets M: robot 3 now waits for it, who waits for nobody
+        assert!(t.give_next(4));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
+        assert!(t.give_next(4));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
+        // it has left M
+        assert_eq!(t.progress(4, 2, 2), Ok(()));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1, 2]));
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_who_refuses() {
+        let one = Claims {
+            horizon: NonZeroUsize::new(1),
+            whole_stretches: false,
+        };
+        let mut t = behind_a_ring_for_a_free_node(&[], one);
+        assert_eq!(t.add(route(&["S", "D", "M", "W"])), Ok(3));
+        assert!(t.give_next(3));
+        assert_eq!(t.progress(3, 1, 1), Ok(()));
+        // at the end of its part, nothing has refused it yet
+        assert_eq!(t.refused_by(3), NOBODY);
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
+        // taking more fails for robot 0
+        assert_eq!(t.release(3, 2), released(1, None));
+        assert_eq!(t.refused_by(3), [0]);
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1, 2]));
+    }
+
+    #[test]
+    fn a_kept_ring_answer_goes_with_another_refused_new_order() {
+        let way = ["N", "Z"];
+        let mut t = refused_for_a_free_node(&[&way]);
+        assert_eq!(t.add(route(&way)), Ok(4));
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1, 2]));
+        // refused by robot 0 as before, but the node it wants now is robot 4's
+        assert!(t.new_order(3, route(&["D", "N", "X"])).is_err());
+        assert_eq!(t.refused_by(3), [0]);
+        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1, 2]));
     }
 
     #[test]

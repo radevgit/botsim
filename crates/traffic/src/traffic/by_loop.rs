@@ -90,10 +90,11 @@ pub(super) fn expected(
 ) -> Result<OrderGraph, Blocked> {
     let (result, turned) = plain(graph, route, ahead.to_vec(), after.to_vec());
     let alone = |r: &Route| r.pieces().len() == 1;
-    let others = || traffic.routes.iter().enumerate();
+    let routes = &traffic.watched.routes;
+    let others = || routes.iter().enumerate();
     let beside = others().any(|(other, r)| other != new && alone(r));
-    let of_standing = traffic.routes.get(new).is_some_and(alone);
-    let for_ever = (0..=traffic.routes.len()).any(|r| !graph.waits_for_ever(r).is_empty());
+    let of_standing = routes.get(new).is_some_and(alone);
+    let for_ever = (0..=routes.len()).any(|r| !graph.waits_for_ever(r).is_empty());
     let awaited = graph.orders().iter().any(|o| o.first.robot == new);
     count(|c| {
         match &result {

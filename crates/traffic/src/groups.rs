@@ -116,6 +116,15 @@ impl Route {
         }
     }
 
+    /// The number the spots have for each piece: those kept, else looked up now;
+    /// `None` with a name they do not have.
+    pub(crate) fn piece_numbers(&self, spots: &Spots) -> Option<Cow<'_, [usize]>> {
+        Some(match self.numbers(spots).ok()? {
+            Cow::Borrowed(numbers) => Cow::Borrowed(&numbers.pieces[..]),
+            Cow::Owned(numbers) => Cow::Owned(numbers.pieces),
+        })
+    }
+
     pub fn type_name(&self) -> &str {
         &self.type_name
     }

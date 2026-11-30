@@ -124,9 +124,9 @@ impl Traffic {
     /// wants?
     pub(super) fn may_extend(&self, robot: usize) -> bool {
         let (Some(whole), Some(end), Some(released)) = (
-            self.wanted.get(&robot),
+            self.watched.wanted.get(&robot),
             self.route_end(robot),
-            self.graph.released(robot),
+            self.watched.graph.released(robot),
         ) else {
             return false;
         };
@@ -139,10 +139,11 @@ impl Traffic {
     /// [`refused_by`](Traffic::refused_by) says. Notes in `failed` the passes of
     /// others it looks at.
     pub(super) fn try_extend(&mut self, robot: usize, failed: &mut Failed) -> bool {
-        let Some(whole) = self.wanted.get(&robot).cloned() else {
+        let Some(whole) = self.watched.wanted.get(&robot).cloned() else {
             return false;
         };
-        let (Some(end), Some(released)) = (self.route_end(robot), self.graph.released(robot))
+        let (Some(end), Some(released)) =
+            (self.route_end(robot), self.watched.graph.released(robot))
         else {
             return false;
         };
@@ -152,7 +153,7 @@ impl Traffic {
         while target > end {
             let mut part = whole.clone();
             part.cut(target);
-            let mut graph = self.graph.clone();
+            let mut graph = self.watched.graph.clone();
             graph.lengthen(robot, target);
             let stop = match self.extension(graph, robot, end, &part, failed) {
                 Ok(graph) => {
@@ -170,7 +171,8 @@ impl Traffic {
                 None => break,
             }
         }
-        self.note_refused_by(robot, by.into_iter().collect());
+        self.watched
+            .note_refused_by(robot, by.into_iter().collect());
         false
     }
 
@@ -201,7 +203,7 @@ impl Traffic {
         // nobody while all is well
         let mut blocked = BTreeSet::new();
         let mut by = BTreeSet::new();
-        for (other, theirs) in self.routes.iter().enumerate() {
+        for (other, theirs) in self.watched.routes.iter().enumerate() {
             if other == new {
                 continue;
             }
