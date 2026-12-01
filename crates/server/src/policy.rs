@@ -13,7 +13,7 @@
 //! that order.
 //!
 //! **Order of the calls in one cycle:**
-//! 0. for what the states show as refused since the cycle before:
+//! 0. for what the states show as refused by a robot since the cycle before:
 //!    [`route_dropped`](TrafficPolicy::route_dropped) for a new order, and
 //!    [`route_changed`](TrafficPolicy::route_changed) with the old route for a
 //!    refused addition of a job to a parking trip;
@@ -26,7 +26,9 @@
 //! 3. [`after_releases`](TrafficPolicy::after_releases);
 //! 4. [`idle`](TrafficPolicy::idle) for every robot without a route;
 //! 5. [`zone_answers`](TrafficPolicy::zone_answers);
-//! 6. [`place`](TrafficPolicy::place) for every route given out in this cycle;
+//! 6. [`place`](TrafficPolicy::place) for every route given out in this cycle,
+//!    and [`extend_route`](TrafficPolicy::extend_route) for every job offered to a
+//!    robot on a parking trip;
 //! 7. [`reservations`](TrafficPolicy::reservations), if the run is watched.
 //!
 //! No cycle call is made before every robot has reported (see [`crate::cycle`]);
@@ -186,10 +188,23 @@ pub trait TrafficPolicy: Debug {
     /// A robot with a route has reported its progress.
     fn release(&mut self, ask: &Ask) -> Release;
 
-    /// The controller changed the unreleased part of a route (another route, a job
-    /// added to a parking trip, or such an addition taken back because the robot
-    /// refused it).
+    /// The controller changed the unreleased part of a route (another route, or a
+    /// job added to a parking trip taken back because the robot refused it). It is
+    /// said, not asked: the rules have to follow.
     fn route_changed(&mut self, _robot: usize, _route: &Plan) {}
+
+    /// The controller wants to add a job to the trip of a robot to a parking place
+    /// and asks first: `route` is the whole new route, beginning with what is
+    /// released. `true`: the rules take it, and the controller sends it. `false`:
+    /// they do not; the controller keeps the route the robot has, sends nothing and
+    /// offers that robot no further job on this trip. Rules that answer `false` keep
+    /// the old route too. The default takes every route, as
+    /// [`route_changed`](TrafficPolicy::route_changed) does; a policy that wraps
+    /// another passes this call on.
+    fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
+        self.route_changed(robot, route);
+        true
+    }
 
     /// The robot has done its route and stands on the last node.
     fn route_finished(&mut self, _robot: usize, _route: &Plan) {}
@@ -275,6 +290,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn route_changed(&mut self, robot: usize, route: &Plan) {
         (**self).route_changed(robot, route);
+    }
+    fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
+        (**self).extend_route(robot, route)
     }
     fn route_finished(&mut self, robot: usize, route: &Plan) {
         (**self).route_finished(robot, route);

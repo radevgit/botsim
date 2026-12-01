@@ -26,7 +26,9 @@ bundled one's place (`Controller::with_dispatcher` in `botsim-server`).
 - A task (`Task`) is a route with its purpose: a job, a trip to a charger, or a
   trip to a parking place.
 - Dispatching is serial: a task is carried out before the call returns, so the next
-  decision sees its effect (`Answer`: taken, refused, or impossible).
+  decision sees its effect (`Answer`: taken, refused, or impossible). A job added to a
+  parking trip that the traffic rules do not take is answered as impossible: the job is
+  the dispatcher's still, and that robot is busy until its trip ends.
 
 ## The bundled dispatcher
 

@@ -118,6 +118,9 @@ pub(crate) struct OrderNotes {
     pub unconfirmed: VecDeque<Sent>,
     /// Set by [`Tasks::cancel`] only.
     cancelling: Option<Cancelling>,
+    /// The traffic rules did not take a job added to this parking trip: no further
+    /// job is offered to the robot on it.
+    pub extension_refused: bool,
 }
 
 impl OrderNotes {
@@ -137,6 +140,7 @@ impl OrderNotes {
             assigned,
             unconfirmed: VecDeque::from([order]),
             cancelling: None,
+            extension_refused: false,
         }
     }
 
@@ -186,6 +190,7 @@ impl Hash for OrderNotes {
             assigned,
             unconfirmed,
             cancelling,
+            extension_refused,
         } = self;
         job.hash(h);
         // (the purpose is the dispatcher's type, which has no `Hash`)
@@ -200,6 +205,11 @@ impl Hash for OrderNotes {
         assigned.hash(h);
         unconfirmed.hash(h);
         cancelling.hash(h);
+        // (only when set, so that a run without a refusal has the state checksum it
+        // had before there was this mark)
+        if *extension_refused {
+            extension_refused.hash(h);
+        }
     }
 }
 

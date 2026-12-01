@@ -378,6 +378,19 @@ impl Traffic {
         format!("{:?} {routes:?} {refused:?}", read.graph)
     }
 
+    /// All the module keeps, also what it keeps to skip attempts: what a refused
+    /// [`change_whole`](Traffic::change_whole) must leave as it was.
+    #[cfg(test)]
+    pub(crate) fn whole_state(&self) -> String {
+        let attempts = (
+            self.changes,
+            self.unmet_release,
+            &self.failed_take,
+            &self.failed_give,
+        );
+        format!("{} {attempts:?}", self.state())
+    }
+
     /// The ring query found anew the plain way, without what is kept.
     #[cfg(test)]
     pub(crate) fn rings_by_names(&self) -> Rings {
@@ -979,7 +992,8 @@ impl Traffic {
     /// can. If nothing beyond what is released can be taken
     /// ([`NotAdded::Reroute`]), the robot keeps only that: its route ends there, as
     /// after [`cut_short`](Traffic::cut_short), until more of it or of another
-    /// changed route is taken.
+    /// changed route is taken. A caller that can keep the old route instead asks
+    /// [`change_whole`](Traffic::change_whole).
     pub fn change(&mut self, robot: usize, route: Route) -> Result<(), NotAdded> {
         self.change_noting(robot, route, &mut Failed::default())
     }
@@ -1019,6 +1033,48 @@ impl Traffic {
                     .note_refused_by(robot, blocked.by.into_iter().collect());
                 Err(blocked.why)
             }
+        }
+    }
+
+    /// [`change`](Traffic::change), but the new route is taken only if its first
+    /// part can be: up to where the claim horizon says, or all of it without one.
+    /// No shorter part is tried. If that part can be placed, the module is left as
+    /// [`change`](Traffic::change) leaves it, and the rest is taken later in the
+    /// same way.
+    ///
+    /// With any error nothing changes and nothing of the attempt is kept: the robot
+    /// goes on as before. [`NotAdded::Reroute`] says that the first part cannot be
+    /// placed, and what a route would have to keep clear of; unlike after
+    /// [`change`](Traffic::change), neither
+    /// [`reroute_needed`](Traffic::reroute_needed) nor
+    /// [`release`](Traffic::release) says it later.
+    pub fn change_whole(&mut self, robot: usize, route: Route) -> Result<(), NotAdded> {
+        let (Some(released), Some(held)) = (
+            self.watched.graph.released(robot),
+            self.watched.routes.get(robot),
+        ) else {
+            return Err(NotAdded::UnknownRobot(robot));
+        };
+        let mut held = held.clone();
+        held.cut(released);
+        if held.type_name() != route.type_name() || !route.pieces().starts_with(held.pieces()) {
+            return Err(NotAdded::OtherRoute);
+        }
+        let route = self.numbered(route);
+        let end = self.part_end(&route, released);
+        let mut part = route.clone();
+        part.cut(end);
+        // what is not released is removed on a copy, to be kept only if the part fits
+        let mut graph = self.watched.graph.clone();
+        graph.cut(robot);
+        graph.lengthen(robot, end);
+        match self.place(graph, robot, &part, &mut Failed::default()) {
+            Ok(graph) => {
+                self.take(graph, robot, route, part, Vec::new());
+                self.changed();
+                Ok(())
+            }
+            Err(blocked) => Err(blocked.why),
         }
     }
 
@@ -1640,6 +1696,81 @@ mod tests {
         assert!(before(&t, 0, 2, 1, 2));
         assert_eq!(t.progress(0, 2, 2), Ok(()));
         assert_eq!(t.add(route(&through_m)), Ok(4));
+    }
+
+    #[test]
+    fn a_refused_whole_change_leaves_the_route_as_it_was() {
+        // the set-up of a_change_that_cannot_be_placed_holds_only_what_is_released
+        let a = ["S", "M", "N", "Z"];
+        let b = ["T", "M", "U"];
+        let d = ["V", "N", "W"];
+        let e = ["Q", "X"];
+        let to_x = ["S", "M", "X"];
+        let to_r = ["S", "M", "R"];
+        let through_m = ["P", "M", "O"];
+        let mut t = traffic(&[&a, &b, &d, &e, &to_x, &to_r, &through_m], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert_eq!(t.add(route(&b)), Ok(1));
+        assert_eq!(t.add(route(&d)), Ok(2));
+        assert_eq!(t.add(route(&e)), Ok(3));
+        assert_eq!(t.progress(0, 0, 1), Ok(()));
+        assert_eq!(t.progress(3, 0, 1), Ok(()));
+        assert!(before(&t, 0, 4, 2, 2));
+
+        let kept = t.whole_state();
+        // refused, and asked again the same: the module is as it was, a keeps its
+        // route on, as taken, and b goes on waiting for it as before
+        for _ in 0..2 {
+            assert_eq!(
+                t.change_whole(0, route(&to_x)),
+                Err(NotAdded::Reroute(Reroute {
+                    avoid: vec![node("X")]
+                }))
+            );
+            assert_eq!(t.whole_state(), kept);
+            assert_eq!(t.route_end(0), Some(3));
+            assert_eq!(t.graph().released(0), Some(1));
+            assert!(before(&t, 0, 4, 2, 2));
+            assert_eq!((t.reroute_needed(0), t.reroute_needed(1)), (None, None));
+        }
+        // a route that is not one of the robot changes nothing
+        assert_eq!(
+            t.change_whole(0, route(&["S", "N"])),
+            Err(NotAdded::OtherRoute)
+        );
+        assert_eq!(t.change_whole(7, route(&a)), Err(NotAdded::UnknownRobot(7)));
+        assert_eq!(t.whole_state(), kept);
+
+        // one that can be placed is taken as by change
+        let mut plain = t.clone();
+        assert_eq!(plain.change(0, route(&to_r)), Ok(()));
+        assert_eq!(t.change_whole(0, route(&to_r)), Ok(()));
+        assert_eq!(t.state(), plain.state());
+        assert_eq!(t.route_end(0), Some(2));
+    }
+
+    #[test]
+    fn under_a_horizon_a_whole_change_asks_for_the_first_part() {
+        // e stands on X: a route over X is refused only if its first part reaches X
+        let a = ["S", "M", "N", "Z"];
+        let e = ["Q", "X"];
+        let to_x = ["S", "M", "R", "X"];
+        for (horizon, taken) in [(1, true), (2, false)] {
+            let mut t = traffic(&[&a, &e, &to_x], &empty_map());
+            t.set_claims(Claims {
+                horizon: NonZeroUsize::new(horizon),
+                whole_stretches: false,
+            });
+            assert_eq!(t.add(route(&a)), Ok(0));
+            assert_eq!(t.add(route(&e)), Ok(1));
+            assert_eq!(t.progress(1, 0, 1), Ok(()));
+            assert_eq!(t.progress(0, 0, 1), Ok(()));
+            let before = t.route_end(0);
+            let answer = t.change_whole(0, route(&to_x));
+            assert_eq!(answer.is_ok(), taken, "horizon {horizon}: {answer:?}");
+            let end = if taken { Some(2) } else { before };
+            assert_eq!(t.route_end(0), end, "horizon {horizon}");
+        }
     }
 
     #[test]

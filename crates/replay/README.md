@@ -59,6 +59,15 @@ found.
   the same in every cycle (checked on a 600 s `m1_short` run: with the reservations
   of each outbox taken as `Some(empty)`, the messages match the recorded checksums
   and the state matches, in all 12,001 cycles). Unwatched recordings and baseline recordings replay unchanged.
+- **Recordings made with botsim `3df8817`,** before the traffic rules were asked
+  about a job for a robot on a parking trip: baseline recordings replay unchanged. A
+  traffic recording replays up to the first such job of which the module cannot place
+  the first part; there the decisions change (the old build sent the job all the
+  same), so messages and state differ. A recording without such a job replays
+  unchanged. What the controller keeps of a refusal is in the **state** checksum only
+  while it is there. (Checked on three M1 runs of two hours, unwatched: a baseline
+  one and a traffic one without a refusal match in all 144,001 cycles; a traffic one
+  differs from cycle 16,914, its first refused job.)
 - Only the traffic rules and the dispatcher that botsim has can be recorded.
 - A file that is damaged, cut off or something else gives an error, not a panic. The
   cycles before a break are replayed.

@@ -75,8 +75,9 @@ pub enum Work {
     /// It has no task. (It may be charging: the dispatcher knows that itself.)
     None,
     /// It is on its way to a parking place and can take an update of its order: the
-    /// order is answered and shown by the robot, it is not being cancelled, and the
-    /// robot owns no lift or door.
+    /// order is answered and shown by the robot, it is not being cancelled, the
+    /// traffic rules have not refused a job on this trip, and the robot owns no lift
+    /// or door.
     Parking {
         /// The last released node, where an extension starts.
         from: NodeIdx,
@@ -141,7 +142,8 @@ pub enum Answer {
     /// The controller cannot do what was asked (an unknown robot, one that cannot
     /// take the task, a route that does not start at the right node or does not
     /// connect, a job that does not fit its route, or an addition to a trip whose
-    /// pickup is the node it starts at). Nothing has happened.
+    /// pickup is the node it starts at or that the traffic rules do not take).
+    /// Nothing has happened to the task: it is the dispatcher's still.
     Invalid,
 }
 
@@ -206,7 +208,9 @@ pub trait Control {
     /// `task` starts at the trip's last released node, has [`Purpose::Job`] and its
     /// pickup beyond that node ([`Task::pickup_at`] at least 1: a robot does not
     /// run the actions of the node an update starts at). The released part of the
-    /// trip stays in front of it.
+    /// trip stays in front of it. If the traffic rules do not take the new route,
+    /// the answer is [`Answer::Invalid`]: the trip goes on as it was, and from the
+    /// next dispatch on the robot shows [`Work::Busy`] until the trip ends.
     fn extend(&mut self, robot: usize, task: Task) -> Answer;
 
     /// A robot without a task is to start charging where it stands; `trip` is the

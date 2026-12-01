@@ -64,6 +64,10 @@ impl TrafficPolicy for Checked {
         self.inner.route_changed(robot, route);
     }
 
+    fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
+        self.inner.extend_route(robot, route)
+    }
+
     fn idle(&mut self, robot: usize, node: NodeIdx) {
         self.inner.idle(robot, node);
     }

@@ -1,7 +1,8 @@
-//! A check of how [`Traffic::add`], [`Traffic::change`] and [`Traffic::new_order`]
-//! place a route: on many small random cases, against trying every "this robot
-//! before or after" for every group. Only the conflicts without an order are tried;
-//! the orders of what the robot holds stay.
+//! A check of how [`Traffic::add`], [`Traffic::change`],
+//! [`Traffic::change_whole`] and [`Traffic::new_order`] place a route: on many small
+//! random cases, against trying every "this robot before or after" for every group.
+//! Only the conflicts without an order are tried; the orders of what the robot holds
+//! stay.
 //!
 //! The brute force has its own rules for which order may be taken and its own cycle
 //! check, so it shares only the groups with the code under test.
@@ -350,6 +351,8 @@ struct Seen {
     after_a_new_order: usize,
     /// Only a first part of the route was taken.
     taken_partly: usize,
+    /// A whole change taken whose route reaches beyond its first part.
+    rest_later: usize,
 }
 
 /// Random robots that have been added, have moved on and may have had their routes
@@ -437,7 +440,7 @@ fn add_case(seed: u64, seen: &mut Seen) {
         Err(other) => Err(other),
     };
     let kept = what_stays(&s, new);
-    judge(seed, s, new, kept, place, seen);
+    judge(seed, s, new, kept, place, seen, None);
 }
 
 /// A random state with at least one robot.
@@ -482,7 +485,7 @@ fn change_case(seed: u64, seen: &mut Seen) {
     let kept = what_stays(&s, robot);
     s.fleet.routes[robot] = route.clone();
     let place = |t: &mut Traffic| t.change(robot, route);
-    judge(seed, s, robot, kept, place, seen);
+    judge(seed, s, robot, kept, place, seen, None);
 }
 
 /// A robot that stands at the end of its route gets a new order. If none does, one
@@ -522,7 +525,7 @@ fn new_order_case(seed: u64, seen: &mut Seen) {
         .collect();
     s.fleet.restart(robot, route.clone());
     let place = |t: &mut Traffic| t.new_order(robot, route);
-    judge(seed, s, robot, kept, place, seen);
+    judge(seed, s, robot, kept, place, seen, None);
 }
 
 /// The choices there are for the route of one robot.
@@ -595,7 +598,8 @@ fn valid(fleet: &Fleet, old: &[Before], groups: &[[Vec<Before>; 2]]) -> Vec<usiz
 ///
 /// Where the module takes only a first part, the whole route must have no valid
 /// choice, and the part is checked like a whole route. That no longer part could
-/// have been taken is **not** checked.
+/// have been taken is **not** checked. A refused robot's route ends at
+/// `refused_end`, without one at what is released to it.
 fn judge(
     seed: u64,
     s: State,
@@ -603,6 +607,7 @@ fn judge(
     kept: BTreeSet<Before>,
     place: impl FnOnce(&mut Traffic) -> Result<(), NotAdded>,
     seen: &mut Seen,
+    refused_end: Option<usize>,
 ) {
     let State {
         spots,
@@ -689,8 +694,11 @@ fn judge(
                 valid_whole.is_empty(),
                 "seed {seed}: missed {valid_whole:?}"
             );
-            // it holds no more than it did
-            assert_eq!(traffic.route_end(robot), Some(fleet.released[robot]));
+            // it holds no more than it did (a refused whole change: what it did)
+            assert_eq!(
+                traffic.route_end(robot),
+                Some(refused_end.unwrap_or(fleet.released[robot]))
+            );
             let neither = whole
                 .groups
                 .iter()
@@ -977,12 +985,83 @@ fn further_case(
     );
 }
 
+/// [`Traffic::change_whole`], checked: refused, everything the module keeps is as
+/// it was; taken, the module is as [`Traffic::change`] leaves it.
+fn change_whole_checked(traffic: &mut Traffic, robot: usize, route: Route) -> Result<(), NotAdded> {
+    let kept = traffic.whole_state();
+    let mut plain = traffic.clone();
+    let answer = traffic.change_whole(robot, route.clone());
+    if answer.is_ok() {
+        assert_eq!(plain.change(robot, route), Ok(()));
+        assert_eq!(traffic.state(), plain.state(), "not as change leaves it");
+    } else {
+        assert_eq!(
+            traffic.whole_state(),
+            kept,
+            "a refused change changed the module"
+        );
+    }
+    answer
+}
+
+/// A whole change of the route of `robot` in a state a walk has come to, against
+/// every choice for its first part: taken up to where the claims allow, worked out
+/// apart from the module, or refused because that part has no valid choice. The
+/// state itself is not changed.
+#[allow(clippy::too_many_arguments)]
+fn whole_change_case(
+    seed: u64,
+    traffic: &Traffic,
+    nodes: &[String],
+    spots: &Spots,
+    claims: Claims,
+    fleet: &Fleet,
+    robot: usize,
+    route: Route,
+    seen: &mut Seen,
+) {
+    let end = furthest_end(spots, claims, &route, fleet.released[robot]);
+    let old_end = fleet.last(robot);
+    let mut part = route.clone();
+    part.cut(end);
+    let rest = part.pieces().len() < route.pieces().len();
+    let mut s = State {
+        // (not used: the case is made already)
+        random: Random(1),
+        nodes: nodes.to_vec(),
+        spots: spots.clone(),
+        traffic: traffic.clone(),
+        fleet: fleet.clone(),
+    };
+    seen.awaited_end += usize::from(is_awaited(&s, robot));
+    let kept = what_stays(&s, robot);
+    s.fleet.routes[robot] = part;
+    let mut taken_rest = false;
+    let place = |t: &mut Traffic| {
+        let answer = change_whole_checked(t, robot, route);
+        if answer.is_ok() {
+            assert_eq!(t.route_end(robot), Some(end), "seed {seed}: not the part");
+            taken_rest = rest;
+        }
+        answer
+    };
+    judge(seed, s, robot, kept, place, seen, Some(old_end));
+    seen.rest_later += usize::from(taken_rest);
+}
+
 /// Robots that ask for releases again and again, between whatever else happens to
 /// them; returns how many attempts the module would have skipped. In tests it makes
 /// those all the same and panics if one succeeds or changes something. No release
 /// gives a piece that conflicts with a held one. Under a horizon the claims are
-/// checked after every step, and every longer part against every choice.
-fn releases_between_changes(seed: u64, claims: Claims, seen: &mut Further) -> usize {
+/// checked after every step, and every longer part against every choice. With
+/// `whole` the changes of routes are whole ones, each checked
+/// ([`whole_change_case`]).
+fn releases_between_changes(
+    seed: u64,
+    claims: Claims,
+    seen: &mut Further,
+    mut whole: Option<&mut Seen>,
+) -> usize {
     let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let nodes: Vec<String> = (0..6 + random.below(7)).map(|i| format!("N{i}")).collect();
     let spots = with_stretches(random_spots(&mut random, &nodes), &nodes, claims);
@@ -1008,9 +1087,22 @@ fn releases_between_changes(seed: u64, claims: Claims, seen: &mut Further) -> us
             match random.below(20) {
                 0 => {
                     let route = random_change(&mut random, &nodes, &fleet, r);
-                    match traffic.change(r, route.clone()) {
-                        Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
-                        Err(other) => panic!("seed {seed}: {other}"),
+                    if let Some(whole) = whole.as_deref_mut() {
+                        let new = route.clone();
+                        whole_change_case(
+                            seed, &traffic, &nodes, &spots, claims, &fleet, r, new, whole,
+                        );
+                        // refused, the module keeps the route offered before
+                        match change_whole_checked(&mut traffic, r, route.clone()) {
+                            Ok(()) => offered[r] = route,
+                            Err(NotAdded::Reroute(_)) => {}
+                            Err(other) => panic!("seed {seed}: {other}"),
+                        }
+                    } else {
+                        match traffic.change(r, route.clone()) {
+                            Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
+                            Err(other) => panic!("seed {seed}: {other}"),
+                        }
                     }
                 }
                 1 => {
@@ -1085,7 +1177,7 @@ fn releases_between_changes(seed: u64, claims: Claims, seen: &mut Further) -> us
 fn a_skipped_attempt_would_fail_again() {
     let mut seen = Further::default();
     let skipped: usize = (0..CASES / 5)
-        .map(|seed| releases_between_changes(seed, Claims::default(), &mut seen))
+        .map(|seed| releases_between_changes(seed, Claims::default(), &mut seen, None))
         .sum();
     assert!(skipped > 20_000, "only {skipped} to check");
 }
@@ -1110,7 +1202,7 @@ fn releases_under_a_horizon() {
     let mut skipped = 0;
     for claims in claims_to_try() {
         for seed in 0..CASES / 20 {
-            skipped += releases_between_changes(seed, claims, &mut seen);
+            skipped += releases_between_changes(seed, claims, &mut seen, None);
         }
     }
     println!("{skipped} skipped; {seen:?}");
@@ -1126,6 +1218,51 @@ fn releases_under_a_horizon() {
     assert!(counts.iter().all(|&times| times > 100), "{seen:?}");
     assert!(seen.left_out < seen.whole / 100, "{seen:?}");
     assert!(skipped > 20_000, "only {skipped} to check");
+}
+
+/// Whole changes ([`Traffic::change_whole`]) without a limit and under every claim
+/// setting of [`claims_to_try`], in the states walks like those above come to, which
+/// go on with what the whole changes leave: each agrees with trying every choice for
+/// the first part of its route, is refused only where that has none and then changes
+/// nothing, and the walks' checks hold afterwards.
+#[test]
+fn whole_changes_agree_with_brute_force() {
+    let mut seen = Seen::default();
+    for claims in std::iter::once(NO_LIMIT).chain(claims_to_try()) {
+        let mut here = Seen::default();
+        for seed in 0..CASES / 20 {
+            releases_between_changes(seed, claims, &mut Further::default(), Some(&mut here));
+        }
+        println!("{claims:?}: {here:?}");
+        let refused = here.refused_at_once + here.refused_for_cycles;
+        assert!(here.placed > 100 && refused > 100, "{claims:?}: {here:?}");
+        assert_eq!(here.taken_partly, 0, "a whole change taken in part");
+        // (routes seldom reach beyond a horizon of 5, and none without one)
+        match claims.horizon.map(NonZeroUsize::get) {
+            None => assert_eq!(here.rest_later, 0, "{here:?}"),
+            Some(horizon) if horizon <= 3 => {
+                assert!(here.rest_later > 100, "{claims:?}: {here:?}");
+            }
+            Some(_) => {}
+        }
+        assert!(here.left_out < here.placed / 100, "{claims:?}: {here:?}");
+        seen.overtook += here.overtook;
+        seen.refused_for_cycles += here.refused_for_cycles;
+        seen.kept_orders += here.kept_orders;
+        seen.partly_ordered += here.partly_ordered;
+        seen.awaited_end += here.awaited_end;
+        seen.waiting_for_ever += here.waiting_for_ever;
+    }
+    // every kind of case has to come up, or the check says little
+    let counts = [
+        seen.overtook,
+        seen.refused_for_cycles,
+        seen.kept_orders,
+        seen.partly_ordered,
+        seen.awaited_end,
+        seen.waiting_for_ever,
+    ];
+    assert!(counts.iter().all(|&times| times > 0), "{seen:?}");
 }
 
 /// Under a horizon, skipping attempts comes to the same as making them all; and

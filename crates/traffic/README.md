@@ -27,6 +27,13 @@ when asked, looks for another way. The crate depends only on
   ahead, and grows as the robot is released further.
 - **Release** is first come, first served where that is safe: a robot that asks first may be
   put ahead, for the whole group, if the orders stay valid.
+- A route is changed in one of two ways. **`change`** says what the robot is to drive from
+  now on: what is not released is removed and ordered anew, and where nothing of the new
+  rest can be taken, the robot keeps only what is released. **`change_whole`** asks first:
+  the new route is taken only if its first part can be (up to the claim horizon, or all of
+  it without one; no shorter part is tried). If it cannot, nothing changes: the route, the
+  part taken, the wanted route, the orders and what is released stay as they were, and
+  nothing of the attempt is kept.
 - It asks for **another way** after a new or changed route of which nothing beyond what the
   robot holds can be taken (until one is), while a robot waits for one whose route ends
   there, and when the robot is on a ring of waiting robots (then: keep clear of its next
@@ -51,7 +58,8 @@ default is no limit. With a horizon of H nodes:
   without an order get one. A group without any is placed as a new route would be. In a group
   that has some, the rest gets the same direction, or the part ends earlier. (Without a
   horizon, taking more orders everything not released anew.) A changed route is ordered anew
-  beyond what is released, as without a horizon.
+  beyond what is released, as without a horizon. `change_whole` asks for the part up to the
+  horizon only; the rest is taken later like any other, and waits where it cannot be.
 - **`whole_stretches`**: no part is made to end inside a two-way single-lane stretch (nodes
   with two neighbours, edges both ways to each) unless the route ends there; it goes on to the
   way out, beyond H, or ends before the way in. A single two-way edge between two crossings
@@ -104,6 +112,7 @@ if let Some(answer) = traffic.release(robot, 4) {
 | `add(route)` | a robot enters, standing on the first node | its number. `NotAdded::Standing`: it is kept on that node, with the reason and the robots already released there |
 | `new_order(robot, route)` | the next order, from a robot at the end of its route | `NotAdded::Reroute`: it is on the new order, but nothing beyond its node is taken yet. Other errors change nothing |
 | `change(robot, route)` | another route beyond what is released | `NotAdded` if nothing more can be taken; the route then ends at the last released node |
+| `change_whole(robot, route)` | the same, while the robot can still keep its route | `NotAdded` if the first part cannot be taken; nothing changes |
 | `cycle_start(&[Report])` | first in every cycle | the reports that cannot be; the others are taken |
 | `release(robot, limit)` | per robot | `Release { through, reroute }` |
 | `reroute_needed(robot)` | any time | `Reroute { avoid }`: what another way should keep clear of |
@@ -139,6 +148,13 @@ map of the whole fleet; `botsim` gives it the scenario's `conflict_clearance`. W
 scenario's safety stop on, the map also counts what the protective field of a standing robot
 reaches along an edge (`MapOptions::protective_field`), so that the order covers the wait of
 a robot stopped by its field. `--timing` cannot be used with this policy.
+
+**A job for a robot on its way to a parking place** is asked first
+(`change_whole`): if the module does not take the new route, the server sends nothing,
+the robot drives on to its parking place, the job waits or goes to another robot, and
+that robot is offered no further job until the trip ends. All other changes of a route are
+told to the module after they are decided (`change`): another way, and the old route
+restored after a robot refused an update.
 
 The server asks the adapter who holds a node or an edge: the robot to which it is released
 and which has not left it (a robot without a route: the node it stands on). Routes planned
@@ -176,7 +192,10 @@ cargo test -p botsim-traffic --release many_cases -- --ignored --nocapture
 
 The random cases compare how a route is placed (`add`, `change`, `new_order`) with trying
 every order. They use the module's own grouping of conflicts, list edge pairs only, and do
-not check that no longer part of a route could have been taken.
+not check that no longer part of a route could have been taken. `change_whole` is compared
+in the same way without a limit and under each of the horizons below, in the states driven
+fleets come to: taken exactly as far as the claims allow, refused only where that part has
+no valid choice, and then nothing changed.
 
 The order graph keeps the orders by pair of robots, shared between its copies until one
 writes, and searches for cycles only over the orders no other one implies (why that gives

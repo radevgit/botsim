@@ -147,5 +147,15 @@ and dispatchers add their own state with their `checksum` method.
 | the traffic module, [botsim-traffic](../traffic/README.md) | `traffic_policy::TrafficAdapter::new(&lif, &types, &options)`: the layout, the robot types and what the conflict map counts ([botsim-space](../space/README.md)); `.with_claims(claims)` limits how far ahead it takes routes |
 | any other | `Controller::with_policy(&config, rules)` |
 
+**A changed route.** When the controller sends a robot another way, or takes back a
+route because the robot refused an update, it tells the rules (`route_changed`): they
+have to follow. **A job for a robot on its way to a parking place** is different, as the
+robot can go on with its trip: the controller asks first (`extend_route`). Rules that
+answer `false` keep the old route; the controller then sends nothing, the dispatcher is
+told that nothing happened (the job stays with it), and the robot takes no further job
+until the trip ends. The default takes every route, so the baseline never refuses; the
+traffic module does (see [its README](../traffic/README.md#running-it-in-botsim)). A
+policy that wraps another passes `extend_route` on.
+
 The controller's work and the rules the baseline follows are in
 [docs/rules.md](../../docs/rules.md), §9.

@@ -392,6 +392,134 @@ fn no_robot_is_sent_to_a_parking_place_another_robot_holds() {
     a_station_held_by_a_robot_passing("parking", 100.0);
 }
 
+/// A parking place P at the end of R-1's way there, A - B - C - D - P, and a
+/// second, Y, where R-2 stands. C - X - V - Y is a two-way line, which R-2 takes
+/// westwards on its way over C to Z and W.
+fn two_parking_places() -> Lif {
+    let layout = lif(
+        &[
+            ("A", 0.0, 0.0),
+            ("B", 10.0, 0.0),
+            ("C", 20.0, 0.0),
+            ("D", 20.0, -10.0),
+            ("P", 20.0, -20.0),
+            ("X", 30.0, 0.0),
+            ("V", 40.0, 0.0),
+            ("Y", 50.0, 0.0),
+            ("Z", 20.0, 10.0),
+            ("W", 20.0, 20.0),
+        ],
+        &[
+            ("A", "B"),
+            ("B", "C"),
+            ("C", "D"),
+            ("D", "P"),
+            ("P", "D"),
+            ("D", "C"),
+            ("C", "X"),
+            ("X", "C"),
+            ("X", "V"),
+            ("V", "X"),
+            ("V", "Y"),
+            ("Y", "V"),
+            ("C", "Z"),
+            ("Z", "W"),
+        ],
+    );
+    let mut layout = with_station(layout, "P", "parking");
+    let second = r#"{"stationId":"T","interactionNodeIds":["Y"],"stationType":"parking"}"#;
+    let stations = layout.origins[0].layouts[0].stations.as_mut().unwrap();
+    stations.push(serde_json::from_str(second).unwrap());
+    layout
+}
+
+#[test]
+fn a_job_the_rules_cannot_take_leaves_the_parking_robot_on_its_trip() {
+    let layout = two_parking_places();
+    let g = Graph::from_lif(&layout).unwrap();
+    let [a, b, c, d, p, x, v, y, z, w] =
+        ["A", "B", "C", "D", "P", "X", "V", "Y", "Z", "W"].map(|id| g.node_idx(id).unwrap());
+    let controller = || {
+        let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+        Controller::with_policy(&config(g.clone()), adapter)
+    };
+    // the same run with and without the job that cannot be taken
+    let (mut ctl, mut without) = (controller(), controller());
+    let waiting = |ctl: &Controller<TrafficAdapter>| -> Vec<u64> {
+        ctl.pending().map(|job| job.id).collect()
+    };
+    let (trip, round) = ([a, b, c, d, p], [y, v, x, c, z, w]);
+
+    // R-1 is sent to P and released to C
+    let idle = [
+        report(&g, 0, "", &[a], 0, false),
+        report(&g, 1, "", &[y], 0, false),
+    ];
+    for ctl in [&mut ctl, &mut without] {
+        let out = cycle(ctl, 0, &idle, []);
+        assert_eq!(orders(&out), [(0, 0, vec![a, b, c])]);
+    }
+
+    // R-2 gets job 1 and is released to X. Job 2, from X to V, is offered to R-1:
+    // from C it would meet R-2, which has to pass C after it
+    let states = [
+        report(&g, 0, "park-0", &trip[..3], 0, true),
+        report(&g, 1, "", &[y], 0, false),
+    ];
+    let out = cycle(&mut ctl, 1, &states, [job(1, y, w), job(2, x, v)]);
+    let plain = cycle(&mut without, 1, &states, [job(1, y, w)]);
+    assert_eq!(orders(&out), [(1, 0, vec![y, v, x])]);
+    assert_eq!(out.messages, plain.messages);
+    assert_eq!(waiting(&ctl), [2]);
+
+    // R-1 goes on to P as if there had been no job 2, and R-2 behind it. Once D
+    // is released to R-1, the rules would take job 2 (R-1 would come to C again
+    // after R-2): it is not offered again on this trip, as an offer taken would
+    // send R-1 another order
+    let on_b = [
+        report(&g, 0, "park-0", &trip[..3], 1, true),
+        report(&g, 1, "job-1", &round[..3], 0, true),
+    ];
+    let on_d = [
+        report(&g, 0, "park-0", &trip[..4], 3, true),
+        report(&g, 1, "job-1", &round[..3], 2, false),
+    ];
+    for (tick, states) in [(2, &on_b), (3, &on_d)] {
+        let out = cycle(&mut ctl, tick, states, []);
+        let plain = cycle(&mut without, tick, states, []);
+        assert!(!out.messages.is_empty(), "tick {tick}");
+        assert_eq!(out.messages, plain.messages, "tick {tick}");
+        assert_eq!(out.held_back, plain.held_back, "tick {tick}");
+        assert_eq!(waiting(&ctl), [2], "tick {tick}");
+    }
+
+    // nor once R-2 has passed C, while R-1 is still on its trip
+    let passed = [
+        report(&g, 0, "park-0", &trip, 3, true),
+        report(&g, 1, "job-1", &round, 4, true),
+    ];
+    for tick in 4..8 {
+        let out = cycle(&mut ctl, tick, &passed, []);
+        let plain = cycle(&mut without, tick, &passed, []);
+        assert_eq!(out.messages, plain.messages, "tick {tick}");
+        assert_eq!(waiting(&ctl), [2], "tick {tick}");
+    }
+
+    // it has arrived, so the trip has ended: it gets job 2
+    let arrived = [
+        report(&g, 0, "park-0", &trip, 4, false),
+        report(&g, 1, "job-1", &round, 4, true),
+    ];
+    let out = cycle(&mut ctl, 8, &arrived, []);
+    let given = orders(&out);
+    assert!(
+        matches!(&given[..], [(0, 0, nodes)] if nodes.starts_with(&[p, d])),
+        "{given:?}"
+    );
+    assert!(waiting(&ctl).is_empty());
+    assert!(ctl.rejected().is_empty());
+}
+
 #[test]
 fn a_layout_that_gives_no_graph_is_an_error() {
     // an edge to a node that is not there

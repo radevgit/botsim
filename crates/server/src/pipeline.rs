@@ -893,7 +893,10 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
 
     /// An update of the trip's order from the last released node: the released part
     /// as before, then the job. Nothing more is released here; that happens in the
-    /// next cycle.
+    /// next cycle. The traffic rules are asked first: if they do not take the new
+    /// route, nothing is sent or changed but the mark that no further job is offered
+    /// on this trip, and the answer is [`Answer::Invalid`], so the job goes on
+    /// waiting.
     fn extend(&mut self, i: usize, task: Task) -> Answer {
         let Some(known) = self.reads.reports.known.get(i) else {
             return Answer::Invalid;
@@ -921,23 +924,17 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             return Answer::Invalid;
         };
         let robot = &self.reads.fixed[i];
-        self.writes.tasks.restart_waiting(i);
-        let Some((route, order)) = self.writes.tasks.get_mut(i) else {
+        let Some((route, order)) = self.writes.tasks.get(i) else {
             return Answer::Invalid;
         };
         let from = route.released_through;
         let plan = route.route.continued(from, then);
-        order.job = job;
-        order.purpose = Purpose::Job;
-        order.assigned = self.reads.clock;
-        order.update_id += 1;
-        let sent_to = &mut self.writes.sent[i];
         let header = OrderHeader {
             robot: robot.no,
-            seq: sent_to.order_seq,
+            seq: self.writes.sent[i].order_seq,
             time: self.reads.time,
             order_id: &order.order_id,
-            order_update_id: order.update_id,
+            order_update_id: order.update_id + 1,
         };
         let msg = build_order_with(
             &self.reads.site.graph,
@@ -947,7 +944,22 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             from,
             orientation_of(self.reads.site, robot.type_idx),
         );
-        sent_to.order_seq += 1;
+        // the traffic rules are asked before anything is changed
+        if msg.is_some() && !self.writes.policy.extend_route(i, &plan) {
+            if let Some((_, order)) = self.writes.tasks.get_mut(i) {
+                order.extension_refused = true;
+            }
+            return Answer::Invalid;
+        }
+        self.writes.tasks.restart_waiting(i);
+        let Some((_, order)) = self.writes.tasks.get_mut(i) else {
+            return Answer::Invalid;
+        };
+        order.job = job;
+        order.purpose = Purpose::Job;
+        order.assigned = self.reads.clock;
+        order.update_id += 1;
+        self.writes.sent[i].order_seq += 1;
         match msg {
             Some(msg) => {
                 self.writes.out.push(Message::Robot(msg));
@@ -960,9 +972,8 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
                     plan.edges[from..].to_vec(),
                 );
                 update.plan_before = self.writes.tasks.set_plan(i, plan, self.writes.changes);
-                if let Some((route, order)) = self.writes.tasks.get_mut(i) {
+                if let Some((_, order)) = self.writes.tasks.get_mut(i) {
                     order.unconfirmed.push_back(update);
-                    self.writes.policy.route_changed(i, &route.route);
                 }
                 Answer::Taken
             }
@@ -1102,8 +1113,9 @@ fn not_older(report: &FromRobot, kept: &FromRobot) -> bool {
 }
 
 /// Can the trip to a parking place that robot `i` is on take a job now (S144)? Its
-/// order is answered and shown by the robot, it is not being cancelled, and the
-/// robot owns no lift or door (those claims depend on the route).
+/// order is answered and shown by the robot, it is not being cancelled, the traffic
+/// rules have not refused a job on it, and the robot owns no lift or door (those
+/// claims depend on the route).
 fn takes_extension(
     route: &ActiveRoute,
     order: &OrderNotes,
@@ -1115,6 +1127,7 @@ fn takes_extension(
     order.purpose == Purpose::Park
         && !route.cancelling
         && !order.awaiting_ack()
+        && !order.extension_refused
         && state.order_id.as_ref() == Some(&order.order_id)
         && !lifts.owns(i)
         && !doors.owns(i)

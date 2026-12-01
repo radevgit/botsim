@@ -1104,6 +1104,13 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   the actions of the node an update starts at), its order is not yet answered or is
   being cancelled, it owns a lift or a door, or its battery is below the low limit.
   A refused update cancels the order and gives the job up, as for any update (S70).
+- **The traffic rules are asked before the job is added**
+  (`TrafficPolicy::extend_route`). If they do not take the new route, nothing is
+  sent, the robot goes on with its trip, the job stays waiting (in the same or a
+  later cycle it can go to another robot) and this robot is offered no further job
+  until the trip ends. The baseline's rules take every route. The traffic module
+  takes it only if its first part can be placed
+  ([its README](../crates/traffic/README.md)).
 - Fixed with it: after a route without an action at its end (a trip to a charger or
   a parking place) the baseline kept the last edge and the node before it reserved
   for good; it now gives back everything behind the robot when a route is done.

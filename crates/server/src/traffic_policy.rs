@@ -25,6 +25,12 @@
 //! told nodes to keep clear of, so an edge to avoid is given as the node it ends
 //! at.
 //!
+//! **A job for a robot on a parking trip** ([`TrafficPolicy::extend_route`]) is
+//! taken whole or not at all ([`Traffic::change_whole`]): if the first part of the
+//! new route cannot be placed, nothing changes and the robot keeps its trip. Every
+//! other change of a route is said to the module after the fact
+//! ([`Traffic::change`]).
+//!
 //! **Who holds a robot back** is what the module says. At the end of what is taken
 //! of its route, it is who holds its next node, where somebody does. Else it is
 //! who is ordered before it at its next node, or who keeps the rest from being
@@ -394,6 +400,21 @@ impl TrafficPolicy for TrafficAdapter {
             // what the module cannot take now it keeps, and says in the releases
             let _ = self.module.change().change(known.number, route);
         }
+    }
+
+    fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
+        let Some(route) = self.route(robot, route) else {
+            return false;
+        };
+        let Some(Some(known)) = self.robots.get(robot) else {
+            return false;
+        };
+        // while the module has not started the robot's order, it cannot be asked
+        if known.pending.is_some() {
+            return false;
+        }
+        let number = known.number;
+        self.module.change().change_whole(number, route).is_ok()
     }
 
     fn idle(&mut self, robot: usize, node: NodeIdx) {
