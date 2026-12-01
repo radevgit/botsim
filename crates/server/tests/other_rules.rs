@@ -1,6 +1,7 @@
 //! The server with traffic rules of its caller, neither the baseline's nor the
 //! traffic module's, on hand-written data.
 
+use botsim_link::ids::OrderId;
 use botsim_model::graph::Graph;
 use botsim_model::waiting::{HeldBack, WaitReason};
 use botsim_server::controller::Controller;
@@ -49,7 +50,13 @@ impl TrafficPolicy for OneDrives {
         self.leaves(robot);
     }
 
-    fn route_dropped(&mut self, robot: usize, _route: &Plan, _released_through: usize) {
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        _route: &Plan,
+        _released_through: usize,
+        _order: Option<&OrderId>,
+    ) {
         self.leaves(robot);
     }
 

@@ -9,6 +9,7 @@ use botsim_dispatcher::baseline::BaselineDispatcher;
 use botsim_dispatcher::{
     Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, Purpose, Robot, Site, Task, Work,
 };
+use botsim_link::ids::OrderId;
 use botsim_link::message::{FromRobot, Millis, ToRobotBody};
 use botsim_model::errors::ErrorType;
 use botsim_model::graph::{Graph, NodeIdx};
@@ -268,10 +269,17 @@ impl TrafficPolicy for Noting {
         self.calls.push(RouteCall::Changed(route.last()));
         self.rules.route_changed(robot, route);
     }
-    fn route_dropped(&mut self, robot: usize, route: &Plan, released_through: usize) {
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        route: &Plan,
+        released_through: usize,
+        order: Option<&OrderId>,
+    ) {
         self.calls
             .push(RouteCall::Dropped(route.last(), released_through));
-        self.rules.route_dropped(robot, route, released_through);
+        self.rules
+            .route_dropped(robot, route, released_through, order);
     }
     fn idle(&mut self, robot: usize, node: NodeIdx) {
         self.rules.idle(robot, node);

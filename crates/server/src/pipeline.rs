@@ -849,7 +849,7 @@ impl<P: TrafficPolicy> Orders<'_, P> {
             }
             // no message can be made of this route
             None => {
-                self.writes.give_back(i, &plan, released_through);
+                self.writes.give_back(i, &plan, released_through, None);
                 if purpose == Purpose::Job {
                     self.writes.records.rejected.push(Rejected {
                         job,
@@ -1015,11 +1015,19 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
 
 impl<P: TrafficPolicy> Writes<'_, P> {
     /// The order of a task was refused or cannot be sent: give back any lift or
-    /// door the robot was given, and tell the policy that the route is gone.
-    fn give_back(&mut self, robot: usize, plan: &Plan, released_through: usize) {
+    /// door the robot was given, and tell the policy that the route is gone, with
+    /// the id of its order if a message of it was sent (`None` if none was).
+    fn give_back(
+        &mut self,
+        robot: usize,
+        plan: &Plan,
+        released_through: usize,
+        order: Option<&OrderId>,
+    ) {
         self.lifts.forget(robot);
         self.doors.forget(robot);
-        self.policy.route_dropped(robot, plan, released_through);
+        self.policy
+            .route_dropped(robot, plan, released_through, order);
     }
 
     /// Give up the task of `robot` (`name`), which refused its order or an update
@@ -1034,8 +1042,13 @@ impl<P: TrafficPolicy> Writes<'_, P> {
         let Some(ended) = self.tasks.end(robot, self.changes) else {
             return;
         };
-        self.give_back(robot, &ended.route.route, ended.route.released_through);
         let order = ended.order;
+        self.give_back(
+            robot,
+            &ended.route.route,
+            ended.route.released_through,
+            Some(&order.order_id),
+        );
         if order.purpose == Purpose::Job {
             self.records.rejected.push(Rejected {
                 job: order.job,

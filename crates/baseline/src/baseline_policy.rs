@@ -24,6 +24,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
+use botsim_link::ids::OrderId;
 use botsim_link::state::State;
 use botsim_model::collision::{Body, overlap, place};
 use botsim_model::graph::{EdgeIdx, EdgeOrientation, Graph, NodeIdx};
@@ -636,7 +637,13 @@ impl TrafficPolicy for BaselinePolicy {
 
     /// The robot refused the order: give back what was reserved for it (it still
     /// holds the node it stands on).
-    fn route_dropped(&mut self, robot: usize, plan: &Plan, released_through: usize) {
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        plan: &Plan,
+        released_through: usize,
+        _order: Option<&OrderId>,
+    ) {
         for j in 1..=released_through {
             self.reservations.release_node(plan.nodes[j], robot);
             self.reservations.release_edge(plan.edges[j - 1], robot);

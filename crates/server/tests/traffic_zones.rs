@@ -6,9 +6,13 @@ use std::sync::Arc;
 use botsim_link::ids::{RequestId, ZoneId, ZoneSetId};
 use botsim_link::message::{FromRobot, Millis, ToRobotBody};
 use botsim_link::response::Grant;
-use botsim_link::state::{RequestStatus, ZoneRequest, ZoneRequestType, ZoneSetInfo};
+use botsim_link::state::{
+    Error, ErrorKind, LastNode, RequestStatus, Route, ZoneRequest, ZoneRequestType, ZoneSetInfo,
+};
 use botsim_link::zone_set::{Zone as LinkZone, ZoneKind as LinkZoneKind, ZoneSet as LinkZoneSet};
+use botsim_model::errors::{ErrorLevel, ErrorType};
 use botsim_model::graph::Graph;
+use botsim_model::graph::NodeIdx;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::{Kinematics, Shape};
 use botsim_model::waiting::{HeldBack, WaitReason};
@@ -166,6 +170,32 @@ fn ready(mut r: FromRobot) -> FromRobot {
     r
 }
 
+/// The report of `robot` standing on `route[step]` with nothing ahead of it.
+fn stood(g: &Graph, robot: usize, order: &str, route: &[NodeIdx], step: usize) -> FromRobot {
+    let mut r = report(g, robot, order, route, step, false);
+    r.state.route = Route::new(
+        Some(LastNode {
+            node: route[step],
+            step: step as u32,
+        }),
+        Vec::new(),
+        0,
+    )
+    .unwrap();
+    r
+}
+
+/// An error that names the order, as a robot reports a refused order.
+fn refused(order: &str) -> Error {
+    Error {
+        kind: ErrorKind::Predefined(ErrorType::ValidationFailure),
+        level: ErrorLevel::Warning,
+        references: vec![(Arc::from("orderId"), Arc::from(order))],
+        description: None,
+        hint: None,
+    }
+}
+
 /// The zone request of a robot, as its state shows it.
 fn request(id: &str, zone: &str, status: RequestStatus) -> ZoneRequest {
     ZoneRequest {
@@ -315,5 +345,36 @@ fn a_robot_queued_for_one_zone_of_its_edge_is_held_by_it_though_another_zone_of_
             blockers: vec![0],
         }),
         "held by the gate, though the first zone of its edge grants it"
+    );
+}
+
+#[test]
+fn a_robot_queued_for_a_zone_gets_it_once_the_robot_holding_it_refuses_its_order() {
+    let (mut ctl, g) = site(&lanes(), &[GATE]);
+    both_jobs(&mut ctl, &g);
+    let [x1, y1, x2, y2] = ["X1", "Y1", "X2", "Y2"].map(|id| g.node_idx(id).unwrap());
+
+    // robot 0 has not taken its order yet and is granted the gate; robot 1 is queued
+    let mut first = ready(report(&g, 0, "", &[x1, y1], 0, false));
+    first.state.zone_requests = Some(vec![request("req-1", "gate", RequestStatus::Requested)]);
+    let mut second = ready(report(&g, 1, "job-2", &[x2, y2], 0, false));
+    second.state.zone_requests = Some(vec![request("req-2", "gate", RequestStatus::Requested)]);
+    let out = cycle(&mut ctl, 1, &[first, second.clone()], []);
+    assert_eq!(
+        responses(&out),
+        vec![
+            (0, "req-1".to_string(), Grant::Granted),
+            (1, "req-2".to_string(), Grant::Queued),
+        ]
+    );
+
+    // robot 0 never took its order: it refuses it, standing on X1 with nothing of the
+    // order left, so the gate is free and robot 1 is granted it
+    let mut refusal = ready(stood(&g, 0, "", &[x1], 0));
+    refusal.state.errors.push(refused("job-1"));
+    let out = cycle(&mut ctl, 2, &[refusal, second], []);
+    assert_eq!(
+        responses(&out),
+        vec![(1, "req-2".to_string(), Grant::Granted)]
     );
 }

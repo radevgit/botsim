@@ -186,8 +186,18 @@ released, does not count.
     when it leaves the zone's border: an edge that touches a zone is held as a whole, so a robot
     past the zone's border on such an edge still holds it, and a robot behind it waits longer
     than it must. (Step Z1; the module stays on the safe side.)
-  - Refused or cancelled orders are not passed on: what was released of such an order and
-    not left stays held, also in the holder queries.
+  - Refused or cancelled orders (step Z2) are passed on by botsim's adapter
+    (`crates/server/src/traffic_policy.rs`, `route_dropped`). The module cuts the route at the
+    last node released to the robot, and what was released and is not left stays held until
+    the robot is proven not to drive it: a cancel confirmed (`cancelOrder` FINISHED, or FAILED
+    with NO_ORDER_TO_CANCEL, the robot not driving, on a node, with nothing left), or a new order
+    refused and never taken (the robot not driving, on the order's first node, with nothing of
+    the order left, and its state naming another order). A route never sent is freed at once.
+    The first is the module's confirmation (`cancelled`). The second goes beyond the module's
+    own wording: it needs no cancel, since the robot never took the order.
+  - Limits of the proofs: they read the robot's state only, not the refusal error (an error may
+    be stale when an order id is sent again). A robot whose state no longer lists its cancel
+    action keeps what it held, for good.
   - The controller can only be told nodes to keep clear of.
 
 ## Tests

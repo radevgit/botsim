@@ -45,10 +45,25 @@
 //! it. A robot without a route holds the node it stands on, once it is in the
 //! module. What the module only has in a robot's part of a route, and has not
 //! released, has no holder, and neither has a piece that only conflicts with a held
-//! one. As a refused or cancelled order is not passed on, what was released of it
-//! stays held. The adapter asks the module for all holders at the first query after
-//! a change of the module and keeps the answer until the next change, so a route is
-//! planned without asking the module for every piece of the layout.
+//! one. What was released of a refused or cancelled order stays held until the robot
+//! is proven not to drive it any more (see below). The adapter asks the module for all
+//! holders at the first query after a change of the module and keeps the answer until
+//! the next change, so a route is planned without asking the module for every piece of
+//! the layout.
+//!
+//! **Refused and cancelled orders** ([`TrafficPolicy::route_dropped`]). The
+//! controller gives up a route that the robot refused, that could not be sent, or
+//! whose cancelling is over. The module cuts the route at the last node released
+//! to the robot (its orders beyond go), and what is released and not left stays
+//! held. It is freed beyond the node the robot stands on once the robot is proven
+//! not to drive it: (a) for a route whose `cancelOrder` was sent, the cancel is
+//! `FINISHED`, or `FAILED` with `NO_ORDER_TO_CANCEL` (the robot has no order), the
+//! robot is not driving, has no node or edge left and stands on a node; (b) for a
+//! new order the robot refused and never took, the robot is not driving, has
+//! nothing left of the order it has, stands on the order's first node, and its
+//! state does not name the refused order. A route never sent was never driven: its
+//! pieces are freed at once. (a) is the module's confirmation; (b) goes beyond the
+//! module's wording, and a robot that drops its action states keeps the road held.
 //!
 //! **What a watcher is shown** (`reservations`, asked only of a watched run) is the
 //! same table: for each robot the nodes and edges it holds, in index order. Robots
@@ -63,19 +78,20 @@
 //! else QUEUED once. Nothing is rejected or revoked. A robot that waits for a zone
 //! is shown the robots that hold a piece inside it ([`TrafficPolicy::zone_blockers`]).
 //!
-//! Built so far: plain job runs. Not yet: routes that are given up (cancel).
-
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 
 use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::response::Grant;
-use botsim_link::state::{RequestStatus, ZoneRequestType};
+use botsim_link::state::{ActionStatus, ErrorKind, RequestStatus, State, ZoneRequestType};
+use botsim_model::errors::ErrorType;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::reservation::Reservation;
 use botsim_model::zones::{AreaKind, Zones, contains_point, touches};
 use botsim_space::{MapOptions, TypeRef};
-use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic, ZoneAnswer as Answer};
+use botsim_traffic::{
+    Cancel, NotAdded, Piece, Report, Route, Spots, Traffic, ZoneAnswer as Answer,
+};
 use vdma_lif::Lif;
 
 /// How far ahead the module takes routes.
@@ -168,6 +184,20 @@ pub struct TrafficAdapter {
     /// The RELEASE zones given to the module, by zone id: the pieces inside each,
     /// by robot type name.
     zone_inside: Vec<(String, BTreeMap<String, BTreeSet<Piece>>)>,
+    /// By controller number: the route the controller gave up whose pieces the module
+    /// still holds, until the robot is proven not to drive them (see
+    /// `settle` below).
+    given_up: BTreeMap<usize, GivenUp>,
+}
+
+/// A route the controller gave up, of which the module holds what was released.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct GivenUp {
+    /// Its order. The robot's cancel action for it is `cancel-<order>`, as the
+    /// controller names it.
+    order: OrderId,
+    /// The node the order starts on.
+    start: NodeIdx,
 }
 
 /// What the adapter knows of a robot of the module.
@@ -220,6 +250,7 @@ impl TrafficAdapter {
             answered: BTreeMap::new(),
             zone_kept: BTreeMap::new(),
             zone_inside: Vec::new(),
+            given_up: BTreeMap::new(),
         })
     }
 
@@ -293,6 +324,9 @@ impl TrafficAdapter {
             self.module.change().new_order(known.number, route)
         {
             known.pending = None;
+            // the module has started the new order: the route given up before has
+            // nothing beyond the robot held any more, so nothing waits for it
+            self.given_up.remove(&robot);
         }
     }
 
@@ -389,12 +423,85 @@ impl TrafficAdapter {
         }
     }
 
+    /// Free what the module holds of a route the controller gave up, once the robot is
+    /// proven not to drive it any more; the rest stays held. Two proofs, from the
+    /// robot's newest report `state`:
+    ///
+    /// - its `cancelOrder` is over ([`cancel_over`]): the robot is not driving, has
+    ///   nothing ahead, and stands on the node its state names as the last one. Its
+    ///   sign is that node, the module's own confirmation.
+    /// - a new order it refused and never took: the robot is not driving, has nothing
+    ///   ahead, stands on the order's first node, and its state names another order.
+    ///   The module's route is the refused order from node 0, so its sign is node 0.
+    ///
+    /// The refusal itself is not read again: an error in the state can be stale (a
+    /// repeated order id keeps the error of its earlier attempt). What is read is the
+    /// robot's newest report, made after the refusal the controller acted on.
+    fn settle(&mut self, controller: usize, state: &State) {
+        let Some(given) = self.given_up.get(&controller) else {
+            return;
+        };
+        let Some(Some(known)) = self.robots.get(controller) else {
+            self.given_up.remove(&controller);
+            return;
+        };
+        let number = known.number;
+        let Some(last) = state.route.last_node() else {
+            return;
+        };
+        // still driving, or with pieces ahead it is to drive: nothing is proven
+        if state.driving || !state.route.ahead().is_empty() {
+            return;
+        }
+        let cancel = format!("cancel-{}", given.order);
+        let sign = if cancel_over(state, &cancel) {
+            Some(last.step as usize)
+        } else if state.order_id.as_ref() != Some(&given.order) && last.node == given.start {
+            Some(0)
+        } else {
+            None
+        };
+        let Some(node) = sign else {
+            return;
+        };
+        let confirmed = Cancel {
+            finished: true,
+            nothing_left: true,
+            standing_on: Some(node),
+        };
+        // a sign the module cannot take (a node it is not between) holds on, as no
+        // proof was made
+        if let Ok(true) = self.module.change().cancelled(number, confirmed) {
+            self.given_up.remove(&controller);
+            // a new order waiting behind the cancel can start now
+            self.offer(controller);
+        }
+    }
+
     /// The controller's number of the robot the module numbers `number`.
     fn controller_of(&self, number: usize) -> Option<usize> {
         self.robots
             .iter()
             .position(|r| r.as_ref().is_some_and(|r| r.number == number))
     }
+}
+
+/// Whether the robot's cancel action `cancel` is over, as its state shows: `FINISHED`,
+/// or `FAILED` with `NO_ORDER_TO_CANCEL` naming it (the robot had no order to cancel).
+fn cancel_over(state: &State, cancel: &str) -> bool {
+    state.instant_actions.iter().any(|action| {
+        action.id.as_str() == cancel
+            && match action.status {
+                ActionStatus::Finished => true,
+                ActionStatus::Failed => state.errors.iter().any(|e| {
+                    matches!(e.kind, ErrorKind::Predefined(ErrorType::NoOrderToCancel))
+                        && e.references
+                            .iter()
+                            .any(|(key, value)| &**key == "actionId" && &**value == cancel)
+                }),
+                _ => false,
+            }
+    })
 }
 
 /// The pieces of the layout on which a robot of one type (`manufacturer`, `series`)
@@ -453,6 +560,12 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn cycle_start(&mut self, fleet: &Fleet) {
+        // a route given up is freed as soon as its robot's newest report proves it
+        for (robot, known) in fleet.robots.iter().enumerate() {
+            if self.given_up.contains_key(&robot) {
+                self.settle(robot, &known.report.state);
+            }
+        }
         let reports: Vec<Report> = self
             .robots
             .iter()
@@ -480,6 +593,9 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn place(&mut self, ask: &Ask) -> Release {
+        // a route given up before is proven over, if it is, before the new one waits
+        // behind it
+        self.settle(ask.robot, ask.state);
         let Some(route) = self.route(ask.robot, ask.route) else {
             return Release {
                 through: ask.released_through,
@@ -530,6 +646,51 @@ impl TrafficPolicy for TrafficAdapter {
         }
         let number = known.number;
         self.module.change().change_whole(number, route).is_ok()
+    }
+
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        plan: &Plan,
+        _released_through: usize,
+        order: Option<&OrderId>,
+    ) {
+        let Some(Some(known)) = self.robots.get_mut(robot) else {
+            return;
+        };
+        // the route was never placed in the module (a new order it did not start): it
+        // holds nothing, and what the module keeps stays as it is
+        if known.pending.take().is_some() {
+            return;
+        }
+        let number = known.number;
+        match order {
+            // never sent, so the robot has not driven it: what was released of it is
+            // free, from the node it starts on (where the module's route begins)
+            None => {
+                let never_sent = Cancel {
+                    finished: true,
+                    nothing_left: true,
+                    standing_on: Some(0),
+                };
+                let _ = self.module.change().cancelled(number, never_sent);
+            }
+            // the module's route is the given-up one: cut it where the robot has been
+            // released, and hold what was released until the robot is proven not to
+            // drive it (see `settle`)
+            Some(order) => {
+                self.module.change().cut_short(number);
+                if let Some(&start) = plan.nodes.first() {
+                    self.given_up.insert(
+                        robot,
+                        GivenUp {
+                            order: order.clone(),
+                            start,
+                        },
+                    );
+                }
+            }
+        }
     }
 
     fn idle(&mut self, robot: usize, node: NodeIdx) {
@@ -700,6 +861,7 @@ impl TrafficPolicy for TrafficAdapter {
             answered,
             zone_kept,
             zone_inside: _,
+            given_up,
         } = self;
         module.get().hash(&mut hasher);
         robots.hash(&mut hasher);
@@ -707,6 +869,11 @@ impl TrafficPolicy for TrafficAdapter {
         if !answered.is_empty() || !zone_kept.is_empty() {
             answered.hash(&mut hasher);
             zone_kept.hash(&mut hasher);
+        }
+        // (only what there is of routes given up: a run without refusals keeps its
+        // checksum)
+        if !given_up.is_empty() {
+            given_up.hash(&mut hasher);
         }
     }
 

@@ -47,7 +47,7 @@ use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::Hasher;
 
-use botsim_link::ids::RequestId;
+use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::message::Millis;
 use botsim_link::response::Grant;
 use botsim_link::state::State;
@@ -221,9 +221,17 @@ pub trait TrafficPolicy: Debug {
     /// The robot has done its route and stands on the last node.
     fn route_finished(&mut self, _robot: usize, _route: &Plan) {}
 
-    /// The route is given up (the robot refused the order or an update).
-    /// `released_through` is the last node it had been given.
-    fn route_dropped(&mut self, _robot: usize, _route: &Plan, _released_through: usize) {}
+    /// The route is given up (the robot refused the order or an update, or its
+    /// cancelling is over). `released_through` is the last node it had been given.
+    /// `order` is the order's id, or `None` if no message of the route was ever sent.
+    fn route_dropped(
+        &mut self,
+        _robot: usize,
+        _route: &Plan,
+        _released_through: usize,
+        _order: Option<&OrderId>,
+    ) {
+    }
 
     /// After all releases of the cycle (the baseline lets robots go first here).
     fn after_releases(&mut self, _fleet: &Fleet) {}
@@ -325,8 +333,14 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     fn route_finished(&mut self, robot: usize, route: &Plan) {
         (**self).route_finished(robot, route);
     }
-    fn route_dropped(&mut self, robot: usize, route: &Plan, released_through: usize) {
-        (**self).route_dropped(robot, route, released_through);
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        route: &Plan,
+        released_through: usize,
+        order: Option<&OrderId>,
+    ) {
+        (**self).route_dropped(robot, route, released_through, order);
     }
     fn after_releases(&mut self, fleet: &Fleet) {
         (**self).after_releases(fleet);

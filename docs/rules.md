@@ -1114,6 +1114,22 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   until the trip ends. The baseline's rules take every route. The traffic module
   takes it only if its first part can be placed
   ([its README](../crates/traffic/README.md)).
+- **Refused and cancelled orders under the traffic rules (step Z2).** The controller
+  gives a route up with `route_dropped`: a refused new order (the robot never took it),
+  a refused update (its `cancelOrder` is sent, and the route is given up once the robot
+  has stopped), or a route that could not be sent (no message; given with no order id).
+  The traffic module then keeps what was released of the route and holds it until the
+  robot is proven not to drive it. Freed beyond the node the robot stands on:
+  - a cancel that is over: `cancelOrder` FINISHED, or FAILED with NO_ORDER_TO_CANCEL,
+    with the robot not driving, standing on a node and nothing left of the order;
+  - a refused new order: the robot not driving, standing on the order's first node,
+    nothing left of the order, and its state naming another order;
+  - a route never sent: at once, since the robot has never driven it.
+  Until then nothing is freed, and a robot queued for it waits. The proof is made on the
+  robot's newest state, so a robot that is silent keeps what it holds. A new order
+  waiting behind a cancel starts when the cancel is proven over. The baseline's
+  reservations are given back at the give-up, as before. Each step of a refusal is
+  tested in `crates/server/tests/traffic_refusals.rs` and `traffic_zones.rs`.
 - Fixed with it: after a route without an action at its end (a trip to a charger or
   a parking place) the baseline kept the last edge and the node before it reserved
   for good; it now gives back everything behind the robot when a route is done.

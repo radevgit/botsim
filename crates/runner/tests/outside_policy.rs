@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
-use botsim_link::ids::{RequestId, ZoneId};
+use botsim_link::ids::{OrderId, RequestId, ZoneId};
 use botsim_link::response::Grant;
 use botsim_link::state::ZoneRequestType;
 use botsim_model::graph::NodeIdx;
@@ -102,7 +102,13 @@ impl TrafficPolicy for OneAtATime {
         self.keep_only(robot, &last);
     }
 
-    fn route_dropped(&mut self, robot: usize, _route: &Plan, _released_through: usize) {
+    fn route_dropped(
+        &mut self,
+        robot: usize,
+        _route: &Plan,
+        _released_through: usize,
+        _order: Option<&OrderId>,
+    ) {
         self.keep_only(robot, &[]);
     }
 
