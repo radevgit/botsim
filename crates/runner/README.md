@@ -23,7 +23,7 @@ The settings of a run are in the [scenario file](../scenario/README.md); the opt
 say what is written besides and what is replayed. The scenario's `policy` says who
 decides which robot may go: the [bundled baseline](../baseline/README.md)
 (`"baseline"`, the default) or the [traffic module](../traffic/README.md)
-(`"traffic"`; it does not answer RELEASE zone requests yet). How far ahead the
+(`"traffic"`; it answers RELEASE zone requests, since step Z1). How far ahead the
 traffic module takes routes is the scenario's `claim_horizon`.
 
 | Option | |

@@ -18,8 +18,11 @@
 //!   rule) or while the robot is **inside** the zone; once the robot has left it,
 //!   or no edge ahead enters it any more, the request is removed.
 //! - `requestId`s are unique per robot (`req-1`, `req-2`, …).
-//! - An edge **enters** a zone if it starts outside it and reaches it
-//!   ([`RobotZones::release_zones_entered`]); a straight edge is used.
+//! - An edge **enters** a zone if the path the robot drives on it (the edge's
+//!   trajectory for the robot's type, or the straight line) starts outside the zone
+//!   and reaches its inside or border ([`RobotZones::release_zones_entered_path`]).
+//!   For a straight edge that is the chord between its two nodes; a curved edge
+//!   enters a zone by its curve, not by its chord.
 //! - The requests are for the zones of the one zone set the robot has **enabled**.
 //!   A zone set sent to the robot is stored disabled until the `enableZoneSet`
 //!   instant action; [`Robot::set_zones`](crate::robot::Robot::set_zones) gives
@@ -63,6 +66,7 @@ use crate::order_route::PlanEdge;
 use crate::robot_zones::RobotZones;
 use botsim_model::errors::ErrorType;
 use botsim_model::graph::{EdgeIdx, Graph};
+use botsim_model::spec::RobotSpec;
 use botsim_model::zones::{AreaKind, LossBehavior};
 
 /// When a robot states the request for a zone it is about to enter.
@@ -128,15 +132,17 @@ impl ZoneRequester {
         self.entered.clear();
     }
 
-    /// Learn which zones the edges of an order (or update) enter.
-    pub fn learn_edges(&mut self, graph: &Graph, edges: &[PlanEdge]) {
+    /// Learn which zones the edges of an order (or update) enter, along the path
+    /// the robot of `spec` drives on each edge.
+    pub fn learn_edges(&mut self, graph: &Graph, spec: &RobotSpec, edges: &[PlanEdge]) {
         for e in edges {
             let Some(edge) = graph.edges.get(e.edge) else {
                 continue;
             };
             let (a, b) = (&graph.nodes[edge.start], &graph.nodes[edge.end]);
             let zones = if a.map == self.zones.map && b.map == self.zones.map {
-                self.zones.release_zones_entered((a.x, a.y), (b.x, b.y))
+                let path = graph.edge_path(e.edge, &spec.manufacturer, &spec.series_name);
+                self.zones.release_zones_entered_path(path.points())
             } else {
                 Vec::new()
             };

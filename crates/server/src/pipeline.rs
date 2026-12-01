@@ -51,7 +51,7 @@ use crate::doors::DoorDesk;
 use crate::fleet::{Cancelling, Fixed, OrderNotes, Outgoing, Reports, Sent, Tasks};
 use crate::lifts::{LiftDesk, LiftRobot};
 use crate::order_builder::{OrderHeader, Plan, build_order_with};
-use crate::policy::{ActiveRoute, Ask, Fleet, TrafficPolicy};
+use crate::policy::{ActiveRoute, Ask, Fleet, TrafficPolicy, ZoneWait};
 use crate::site::Site;
 
 /// What the steps that carry out work read.
@@ -687,7 +687,16 @@ pub(crate) fn held_back<P: TrafficPolicy>(
             let at = state.last_step() as usize;
             let rt = route.released_through;
             let plan = &route.route;
-            let (reason, blockers) = if at < rt {
+            // a zone the rules say holds it back is the reason; one that they say
+            // does not hold it (granted, or none) is no reason at all
+            let zone = policy.zone_wait(i, plan, at, rt);
+            let free = zone == ZoneWait::Free;
+            let (reason, blockers) = if let ZoneWait::Held(holders) = zone {
+                (WaitReason::Zone, holders)
+            } else if at < rt {
+                if free {
+                    return None;
+                }
                 let asks =
                     state.zone_requests.iter().flatten().any(|q| {
                         matches!(q.status, RequestStatus::Requested | RequestStatus::Queued)

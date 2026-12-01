@@ -139,8 +139,9 @@ cargo run --release -p botsim -- scenarios/mixed_fleet.toml
 ```
 
 The horizon is set there too, by `claim_horizon` and `claim_whole_stretches`. The
-example scenarios say `claim_horizon = 3`, except `ring_jobs.toml`, whose RELEASE
-zone the module does not answer.
+example scenarios say `claim_horizon = 3`, `ring_jobs.toml` among them. Its RELEASE zone
+is answered by the module under the traffic rules (step Z1): ring_jobs gives 29 of 35 jobs
+done with no horizon and with horizon 3, as without its zone.
 
 The adapter is [`server/src/traffic_policy.rs`](../server/src/traffic_policy.rs), behind the
 slot of the [fleet server](../server/README.md) for the traffic rules. It builds the conflict
@@ -176,8 +177,15 @@ released, does not count.
 - A head-on meeting on a single lane without a passing place is not prevented
   (`scenarios/corridor_deadlock.toml`).
 - **Adapter gaps:**
-  - RELEASE zones are not given to the module and zone requests are not answered: a scenario
-    with such zones stalls (`ring_jobs`: no job done, 29 of 35 without its zones).
+  - RELEASE zones are given to the module by the adapter (at start, per robot type, from the
+    path each edge is driven on and the nodes inside) and zone requests are answered from it
+    (step Z1; `zone_request` is the answer, `zone_holders` names the robots that keep a zone
+    from one). Still open: two robots already standing in one zone (T31), and zone types other
+    than RELEASE.
+  - A zone piece is held until the robot has left that piece, i.e. reached its end node, not
+    when it leaves the zone's border: an edge that touches a zone is held as a whole, so a robot
+    past the zone's border on such an edge still holds it, and a robot behind it waits longer
+    than it must. (Step Z1; the module stays on the safe side.)
   - Refused or cancelled orders are not passed on: what was released of such an order and
     not left stays held, also in the holder queries.
   - The controller can only be told nodes to keep clear of.

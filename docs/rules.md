@@ -535,9 +535,12 @@ each lift and door by its number.
   unique per robot (`req-1`, `req-2`, …), the `zoneId` and `zoneSetId`. A request
   is needed even when the edge is released. With zones loaded the state always
   has a `zoneRequests` array (empty if none); without zones it has none.
-- An edge **enters** a zone if it starts outside the zone and reaches its
-  inside or border (edges are straight). An edge that starts inside the zone, or
-  passes beside it, does not enter it. Only RELEASE zones are requested.
+- An edge **enters** a zone if the path the robot drives on it starts outside the
+  zone and reaches its inside or border. That path is the edge's trajectory for the
+  robot's type, or the straight line between its two nodes where there is none
+  (**I77**, Q532: a curved edge is judged by its curve, not by the chord between
+  its nodes; a straight edge is judged as before). An edge that starts inside the
+  zone, or passes beside it, does not enter it. Only RELEASE zones are requested.
   All zone sets count as enabled from the start.
 - **When to request** (**S41**; the standard leaves it to the robot, so it is a
   setting per robot group, `zone_requests` in `[[robot]]`; a real fleet contains
@@ -1166,7 +1169,17 @@ gets); the `botsim` command chooses by the scenario's `policy`.
     and who causes it (`World::publish_held_back`):
     - *zone:* released road ahead, a RELEASE zone request not granted; the robots
       with a grant for that zone and those standing inside it
-      (`TrafficPolicy::zone_blockers`);
+      (`TrafficPolicy::zone_blockers`). Under the traffic rules (step Z1) a robot
+      standing still before the edge that enters a zone is held by the zone when the
+      rules say so (`TrafficPolicy::zone_wait`, I80): the edge's zone is not granted
+      to it and other robots hold pieces inside it, and no road reason names another
+      robot instead (then *release*, as below). The blockers are then the robots that
+      hold pieces inside the zone. A granted robot is held by no zone. Under the
+      default request timing (OnRelease) the traffic rules show a robot held by a zone
+      as *zone*, while the baseline shows such a wait as *release* (observed on
+      `ring_jobs`: the baseline's waits are 594 s release and 0 s zone; the traffic
+      rules' are 3,112 robot-cycles of zone (about 156 s in all), the rest release): zone-wait
+      totals of the two rules are not comparable under that timing;
     - at the end of the released route with more to go: *lift* or *door* if another
       robot owns the one needed there, else *release*, with the policy's holder
       query (`TrafficPolicy::blocker`; the baseline names the first of: the holder

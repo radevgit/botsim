@@ -62,7 +62,7 @@ use std::hash::{Hash, Hasher};
 use crate::graph::{BadProgress, Before, OrderGraph, Pass, Refused};
 use crate::groups::{Against, Route, UnknownName, group_where};
 use crate::retry::Failed;
-use crate::spots::{Piece, Spots};
+use crate::spots::{Piece, SetupError, Spots};
 
 #[cfg(test)]
 pub(crate) mod by_loop;
@@ -859,6 +859,37 @@ impl Traffic {
         } else {
             ZoneAnswer::Queued
         })
+    }
+
+    /// Add a RELEASE zone (see [`Spots::add_zone`]), before any route is taken.
+    pub fn add_zone(
+        &mut self,
+        zone_set_id: &str,
+        zone_id: &str,
+        inside: &BTreeMap<String, Vec<Piece>>,
+    ) -> Result<(), SetupError> {
+        self.spots.add_zone(zone_set_id, zone_id, inside)?;
+        self.changes += 1;
+        Ok(())
+    }
+
+    /// The robots other than `robot` that hold a piece inside the zone, for any
+    /// robot type: the robots that keep the zone from it. Lowest number first.
+    /// `None` for an unknown zone.
+    pub fn zone_holders(
+        &self,
+        robot: usize,
+        zone_set_id: &str,
+        zone_id: &str,
+    ) -> Option<Vec<usize>> {
+        let inside = self.spots.zone(zone_set_id, zone_id)?;
+        let pieces: BTreeSet<&Piece> = inside.values().flatten().collect();
+        Some(
+            (0..self.watched.routes.len())
+                .filter(|&other| other != robot)
+                .filter(|&other| self.watched.held(other).any(|p| pieces.contains(p)))
+                .collect(),
+        )
     }
 
     /// The holder query: the robot that holds this node or edge, which is released
@@ -2262,6 +2293,46 @@ mod tests {
 
         assert_eq!(t.change(0, route(&to_r)), Ok(()));
         assert_eq!(t.release(0, 2), released(2, None));
+    }
+
+    #[test]
+    fn zone_holders_name_the_others_that_hold_a_piece_inside_the_zone() {
+        let a = ["A0", "A1", "A2", "A3"];
+        let b = ["B0", "B1", "B2", "B3"];
+        let inside = BTreeMap::from([(
+            SMALL.to_string(),
+            vec![
+                node("A1"),
+                edge("A1-A2"),
+                node("A2"),
+                node("B1"),
+                edge("B1-B2"),
+                node("B2"),
+            ],
+        )]);
+        // the zone is added to the traffic module itself, before any route
+        let mut t = Traffic::new(Spots::new(&layout(&[&a, &b]), &empty_map()).expect("setup"));
+        assert_eq!(t.add_zone("S", "Z", &inside), Ok(()));
+        assert!(
+            t.add_zone("S", "Z", &inside).is_err(),
+            "a zone is added once"
+        );
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert_eq!(t.add(route(&b)), Ok(1));
+        assert_eq!(
+            t.zone_holders(0, "S", "Z"),
+            Some(vec![]),
+            "nobody holds it yet"
+        );
+        // b is released into the zone: a waits for b, and b is what keeps a out
+        assert_eq!(t.release(1, 3), released(3, None));
+        assert_eq!(t.zone_holders(0, "S", "Z"), Some(vec![1]));
+        assert_eq!(
+            t.zone_holders(1, "S", "Z"),
+            Some(vec![]),
+            "not the robot itself"
+        );
+        assert_eq!(t.zone_holders(0, "S", "Unknown"), None, "an unknown zone");
     }
 
     #[test]

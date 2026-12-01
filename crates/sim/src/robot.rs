@@ -435,7 +435,7 @@ impl Robot {
         }
         let mut zr = ZoneRequester::new(self.zone_sets[i].zones.clone(), self.zone_timing);
         // the edges of an order that is under way count for the new zones too
-        zr.learn_edges(graph, &self.driver.progress().remaining_edges);
+        zr.learn_edges(graph, &self.spec, &self.driver.progress().remaining_edges);
         self.zone_requests = Some(zr);
         self.update_zone_requests();
         true
@@ -757,7 +757,7 @@ impl Robot {
                     self.errors.clear();
                     if let Some(zr) = self.zone_requests.as_mut() {
                         zr.forget_edges();
-                        zr.learn_edges(graph, &route.plan_edges);
+                        zr.learn_edges(graph, &self.spec, &route.plan_edges);
                     }
                     self.update_zone_requests();
                     Reception::Accepted
@@ -803,7 +803,7 @@ impl Robot {
             Ok(()) => {
                 self.errors.clear();
                 if let Some(zr) = self.zone_requests.as_mut() {
-                    zr.learn_edges(graph, &route.plan_edges);
+                    zr.learn_edges(graph, &self.spec, &route.plan_edges);
                 }
                 self.update_zone_requests();
                 Reception::Accepted

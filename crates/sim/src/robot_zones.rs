@@ -12,7 +12,7 @@ use botsim_link::ids::{ZoneId, ZoneSetId};
 use botsim_link::zone_set::{ZoneKind, ZoneSet};
 use botsim_model::graph::{Graph, MapIdx};
 use botsim_model::zones::{
-    AreaKind, Parameter, ZoneError, Zones, check_zone, contains_point, enters,
+    AreaKind, Parameter, ZoneError, Zones, check_zone, contains_point, enters, enters_path,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +100,16 @@ impl RobotZones {
         (0..self.zones.len())
             .filter(|&i| matches!(self.zones[i].kind, AreaKind::Release { .. }))
             .filter(|&i| enters(&self.zones[i].corners, a, b))
+            .collect()
+    }
+
+    /// The `RELEASE` zones that a path **enters**, given by its corner points in
+    /// order (the path the robot drives on an edge): see [`enters_path`]. For a
+    /// straight edge the same as [`RobotZones::release_zones_entered`].
+    pub fn release_zones_entered_path(&self, points: &[(f64, f64)]) -> Vec<usize> {
+        (0..self.zones.len())
+            .filter(|&i| matches!(self.zones[i].kind, AreaKind::Release { .. }))
+            .filter(|&i| enters_path(&self.zones[i].corners, points))
             .collect()
     }
 }

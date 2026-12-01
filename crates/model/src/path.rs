@@ -241,6 +241,12 @@ impl Path {
         self.pts.len() == 2
     }
 
+    /// The corner points of the path, in order: a robot on it is on one of the
+    /// straight pieces between them (see [`Path::point_at`]).
+    pub fn points(&self) -> &[(f64, f64)] {
+        &self.pts
+    }
+
     /// The direction the path starts in, and the direction it ends in (radians).
     pub fn end_directions(&self) -> (f64, f64) {
         self.ends

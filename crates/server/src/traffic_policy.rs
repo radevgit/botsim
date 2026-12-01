@@ -54,24 +54,35 @@
 //! same table: for each robot the nodes and edges it holds, in index order. Robots
 //! that hold nothing are left out, as for the baseline. Nothing is changed by asking.
 //!
-//! Built so far: plain job runs. Not yet: routes that are given up (cancel) and RELEASE
-//! zones (no request is answered).
+//! **RELEASE zones.** The site's RELEASE zones are given to the module at the start,
+//! as the pieces (nodes and edges) on which a robot of each type is inside a zone:
+//! a node whose point is inside, an edge whose driven path has a point inside
+//! (border included), the path being the one the simulated robot follows for its
+//! type. A zone request is answered by the module ([`Traffic::zone_request`]):
+//! GRANTED once while a piece of the zone is released to the robot and not left,
+//! else QUEUED once. Nothing is rejected or revoked. A robot that waits for a zone
+//! is shown the robots that hold a piece inside it ([`TrafficPolicy::zone_blockers`]).
+//!
+//! Built so far: plain job runs. Not yet: routes that are given up (cancel).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 
-use botsim_link::ids::OrderId;
-use botsim_model::graph::{EdgeIdx, NodeIdx};
+use botsim_link::ids::{OrderId, RequestId};
+use botsim_link::response::Grant;
+use botsim_link::state::{RequestStatus, ZoneRequestType};
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::reservation::Reservation;
+use botsim_model::zones::{AreaKind, Zones, contains_point, touches};
 use botsim_space::{MapOptions, TypeRef};
-use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic};
+use botsim_traffic::{NotAdded, Piece, Report, Route, Spots, Traffic, ZoneAnswer as Answer};
 use vdma_lif::Lif;
 
 /// How far ahead the module takes routes.
 pub use botsim_traffic::Claims;
 
 use crate::order_builder::Plan;
-use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer};
+use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer, ZoneWait};
 
 /// The module and what is kept of its holders: the two are apart from the rest so
 /// that the module can be changed only through [`Module::change`](module::Module::change),
@@ -144,6 +155,19 @@ pub struct TrafficAdapter {
     types: Vec<String>,
     /// By controller number; `None` for a robot the module does not have.
     robots: Vec<Option<Robot>>,
+    /// The robot types of the conflict map: name, manufacturer and series (the
+    /// path a robot of the type drives on an edge comes from these).
+    specs: Vec<(String, String, String)>,
+    /// The zone set of the site, if it has RELEASE zones in the module.
+    zone_set: Option<String>,
+    /// The answers sent last, by robot and request: GRANTED or QUEUED.
+    answered: BTreeMap<(usize, RequestId), Grant>,
+    /// By controller number: the robots that keep the zone of a waiting robot out,
+    /// at the last answer.
+    zone_kept: BTreeMap<usize, Vec<usize>>,
+    /// The RELEASE zones given to the module, by zone id: the pieces inside each,
+    /// by robot type name.
+    zone_inside: Vec<(String, BTreeMap<String, BTreeSet<Piece>>)>,
 }
 
 /// What the adapter knows of a robot of the module.
@@ -178,6 +202,10 @@ impl TrafficAdapter {
         let map = botsim_space::compute(lif, &named, options)
             .ok_or("no conflict map: the layout cannot be turned into a graph")?;
         let spots = Spots::new(lif, &map).map_err(|e| e.to_string())?;
+        let specs = named
+            .iter()
+            .map(|t| (t.name.clone(), t.manufacturer.clone(), t.series.clone()))
+            .collect();
         Ok(TrafficAdapter {
             module: Module::new(Traffic::new(spots)),
             nodes: Vec::new(),
@@ -187,6 +215,11 @@ impl TrafficAdapter {
             edge_index: BTreeMap::new(),
             types: Vec::new(),
             robots: Vec::new(),
+            specs,
+            zone_set: None,
+            answered: BTreeMap::new(),
+            zone_kept: BTreeMap::new(),
+            zone_inside: Vec::new(),
         })
     }
 
@@ -319,6 +352,87 @@ impl TrafficAdapter {
     }
 }
 
+impl TrafficAdapter {
+    /// Give the module the site's RELEASE zones: for each zone and robot type, the
+    /// pieces on which a robot of that type is inside it ([`inside_pieces`]).
+    fn add_zones(&mut self, graph: &Graph, zones: Option<&Zones>) {
+        let Some(zones) = zones else {
+            return;
+        };
+        self.zone_set = Some(zones.zone_set_id.clone());
+        for area in zones.areas() {
+            if !matches!(area.kind, AreaKind::Release { .. }) {
+                continue;
+            }
+            let inside: BTreeMap<String, Vec<Piece>> = self
+                .specs
+                .iter()
+                .map(|(name, manufacturer, series)| {
+                    let pieces =
+                        inside_pieces(graph, zones.map, &area.corners, manufacturer, series);
+                    (name.clone(), pieces)
+                })
+                .collect();
+            // It cannot fail here: the names are the map's own robot types, the pieces
+            // are the layout's (the same as the graph's), and `Zones::new` has checked
+            // the zone ids to be unique. The check is kept for a change of those.
+            let added = self
+                .module
+                .change()
+                .add_zone(&zones.zone_set_id, &area.id, &inside);
+            debug_assert!(added.is_ok(), "zone {}: {added:?}", area.id);
+            let inside = inside
+                .into_iter()
+                .map(|(name, pieces)| (name, pieces.into_iter().collect()))
+                .collect();
+            self.zone_inside.push((area.id.clone(), inside));
+        }
+    }
+
+    /// The controller's number of the robot the module numbers `number`.
+    fn controller_of(&self, number: usize) -> Option<usize> {
+        self.robots
+            .iter()
+            .position(|r| r.as_ref().is_some_and(|r| r.number == number))
+    }
+}
+
+/// The pieces of the layout on which a robot of one type (`manufacturer`, `series`)
+/// is inside the zone with these corners on map `map`: a node whose point is inside
+/// (border included), and an edge whose driven path has a point inside. The path is
+/// the one the simulated robot follows on the edge, so this is the simulator's own
+/// membership, not an estimate.
+fn inside_pieces(
+    graph: &Graph,
+    map: usize,
+    corners: &[(f64, f64)],
+    manufacturer: &str,
+    series: &str,
+) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for node in &graph.nodes {
+        if node.map == map && contains_point(corners, node.x, node.y) {
+            pieces.push(Piece::Node(node.id.clone()));
+        }
+    }
+    for (index, edge) in graph.edges.iter().enumerate() {
+        // (an edge with an end on another map is tested too: a superset)
+        let (start, end) = (&graph.nodes[edge.start], &graph.nodes[edge.end]);
+        if start.map != map && end.map != map {
+            continue;
+        }
+        let path = graph.edge_path(index, manufacturer, series);
+        if path
+            .points()
+            .windows(2)
+            .any(|w| touches(corners, w[0], w[1]))
+        {
+            pieces.push(Piece::Edge(edge.id.clone()));
+        }
+    }
+    pieces
+}
+
 impl TrafficPolicy for TrafficAdapter {
     fn start(&mut self, setup: &Setup) {
         let graph = setup.graph;
@@ -335,6 +449,7 @@ impl TrafficPolicy for TrafficAdapter {
             .map(|r| setup.types.get(r.type_idx).cloned().unwrap_or_default())
             .collect();
         self.robots = setup.robots.iter().map(|_| None).collect();
+        self.add_zones(graph, setup.zones);
     }
 
     fn cycle_start(&mut self, fleet: &Fleet) {
@@ -429,8 +544,143 @@ impl TrafficPolicy for TrafficAdapter {
         }
     }
 
-    fn zone_answers(&mut self, _fleet: &Fleet) -> Vec<ZoneAnswer> {
-        Vec::new()
+    fn zone_answers(&mut self, fleet: &Fleet) -> Vec<ZoneAnswer> {
+        let Some(set) = self.zone_set.clone() else {
+            return Vec::new();
+        };
+        let mut answers = Vec::new();
+        // the requests still stated, by robot and request id
+        let mut live: BTreeSet<(usize, RequestId)> = BTreeSet::new();
+        for (i, known) in fleet.robots.iter().enumerate() {
+            if !known.new {
+                // not answered, and what it was answered stays as it is
+                live.extend(self.answered.keys().filter(|(r, _)| *r == i).cloned());
+                continue;
+            }
+            self.zone_kept.remove(&i);
+            let Some(Some(robot)) = self.robots.get(i) else {
+                continue;
+            };
+            let number = robot.number;
+            for q in known.report.state.zone_requests.iter().flatten() {
+                if q.kind != ZoneRequestType::Access || q.zone_set.as_str() != set {
+                    continue;
+                }
+                let key = (i, q.id.clone());
+                live.insert(key.clone());
+                if !matches!(q.status, RequestStatus::Requested | RequestStatus::Queued) {
+                    continue;
+                }
+                let zone = q.zone.as_str();
+                match self.module.get().zone_request(number, &set, zone) {
+                    Some(Answer::Granted) => {
+                        if self.answered.get(&key) != Some(&Grant::Granted) {
+                            self.answered.insert(key, Grant::Granted);
+                            answers.push(ZoneAnswer {
+                                robot: i,
+                                request_id: q.id.clone(),
+                                grant: Grant::Granted,
+                            });
+                        }
+                    }
+                    Some(Answer::Queued) => {
+                        let kept = self
+                            .module
+                            .get()
+                            .zone_holders(number, &set, zone)
+                            .unwrap_or_default();
+                        let kept: Vec<usize> = kept
+                            .into_iter()
+                            .filter_map(|n| self.controller_of(n))
+                            .collect();
+                        self.zone_kept.insert(i, kept);
+                        if q.status == RequestStatus::Requested && !self.answered.contains_key(&key)
+                        {
+                            self.answered.insert(key, Grant::Queued);
+                            answers.push(ZoneAnswer {
+                                robot: i,
+                                request_id: q.id.clone(),
+                                grant: Grant::Queued,
+                            });
+                        }
+                    }
+                    // a zone the module does not have: nothing is answered
+                    None => {}
+                }
+            }
+        }
+        self.answered.retain(|key, _| live.contains(key));
+        answers
+    }
+
+    fn zone_blockers(&self, robot: usize) -> Vec<usize> {
+        self.zone_kept.get(&robot).cloned().unwrap_or_default()
+    }
+
+    fn zone_wait(
+        &self,
+        robot: usize,
+        route: &Plan,
+        at: usize,
+        released_through: usize,
+    ) -> ZoneWait {
+        let Some(Some(known)) = self.robots.get(robot) else {
+            return ZoneWait::Unknown;
+        };
+        let (Some(set), Some(type_name)) = (self.zone_set.as_ref(), self.types.get(robot)) else {
+            return ZoneWait::Unknown;
+        };
+        // the edge it drives next, if that is inside a zone
+        let Some(&edge) = route.edges.get(at) else {
+            return ZoneWait::Free;
+        };
+        let piece = Piece::Edge(self.edges[edge].0.clone());
+        let traffic = self.module.get();
+        // every zone the edge is inside: the robot may drive it only when each of
+        // them is granted to it, so one that is queued holds it back
+        let queued: Vec<&String> = self
+            .zone_inside
+            .iter()
+            .filter(|(_, inside)| {
+                inside
+                    .get(type_name)
+                    .is_some_and(|pieces| pieces.contains(&piece))
+            })
+            .filter(|(zone, _)| {
+                traffic.zone_request(known.number, set, zone)
+                    == Some(botsim_traffic::ZoneAnswer::Queued)
+            })
+            .map(|(zone, _)| zone)
+            .collect();
+        if queued.is_empty() {
+            return ZoneWait::Free;
+        }
+        // the robots holding a piece inside any of them
+        let holders: Vec<usize> = queued
+            .iter()
+            .flat_map(|zone| {
+                traffic
+                    .zone_holders(known.number, set, zone)
+                    .unwrap_or_default()
+            })
+            .collect::<BTreeSet<usize>>()
+            .into_iter()
+            .filter_map(|n| self.controller_of(n))
+            .collect();
+        // the road holds it too: its reason is the road's (a robot that holds the next
+        // node, or keeps the way, and is not a holder of the zone)
+        if released_through == at
+            && self
+                .blocker(robot, route, released_through)
+                .is_some_and(|road| !holders.contains(&road))
+        {
+            return ZoneWait::Unknown;
+        }
+        if holders.is_empty() {
+            ZoneWait::Unknown
+        } else {
+            ZoneWait::Held(holders)
+        }
     }
 
     fn checksum(&self, mut hasher: &mut dyn Hasher) {
@@ -445,9 +695,19 @@ impl TrafficPolicy for TrafficAdapter {
             edge_index: _,
             types: _,
             robots,
+            specs: _,
+            zone_set: _,
+            answered,
+            zone_kept,
+            zone_inside: _,
         } = self;
         module.get().hash(&mut hasher);
         robots.hash(&mut hasher);
+        // (only what there is of zones: a run without zones keeps its checksum)
+        if !answered.is_empty() || !zone_kept.is_empty() {
+            answered.hash(&mut hasher);
+            zone_kept.hash(&mut hasher);
+        }
     }
 
     fn node_holder(&self, node: NodeIdx) -> Option<usize> {

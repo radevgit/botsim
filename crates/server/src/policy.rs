@@ -151,6 +151,18 @@ pub struct Reroute {
     pub avoid: HashSet<NodeIdx>,
 }
 
+/// What the rules say of a RELEASE zone that holds a robot back (see
+/// [`TrafficPolicy::zone_wait`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ZoneWait {
+    /// The robot is held back by the zone, which these robots hold.
+    Held(Vec<usize>),
+    /// No zone holds the robot back.
+    Free,
+    /// The rules do not say: the state decides.
+    Unknown,
+}
+
 /// One answer to a RELEASE zone request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZoneAnswer {
@@ -253,6 +265,22 @@ pub trait TrafficPolicy: Debug {
         Vec::new()
     }
 
+    /// Whether a RELEASE zone holds `robot` back, which stands at node `at` of
+    /// `route` with the robot released up to `released_through`: the edge it drives
+    /// next enters a zone it has not been granted, which others hold
+    /// ([`ZoneWait::Held`]); it is granted, or no zone holds it ([`ZoneWait::Free`]);
+    /// or the rules do not say ([`ZoneWait::Unknown`], the default: the waits are
+    /// those held back by the state). Only reports: it changes nothing.
+    fn zone_wait(
+        &self,
+        _robot: usize,
+        _route: &Plan,
+        _at: usize,
+        _released_through: usize,
+    ) -> ZoneWait {
+        ZoneWait::Unknown
+    }
+
     /// Write everything the policy keeps that can change from cycle to cycle into
     /// `hasher`, in an order that does not depend on chance (no iteration over a
     /// hashed collection), so that a replay can tell where two runs part (see
@@ -323,6 +351,15 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn zone_blockers(&self, robot: usize) -> Vec<usize> {
         (**self).zone_blockers(robot)
+    }
+    fn zone_wait(
+        &self,
+        robot: usize,
+        route: &Plan,
+        at: usize,
+        released_through: usize,
+    ) -> ZoneWait {
+        (**self).zone_wait(robot, route, at, released_through)
     }
     fn checksum(&self, hasher: &mut dyn Hasher) {
         (**self).checksum(hasher);

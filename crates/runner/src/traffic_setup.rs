@@ -109,14 +109,8 @@ mod tests {
                 continue;
             }
             let scenario = Scenario::load(&path).expect("scenario");
-            // ring_jobs has a RELEASE zone, which the module does not answer
-            let horizon = if path.ends_with("ring_jobs.toml") {
-                None
-            } else {
-                NonZeroUsize::new(3)
-            };
             let said = Claims {
-                horizon,
+                horizon: NonZeroUsize::new(3),
                 whole_stretches: false,
             };
             assert_eq!(claims(&scenario), Ok(said), "{}", path.display());

@@ -226,6 +226,19 @@ pub fn enters(corners: &[(f64, f64)], a: (f64, f64), b: (f64, f64)) -> bool {
     entered(corners, a, b)
 }
 
+/// Does a path, given by its corner points in order, enter the polygon: its first
+/// point is outside, and some piece of the path reaches the inside or the border?
+/// For a straight path (two points) the same as [`enters`].
+pub fn enters_path(corners: &[(f64, f64)], points: &[(f64, f64)]) -> bool {
+    match points.first() {
+        Some(&first) => {
+            !contains_point(corners, first.0, first.1)
+                && points.windows(2).any(|w| touches(corners, w[0], w[1]))
+        }
+        None => false,
+    }
+}
+
 /// A corner of a polygon, in either form.
 trait Corner {
     fn point(&self) -> (f64, f64);
@@ -351,6 +364,16 @@ fn entered<C: Corner>(v: &[C], a: (f64, f64), b: (f64, f64)) -> bool {
     }
     let n = v.len();
     inside(v, b.0, b.1) || (0..n).any(|k| segments_meet(a, b, v[k].point(), v[(k + 1) % n].point()))
+}
+
+/// Does the straight piece from `a` to `b` have a point inside the polygon (or on
+/// its border)? The same rule as [`contains_point`]: a piece that only touches the
+/// border counts.
+pub fn touches(corners: &[(f64, f64)], a: (f64, f64), b: (f64, f64)) -> bool {
+    inside(corners, a.0, a.1) || inside(corners, b.0, b.1) || {
+        let n = corners.len();
+        (0..n).any(|k| segments_meet(a, b, corners[k], corners[(k + 1) % n]))
+    }
 }
 
 /// Point in polygon by ray casting; a point on the border counts as inside.

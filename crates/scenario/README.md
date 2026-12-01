@@ -28,7 +28,7 @@ Examples are in [scenarios/](../../scenarios).
 | `start_time` | required | UTC, like `2026-11-20T10:00:00Z` |
 | `lif` | required | the LIF layout file |
 | `zone_set` | none | VDA 5050 zone set (the `zoneSet` object or a whole message) |
-| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it does not answer RELEASE zone requests yet). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
+| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it answers RELEASE zone requests, since step Z1). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
 | `deadlock_timeout` | 30 | seconds a ring of waiting robots must last |
 | `safety_stop` | true | robots brake for robots ahead |
 | `drive_through_nodes` | true | no stop at a node where it is not needed |
