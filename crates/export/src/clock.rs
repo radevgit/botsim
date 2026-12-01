@@ -29,14 +29,17 @@ const TEXT_SIZE: f32 = 0.035;
 const MARGIN: f32 = 0.03;
 /// Space between the text and the edge of its plate, as a share of the text size.
 const PADDING: f32 = 0.4;
-const TEXT: Rgb = [0x37, 0x41, 0x51];
+/// The colour of the clock's text and digits, on its plate.
+pub const CLOCK_TEXT: Rgb = [0x37, 0x41, 0x51];
+/// The colour of the segments that are not lit (the digits' unlit parts), on the plate.
+pub const CLOCK_UNLIT: Rgb = [0xD8, 0xDC, 0xE2];
 /// The name in the corner of every frame; a little smaller and lighter than the
 /// clock.
 pub const BRAND: &str = "botsim";
 const BRAND_SIZE: f32 = 0.028;
 const BRAND_TEXT: Rgb = [0x6B, 0x72, 0x80];
 /// The plate behind the text: the background colour, mostly opaque.
-const PLATE_ALPHA: u8 = 217;
+pub const CLOCK_PLATE_ALPHA: u8 = 217;
 
 /// Draws the label.
 pub struct Clock {
@@ -107,12 +110,16 @@ impl Clock {
 
     /// Size of the plate around `text` at a text size.
     fn plate_size(&self, text: &str, size: f32) -> (f32, f32) {
+        self.plate_size_padded(text, size, size * PADDING)
+    }
+
+    /// Size of the plate around `text` at a text size, with a padding of `pad` pixels.
+    fn plate_size_padded(&self, text: &str, size: f32, pad: f32) -> (f32, f32) {
         let scaled = self.font.as_scaled(PxScale::from(size));
         let text_width: f32 = text
             .chars()
             .map(|c| scaled.h_advance(scaled.glyph_id(c)))
             .sum();
-        let pad = size * PADDING;
         (text_width + 2.0 * pad, scaled.height() + 2.0 * pad)
     }
 
@@ -120,7 +127,7 @@ impl Clock {
     pub fn draw(&self, pixmap: &mut Pixmap, left: f32, seconds: f64) {
         let size = (pixmap.height() as f32 * TEXT_SIZE).max(6.0);
         let (x, y, ..) = self.area(left, pixmap.height(), seconds);
-        self.draw_text(pixmap, &Clock::text(seconds), (x, y), size, TEXT);
+        self.draw_text(pixmap, &Clock::text(seconds), (x, y), size, CLOCK_TEXT);
     }
 
     /// Draw the name `botsim` at the bottom of the picture, its right edge at `right`.
@@ -130,26 +137,59 @@ impl Clock {
         self.draw_text(pixmap, BRAND, (x, y), size, BRAND_TEXT);
     }
 
+    /// The plate of the botsim name for an image of this height: in the bottom left corner,
+    /// its left edge and its bottom at the margin, inside the bottom strip (its size is
+    /// `name_metrics`: the usual one, or smaller where the font would not fit the strip).
+    pub fn brand_area_left(&self, image_height: u32) -> (f32, f32, f32, f32) {
+        let (size, pad) = self.name_metrics(image_height);
+        let (w, h) = self.plate_size_padded(BRAND, size, pad);
+        let margin = image_height as f32 * STRIP_MARGIN;
+        (margin, image_height as f32 - margin - h, w, h)
+    }
+
+    /// The text size and the padding of the name in the digital layout. The size is the
+    /// name's usual one, or smaller where the plate would not fit in the bottom strip with
+    /// the font's line height.
+    fn name_metrics(&self, image_height: u32) -> (f32, f32) {
+        let height = image_height as f32;
+        let pad = height * STRIP_PAD;
+        let wanted = (height * BRAND_SIZE).max(6.0);
+        // the plate's height grows with the size: the line height of one pixel of size
+        let line = self.font.as_scaled(PxScale::from(1.0)).height();
+        let room = height * (STRIP - STRIP_MARGIN) - 2.0 * pad;
+        let fitting = room / line.max(f32::MIN_POSITIVE);
+        (wanted.min(fitting).max(1.0), pad)
+    }
+
+    /// Draw the name `botsim` on the plate whose top-left corner is at `(x, y)`, the size
+    /// of the picture and the digital layout (see [`Clock::brand_area_left`]).
+    pub fn draw_brand_at(&self, pixmap: &mut Pixmap, (x, y): (f32, f32)) {
+        let (size, pad) = self.name_metrics(pixmap.height());
+        self.draw_text_padded(pixmap, BRAND, (x, y), size, pad, BRAND_TEXT);
+    }
+
     /// Text on a plate; `(x, y)` is the top-left corner of the plate.
     fn draw_text(&self, pixmap: &mut Pixmap, text: &str, (x, y): (f32, f32), size: f32, c: Rgb) {
+        self.draw_text_padded(pixmap, text, (x, y), size, size * PADDING, c);
+    }
+
+    /// Text on a plate with a padding of `pad` pixels; `(x, y)` is the top-left corner of the
+    /// plate.
+    fn draw_text_padded(
+        &self,
+        pixmap: &mut Pixmap,
+        text: &str,
+        (x, y): (f32, f32),
+        size: f32,
+        pad: f32,
+        c: Rgb,
+    ) {
         let scale = PxScale::from(size);
         let scaled = self.font.as_scaled(scale);
-        let (w, h) = self.plate_size(text, size);
+        let (w, h) = self.plate_size_padded(text, size, pad);
 
-        if let Some(rect) = Rect::from_xywh(x, y, w, h) {
-            let mut paint = Paint::default();
-            let [r, g, b] = palette::BACKGROUND;
-            paint.set_color(Color::from_rgba8(r, g, b, PLATE_ALPHA));
-            pixmap.fill_path(
-                &PathBuilder::from_rect(rect),
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
+        fill_rect(pixmap, [x, y, w, h], plate_colour());
 
-        let pad = size * PADDING;
         let baseline = y + pad + scaled.ascent();
         let mut caret = x + pad;
         for ch in text.chars() {
@@ -165,6 +205,331 @@ impl Clock {
                 });
             }
         }
+    }
+}
+
+// The digital clock. Its shapes are measured from the reference image (variant B of the
+// preview the user chose). All lengths are in digit heights: a digit is `DIGIT_WIDTH`
+// wide and 1 high, and its origin is the top-left corner.
+
+/// The width of a digit.
+const DIGIT_WIDTH: f32 = 0.60;
+/// The thickness of a segment.
+const SEGMENT_THICKNESS: f32 = 0.11;
+/// Each side of a corner of a segment is cut back by this much (the diagonal cut).
+const CORNER_CUT: f32 = 0.020;
+/// The small offset of the middle segment and of the uprights at their junction.
+const JOINT: f32 = 0.006;
+/// The offset that closes the junction of the upper uprights and the middle segment.
+const JOINT_OFFSET: f32 = 0.029;
+/// The room between two digits.
+const DIGIT_SPACE: f32 = 0.23;
+/// The room between a colon and a digit, on each side of the colon.
+const COLON_SPACE: f32 = 0.15;
+/// The text of a time that is not a time (see [`digital_text`]).
+const NO_TIME: &str = "--:--:--";
+
+/// The text of the digital clock for a simulated time: `hh:mm:ss`, two digits each,
+/// whole seconds (a second shows once it has fully passed). The hour field grows beyond
+/// 99 hours. A time that is negative, not a number or infinite shows as `--:--:--`.
+pub fn digital_text(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return NO_TIME.to_string();
+    }
+    // (a time too large for a u64 saturates: a huge hour field, not a panic)
+    let total = seconds.floor() as u64;
+    format!(
+        "{:02}:{:02}:{:02}",
+        total / 3600,
+        (total / 60) % 60,
+        total % 60
+    )
+}
+
+/// The lit segments of a character, in the order a (top), b (top right), c (bottom
+/// right), d (bottom), e (bottom left), f (top left), g (middle). A digit has the
+/// segments of the seven-segment display; `-` is the middle segment alone; any other
+/// character has none.
+pub fn segments(c: char) -> [bool; 7] {
+    match c {
+        '0' => [true, true, true, true, true, true, false],
+        '1' => [false, true, true, false, false, false, false],
+        '2' => [true, true, false, true, true, false, true],
+        '3' => [true, true, true, true, false, false, true],
+        '4' => [false, true, true, false, false, true, true],
+        '5' => [true, false, true, true, false, true, true],
+        '6' => [true, false, true, true, true, true, true],
+        '7' => [true, true, true, false, false, false, false],
+        '8' => [true; 7],
+        '9' => [true, true, true, true, false, true, true],
+        '-' => [false, false, false, false, false, false, true],
+        _ => [false; 7],
+    }
+}
+
+/// One part of the digital clock: a polygon (its corners `[x, y]` in pixels, in order)
+/// and whether it is lit (drawn in [`CLOCK_TEXT`]) or not (drawn in [`CLOCK_UNLIT`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClockShape {
+    pub corners: Vec<[f32; 2]>,
+    pub lit: bool,
+}
+
+/// The seven segments of a digit, in digit heights from its top-left corner, in the order
+/// a, b, c, d, e, f, g.
+fn unit_segments() -> [Vec<[f32; 2]>; 7] {
+    let (w, t, d, e, k, m) = (
+        DIGIT_WIDTH,
+        SEGMENT_THICKNESS,
+        CORNER_CUT,
+        JOINT,
+        JOINT_OFFSET,
+        0.5,
+    );
+    let tip = [t / 2.0 - (k - e) / 2.0, m - (k + e) / 2.0];
+    let a = vec![[d, 0.0], [w - d, 0.0], [w - t - d, t], [t + d, t]];
+    let f = vec![
+        [0.0, d],
+        [t, t + d],
+        [t, m - t / 2.0 - k],
+        tip,
+        [0.0, tip[1] - tip[0]],
+    ];
+    let g = vec![
+        [t / 2.0 + e, m],
+        [t + e, m - t / 2.0],
+        [w - t - e, m - t / 2.0],
+        [w - t / 2.0 - e, m],
+        [w - t - e, m + t / 2.0],
+        [t + e, m + t / 2.0],
+    ];
+    let mirror_x = |p: &[[f32; 2]]| p.iter().map(|&[x, y]| [w - x, y]).collect::<Vec<_>>();
+    let mirror_y = |p: &[[f32; 2]]| p.iter().map(|&[x, y]| [x, 1.0 - y]).collect::<Vec<_>>();
+    [
+        a.clone(),
+        mirror_x(&f),
+        mirror_x(&mirror_y(&f)),
+        mirror_y(&a),
+        mirror_y(&f),
+        f,
+        g,
+    ]
+}
+
+/// The width of a character's cell, in digit heights.
+fn cell_width(c: char) -> f32 {
+    if c == ':' {
+        SEGMENT_THICKNESS
+    } else {
+        DIGIT_WIDTH
+    }
+}
+
+/// The left edge of each character, in digit heights from the left of the first one. The
+/// room after a character is a colon's room when it is or is next to a colon, else the
+/// room between digits.
+fn char_starts(chars: &[char]) -> Vec<f32> {
+    let mut starts = Vec::with_capacity(chars.len());
+    let mut x = 0.0;
+    for (i, &c) in chars.iter().enumerate() {
+        starts.push(x);
+        let next_is_colon = chars.get(i + 1) == Some(&':');
+        let room = if c == ':' || next_is_colon {
+            COLON_SPACE
+        } else {
+            DIGIT_SPACE
+        };
+        x += cell_width(c) + room;
+    }
+    starts
+}
+
+/// The digital clock of a time, with its digits this many pixels high.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Digital {
+    text: String,
+    height: f32,
+    /// The room between the digits and the edge of the plate, pixels.
+    pad: f32,
+}
+
+impl Digital {
+    /// The clock of `seconds`, with digits `height` pixels high.
+    pub fn new(seconds: f64, height: f32) -> Digital {
+        Digital::of_text(&digital_text(seconds), height)
+    }
+
+    /// The clock of an arbitrary text, with digits `height` pixels high: the digits `0` to
+    /// `9`, `-` and `:` are drawn, any other character is a blank.
+    pub fn of_text(text: &str, height: f32) -> Digital {
+        let height = height.max(1.0);
+        Digital {
+            text: text.to_string(),
+            height,
+            pad: height * PADDING,
+        }
+    }
+
+    /// This clock with a plate padding of `pad` pixels (instead of the padding of the words
+    /// clock).
+    pub fn with_padding(mut self, pad: f32) -> Digital {
+        self.pad = pad.max(0.0);
+        self
+    }
+
+    /// The text, `hh:mm:ss`.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The plate around the text, `(width, height)` in pixels, with the padding of the
+    /// words clock.
+    pub fn plate_size(&self) -> (f32, f32) {
+        let chars: Vec<char> = self.text.chars().collect();
+        let text_width = match (char_starts(&chars).last(), chars.last()) {
+            (Some(&start), Some(&c)) => (start + cell_width(c)) * self.height,
+            _ => 0.0,
+        };
+        (text_width + 2.0 * self.pad, self.height + 2.0 * self.pad)
+    }
+
+    /// The parts of the text for a plate whose top-left corner is at `(x, y)`: every
+    /// segment of every digit, lit or not (so that the unlit ones show), and a colon as two
+    /// squares. A colon's squares are lit.
+    pub fn shapes(&self, x: f32, y: f32) -> Vec<ClockShape> {
+        let h = self.height;
+        let (origin_x, origin_y) = (x + self.pad, y + self.pad);
+        let unit = unit_segments();
+        let chars: Vec<char> = self.text.chars().collect();
+        let starts = char_starts(&chars);
+        let mut out = Vec::new();
+        for (&c, start) in chars.iter().zip(starts) {
+            let left = origin_x + start * h;
+            if c == ':' {
+                let t = SEGMENT_THICKNESS * h;
+                for at in [1.0 / 3.0, 2.0 / 3.0] {
+                    let top = origin_y + (at - SEGMENT_THICKNESS / 2.0) * h;
+                    out.push(ClockShape {
+                        corners: vec![
+                            [left, top],
+                            [left + t, top],
+                            [left + t, top + t],
+                            [left, top + t],
+                        ],
+                        lit: true,
+                    });
+                }
+            } else {
+                let lit = segments(c);
+                for (k, segment) in unit.iter().enumerate() {
+                    out.push(ClockShape {
+                        corners: segment
+                            .iter()
+                            .map(|&[px, py]| [left + px * h, origin_y + py * h])
+                            .collect(),
+                        lit: lit[k],
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Draw the clock on `pixmap` with its plate's top-left corner at `(x, y)`.
+    pub fn draw(&self, pixmap: &mut Pixmap, (x, y): (f32, f32)) {
+        let (w, h) = self.plate_size();
+        fill_rect(pixmap, [x, y, w, h], plate_colour());
+        for shape in self.shapes(x, y) {
+            let [r, g, b] = if shape.lit { CLOCK_TEXT } else { CLOCK_UNLIT };
+            fill_polygon(pixmap, &shape.corners, Color::from_rgba8(r, g, b, 255));
+        }
+    }
+}
+
+/// A plate `(x, y, width, height)` in pixels.
+pub type Plate = (f32, f32, f32, f32);
+
+/// Whether two plates share any area.
+pub(crate) fn overlaps(a: Plate, b: Plate) -> bool {
+    a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+}
+
+/// The height of the digits of the clock in an image of this height, pixels: the text size of
+/// the words clock (at least one pixel).
+fn digit_height(image_height: u32) -> f32 {
+    (image_height as f32 * TEXT_SIZE).max(1.0)
+}
+
+/// The bottom strip of the digital layout, shares of the image height. The plain fit of the
+/// map leaves 5 % of the height below the content; the clock and the name stay in that
+/// strip, their plates with the margin from the bottom, the corner margin and the padding
+/// all together reaching no more than `STRIP` from the bottom.
+const STRIP: f32 = 0.045;
+/// The margin of the digital clock and of the name from the corners (the right, the left
+/// and the bottom), share of the image height.
+const STRIP_MARGIN: f32 = 0.004;
+/// The padding of the plates of the digital clock and of the name, share of the image
+/// height.
+const STRIP_PAD: f32 = 0.003;
+
+/// The digital clock of `seconds` in an image of this size, and the top-left corner of its
+/// plate: in the bottom right corner, its right edge and its bottom at the margin, inside
+/// the bottom strip.
+pub fn digital_in_image(
+    seconds: f64,
+    image_width: u32,
+    image_height: u32,
+) -> (Digital, (f32, f32)) {
+    let (width, height) = (image_width as f32, image_height as f32);
+    let margin = height * STRIP_MARGIN;
+    let digital =
+        Digital::new(seconds, digit_height(image_height)).with_padding(height * STRIP_PAD);
+    let (w, h) = digital.plate_size();
+    (digital, (width - margin - w, height - margin - h))
+}
+
+/// The colour of the plate behind the clock's text.
+fn plate_colour() -> Color {
+    let [r, g, b] = palette::BACKGROUND;
+    Color::from_rgba8(r, g, b, CLOCK_PLATE_ALPHA)
+}
+
+/// Fill the polygon with the corners `points` (pixels, in order) with `colour`.
+fn fill_polygon(pixmap: &mut Pixmap, points: &[[f32; 2]], colour: Color) {
+    let mut builder = PathBuilder::new();
+    let mut corners = points.iter();
+    if let Some([x, y]) = corners.next() {
+        builder.move_to(*x, *y);
+    }
+    for [x, y] in corners {
+        builder.line_to(*x, *y);
+    }
+    builder.close();
+    if let Some(path) = builder.finish() {
+        let mut paint = Paint::default();
+        paint.set_color(colour);
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+    }
+}
+
+/// Fill the rectangle `[x, y, width, height]` (pixels) with `colour`.
+fn fill_rect(pixmap: &mut Pixmap, [x, y, w, h]: [f32; 4], colour: Color) {
+    if let Some(rect) = Rect::from_xywh(x, y, w, h) {
+        let mut paint = Paint::default();
+        paint.set_color(colour);
+        pixmap.fill_path(
+            &PathBuilder::from_rect(rect),
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
 }
 

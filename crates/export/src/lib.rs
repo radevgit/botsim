@@ -9,7 +9,10 @@ mod render;
 mod sample;
 mod view;
 
-pub use clock::{Clock, NoFont};
+pub use clock::{
+    CLOCK_PLATE_ALPHA, CLOCK_TEXT, CLOCK_UNLIT, Clock, ClockShape, Digital, NoFont,
+    digital_in_image, digital_text, segments,
+};
 pub use export::{
     ExportError, ExportOptions, ExportSummary, export_frames, frame_count, frame_path,
 };

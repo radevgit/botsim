@@ -55,7 +55,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 | `--fps N` | `30` | video frames per second |
 | `--speed X` | `1` | simulated seconds per video second; `10` is ten times faster than the run |
 | `--from <s>`, `--to <s>` | first / last snapshot | the part of the run to draw, in simulated seconds |
-| `--no-clock` | clock on | leave out the `t = 240.0 s` label |
+| `--no-clock` | clock on | leave out the clock (the words `240.0 s`, or the digits of `digital_clock`) |
 | `--waits` | off | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (release orange, zone blue, lift purple, door brown, safety stop black), and a ring in that colour round a robot whose blocker is unknown. A recording made before the wait was recorded shows neither. No legend in the frames |
 
 - Frame number k shows the simulated time `from + k × speed / fps`. Robot
@@ -67,20 +67,33 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 - The view is fitted once to the floor and stays the same in all frames.
 - Errors go to stderr with exit code 1; a wrong command line gives exit code 2.
 
-### The movie file: the held road
+### The movie file: the held road and the digital clock
 
 Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
-`.jsonl` replaced) sets what the frames show. Its only key:
+`.jsonl` replaced) sets what the frames show. Its keys:
 
 ```toml
-held_road = true   # draw the held road under the robots (default false)
+held_road = true      # draw the held road under the robots (default false)
+digital_clock = true  # the clock as digits hh:mm:ss, e.g. 00:31:05 (default false: words)
 ```
 
 - No file, or no key: the frames as without it. The recording needs reservations for
   the held road: a recording made without a watcher has none, and shows none.
-- A file that cannot be read, is not TOML, has a key other than `held_road`, or has a
-  value that is not `true` or `false` stops the export with exit code 1 and a message
-  that names the file. Nothing is drawn.
+- A file that cannot be read, is not TOML, has a key other than `held_road` and
+  `digital_clock`, or has a value that is not `true` or `false` stops the export with
+  exit code 1 and a message that names the file. Nothing is drawn.
+- `digital_clock = true` puts the clock of the frames in seven-segment digits
+  (`hh:mm:ss`, whole seconds, the hour field grows beyond 99 hours) in the bottom right
+  corner, and the name `botsim` in the bottom left corner. Both are in the bottom strip
+  that the plain fit leaves below the map (5 % of the height), so the map keeps its size
+  and place. The digits are about 3.5 % of the height high; the plates have a padding of
+  0.3 % and the corners a margin of 0.4 %, so a plate starts no more than 4.5 % from the
+  bottom. Where the layout's own marks reach into that strip at that corner, the clock is
+  drawn on top of them. `--no-clock` removes the clock; then the frame is as without the
+  key, with the name at the bottom right. A name that would overlap the clock (a very
+  small picture) is left out of the frame. The digits are drawn as shapes, so they need
+  no font: lit segments in the text colour, the segments that are not lit faint
+  (`CLOCK_UNLIT` in `src/clock.rs`).
 - It is not a command line option, and the viewer does not read it.
 
 What a frame shows: static geometry (walls, racks, shelves, stations), the track
@@ -91,8 +104,9 @@ colour, under the robots), the robots (body and heading, coloured by status), re
 around robots in a deadlock, magenta rings around robots that overlap (in a big hall
 the roads, nodes and arrowheads are drawn at least 2, 6 and 7 pixels big, so they stay
 visible), a red arrow from each waiting robot to the robot that blocks it, the clock
-(top-left), and the name `botsim` (at the bottom, ending a few metres inside the right
-wall of the building). The colours are in `src/palette.rs`; the colour of a robot's
+(top left: the words, such as `240.0 s`; with `digital_clock` the digits at the bottom
+right instead), and the name `botsim` (at the bottom right, ending a few metres inside the
+right wall of the building; with `digital_clock` at the bottom left instead). The colours are in `src/palette.rs`; the colour of a robot's
 held road is set in `src/render.rs`.
 
 The text needs a font; it is looked up on the system (monospace fonts first).

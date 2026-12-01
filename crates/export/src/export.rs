@@ -24,6 +24,9 @@ pub struct ExportOptions {
     pub to: Option<f64>,
     /// Draw the simulated time in a corner of every frame.
     pub clock: bool,
+    /// Draw that time as seven-segment digits (`hh:mm:ss`) instead of the words; only
+    /// with `clock` on (see [`crate::Renderer::with_digital_clock`]).
+    pub digital_clock: bool,
     /// Draw the waits (who waits for whom, and why) instead of the blocking arrows.
     pub waits: bool,
     /// Draw the held road under the robots (see [`crate::Renderer::set_held`]).
@@ -41,6 +44,7 @@ impl Default for ExportOptions {
             from: None,
             to: None,
             clock: true,
+            digital_clock: false,
             waits: false,
             held_road: false,
         }
@@ -165,11 +169,18 @@ pub fn export_frames(
                 })?
         }
     };
-    let mut renderer = Renderer::new(layout, map, options.width, options.height)
-        .map_err(ExportError::View)?
-        .with_clock(options.clock)
-        // the name `botsim` is in every frame
-        .and_then(|r| r.with_brand(true))
+    let renderer =
+        Renderer::new(layout, map, options.width, options.height).map_err(ExportError::View)?;
+    let renderer = if options.digital_clock {
+        renderer.with_digital_clock(options.clock)
+    } else {
+        renderer
+            .with_clock(options.clock)
+            .map_err(|e| ExportError::BadOption(e.to_string()))?
+    };
+    // the name `botsim` is in every frame
+    let mut renderer = renderer
+        .with_brand(true)
         .map_err(|e| ExportError::BadOption(e.to_string()))?;
     renderer.set_waits(options.waits);
     renderer.set_held(options.held_road);

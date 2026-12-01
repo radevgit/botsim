@@ -128,6 +128,72 @@ fn frame(out: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn the_digital_clock_is_drawn_when_the_movie_file_says_so_and_no_clock_removes_it() {
+    let digital = export(
+        &recording("digital", Some("digital_clock = true\n")),
+        &tmp("digital_out"),
+    );
+    assert!(
+        digital.status.success(),
+        "{}",
+        String::from_utf8_lossy(&digital.stderr)
+    );
+    let words = export(
+        &recording("words", Some("digital_clock = false\n")),
+        &tmp("words_out"),
+    );
+    assert!(
+        words.status.success(),
+        "{}",
+        String::from_utf8_lossy(&words.stderr)
+    );
+    assert_ne!(frame(&tmp("digital_out")), frame(&tmp("words_out")));
+
+    // --no-clock leaves out the digital clock too: the same as no clock at all
+    let no_clock = |rec: &Path, out: &Path| {
+        let _ = fs::remove_dir_all(out);
+        Command::new(env!("CARGO_BIN_EXE_botsim-export"))
+            .arg(rec)
+            .arg(out)
+            .args([
+                "--size",
+                "320x180",
+                "--fps",
+                "1",
+                "--from",
+                "0",
+                "--to",
+                "0",
+                "--no-clock",
+            ])
+            .output()
+            .unwrap()
+    };
+    let off = no_clock(
+        &recording("digital_no_clock", Some("digital_clock = true\n")),
+        &tmp("digital_no_clock_out"),
+    );
+    assert!(
+        off.status.success(),
+        "{}",
+        String::from_utf8_lossy(&off.stderr)
+    );
+    let plain = no_clock(
+        &recording("plain_no_clock", None),
+        &tmp("plain_no_clock_out"),
+    );
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert_eq!(
+        frame(&tmp("digital_no_clock_out")),
+        frame(&tmp("plain_no_clock_out"))
+    );
+}
+
+#[test]
 fn the_held_road_is_drawn_when_the_movie_file_says_so() {
     let on = export(&recording("on", Some("held_road = true\n")), &tmp("on_out"));
     assert!(

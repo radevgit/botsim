@@ -11,7 +11,8 @@
 //! (the options are explained in the README of the crate)
 //!
 //! A movie file beside the recording, `<name>.movie.toml` for `<name>.jsonl`, sets
-//! what is drawn: `held_road = true` draws the held road. No file, or no key, draws
+//! what is drawn: `held_road = true` draws the held road, `digital_clock = true` draws the
+//! clock as digits `hh:mm:ss`. No file, or no key, draws
 //! as without it; a file that cannot be read, is not TOML, or has an unknown key or
 //! a value of the wrong type stops the export with exit code 1 (see
 //! [`botsim_export::movie_file`]). The viewer does not read it.
@@ -126,6 +127,7 @@ fn run(args: &Args) -> Result<String, String> {
     let settings = movie_file::read(&args.recording)?;
     let options = ExportOptions {
         held_road: settings.held_road,
+        digital_clock: settings.digital_clock,
         ..args.options.clone()
     };
     let file = File::open(&args.recording)

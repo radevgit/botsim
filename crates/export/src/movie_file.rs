@@ -4,12 +4,15 @@
 //! without `.jsonl` gets `.movie.toml` added). Its keys:
 //!
 //! - `held_road = true` or `false`: draw the held road (see [`Renderer::set_held`]).
+//! - `digital_clock = true` or `false`: draw the clock as seven-segment digits,
+//!   `hh:mm:ss`, instead of the words (see [`Renderer::with_digital_clock`]).
 //!
 //! No file, or no key, means the defaults (off). A file that cannot be read or is not
 //! TOML, a key that is not known, or a value of the wrong type is an error: the export
 //! draws nothing and says why.
 //!
 //! [`Renderer::set_held`]: crate::Renderer::set_held
+//! [`Renderer::with_digital_clock`]: crate::Renderer::with_digital_clock
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -22,6 +25,8 @@ pub const SUFFIX: &str = ".movie.toml";
 pub struct MovieSettings {
     /// Draw the held road of the robots (the reservations of the recording).
     pub held_road: bool,
+    /// Draw the clock as seven-segment digits instead of the words.
+    pub digital_clock: bool,
 }
 
 /// The movie file of `recording`: its name with `.jsonl` replaced by `.movie.toml`.
@@ -59,15 +64,22 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
     for (key, value) in &table {
         match (key.as_str(), value) {
             ("held_road", toml::Value::Boolean(on)) => settings.held_road = *on,
+            ("digital_clock", toml::Value::Boolean(on)) => settings.digital_clock = *on,
             ("held_road", other) => {
                 return Err(format!(
                     "held_road must be true or false, not {}",
                     describe(other)
                 ));
             }
+            ("digital_clock", other) => {
+                return Err(format!(
+                    "digital_clock must be true or false, not {}",
+                    describe(other)
+                ));
+            }
             (unknown, _) => {
                 return Err(format!(
-                    "unknown key '{unknown}' (the only key is held_road)"
+                    "unknown key '{unknown}' (the keys are held_road and digital_clock)"
                 ));
             }
         }

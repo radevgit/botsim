@@ -10,14 +10,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use botsim_check::{Finding, Level, Options, run_scenario};
-use botsim_export::{Renderer, View, palette, sample};
+use botsim_export::{Renderer, View, digital_text, palette, sample};
 use botsim_record::{
     LayoutLine, Recording, SnapshotLine, WaitReasonRecord, read_recording_partial,
 };
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, describe,
-    group_table, groups_from_json, most_waited_nodes, pick_robot, point_at, status_colour,
-    status_series, usage_between,
+    group_table, groups_from_json, most_waited_nodes, parse_time, pick_robot, point_at,
+    status_colour, status_series, usage_between,
 };
 use eframe::egui;
 
@@ -252,17 +252,17 @@ impl ViewerApp {
         if self.renderer.as_ref().is_none_or(|(_, v)| *v != view) {
             self.shown = None;
             let layout = &self.recording.layout;
-            let build = |text: bool| {
-                let r = Renderer::with_view(layout, self.map, view).map_err(|e| e.to_string())?;
-                if text {
-                    r.with_clock(true)
-                        .and_then(|r| r.with_brand(true))
-                        .map_err(|e| e.to_string())
+            let build = |name: bool| {
+                let r = Renderer::with_view(layout, self.map, view)
+                    .map_err(|e| e.to_string())?
+                    .with_digital_clock(true);
+                if name {
+                    r.with_brand(true).map_err(|e| e.to_string())
                 } else {
                     Ok(r)
                 }
             };
-            // the same text as in the videos; without a font, no text
+            // the same clock as in the videos; without a font, no name (the clock is digits)
             match build(true).or_else(|_| build(false)) {
                 Ok(r) => {
                     self.renderer = Some((r, view));
@@ -458,8 +458,8 @@ impl eframe::App for ViewerApp {
         egui::Panel::bottom("controls").show(ui, |ui| {
             if self.cut_off {
                 ui.label(format!(
-                    "The run was stopped: the recording ends at {:.1} s.",
-                    self.playback.end()
+                    "The run was stopped: the recording ends at {}.",
+                    digital_text(self.playback.end())
                 ));
             }
             ui.horizontal(|ui| {
@@ -526,7 +526,8 @@ impl eframe::App for ViewerApp {
                             egui::DragValue::new(&mut self.heat_window.0)
                                 .range(0.0..=end)
                                 .speed(5.0)
-                                .suffix(" s"),
+                                .custom_formatter(|value, _| digital_text(value))
+                                .custom_parser(parse_time),
                         )
                         .changed();
                     ui.label("to");
@@ -535,7 +536,8 @@ impl eframe::App for ViewerApp {
                             egui::DragValue::new(&mut self.heat_window.1)
                                 .range(0.0..=end)
                                 .speed(5.0)
-                                .suffix(" s"),
+                                .custom_formatter(|value, _| digital_text(value))
+                                .custom_parser(parse_time),
                         )
                         .changed();
                     if ui.button("all").clicked() {
@@ -632,13 +634,6 @@ impl eframe::App for ViewerApp {
                     let f = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64;
                     self.playback.seek(start + f * span);
                 }
-                // the time, in a box of fixed size (so the line does not move)
-                ui.add_sized(
-                    [90.0, 20.0],
-                    egui::Label::new(
-                        egui::RichText::new(format!("{:.1} s", self.playback.time())).monospace(),
-                    ),
-                );
             });
         });
 
@@ -656,7 +651,7 @@ impl eframe::App for ViewerApp {
                 let height = ui.available_height();
                 let table = egui::Panel::bottom("status_counts").show(ui, |ui| {
                     ui.add_space(4.0);
-                    ui.strong(format!("Statuses at {time:.0} s"));
+                    ui.strong("Statuses");
                     egui::Grid::new("status_grid")
                         .num_columns(2)
                         .show(ui, |ui| {
@@ -698,8 +693,7 @@ impl eframe::App for ViewerApp {
                             ui.add_space(8.0);
                             ui.strong("Use of the roads");
                             ui.label(format!(
-                                "reserved share of {:.0} s; busiest edge {:.0} %",
-                                u.duration,
+                                "reserved share of the period; busiest edge {:.0} %",
                                 100.0 * u.max_edge_share()
                             ));
                             if !self.groups.is_empty() {

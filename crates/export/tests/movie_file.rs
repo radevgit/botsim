@@ -12,6 +12,29 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 #[test]
+fn the_digital_clock_key_is_read_and_off_by_default() {
+    let parse = movie_file::parse;
+    assert_eq!(
+        parse("digital_clock = true\n"),
+        Ok(MovieSettings {
+            digital_clock: true,
+            ..Default::default()
+        })
+    );
+    assert_eq!(
+        parse("digital_clock = false\n"),
+        Ok(MovieSettings {
+            digital_clock: false,
+            ..Default::default()
+        })
+    );
+    assert!(!MovieSettings::default().digital_clock);
+    // the unknown-key message names both keys
+    let error = parse("clock = true\n").unwrap_err();
+    assert!(error.contains("held_road and digital_clock"), "{error}");
+}
+
+#[test]
 fn the_file_is_the_recording_name_with_movie_toml() {
     let movie = |p: &str| movie_file::movie_file_of(Path::new(p));
     assert_eq!(
@@ -28,11 +51,17 @@ fn the_keys_are_read() {
     let parse = movie_file::parse;
     assert_eq!(
         parse("held_road = true\n"),
-        Ok(MovieSettings { held_road: true })
+        Ok(MovieSettings {
+            held_road: true,
+            ..Default::default()
+        })
     );
     assert_eq!(
         parse("held_road = false\n"),
-        Ok(MovieSettings { held_road: false })
+        Ok(MovieSettings {
+            held_road: false,
+            ..Default::default()
+        })
     );
     // no key, and nothing at all: the defaults (off)
     assert_eq!(parse(""), Ok(MovieSettings::default()));
@@ -59,6 +88,14 @@ fn bad_text_is_an_error_that_says_what_is_wrong() {
             "[held_road]\nx = 1",
             "held_road must be true or false, not a table",
         ),
+        (
+            "digital_clock = 1",
+            "digital_clock must be true or false, not an integer",
+        ),
+        (
+            "digital_clock = \"yes\"",
+            "digital_clock must be true or false, not a string",
+        ),
         ("held_road = true\nwaits = true", "unknown key 'waits'"),
         ("held_road = ", "not a valid TOML file"),
     ];
@@ -83,7 +120,10 @@ fn a_missing_file_is_off_and_an_unreadable_one_is_an_error() {
     let recording = dir.join("on.jsonl");
     assert_eq!(
         movie_file::read(&recording),
-        Ok(MovieSettings { held_road: true })
+        Ok(MovieSettings {
+            held_road: true,
+            ..Default::default()
+        })
     );
 
     // a movie file that is a folder cannot be read: an error, not the defaults

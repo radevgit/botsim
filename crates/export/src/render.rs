@@ -6,7 +6,7 @@ use botsim_record::{
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
-use crate::clock::{Clock, NoFont};
+use crate::clock::{Clock, Digital, NoFont, Plate, digital_in_image, overlaps};
 use crate::palette::{self, Rgb};
 use crate::view::{View, ViewError};
 
@@ -61,6 +61,9 @@ pub struct Renderer {
     /// text is wanted.
     clock: Option<Clock>,
     show_clock: bool,
+    /// The clock as seven-segment digits (`hh:mm:ss`) instead of the words; no font
+    /// needed (see [`Renderer::with_digital_clock`]).
+    digital_clock: bool,
     show_brand: bool,
     /// Draw the waits instead of the blocking arrows (see [`Renderer::set_waits`]).
     show_waits: bool,
@@ -126,6 +129,7 @@ impl Renderer {
             base,
             clock: None,
             show_clock: false,
+            digital_clock: false,
             show_brand: false,
             show_waits: false,
             show_held: false,
@@ -135,17 +139,57 @@ impl Renderer {
     }
 
     /// The plate of the clock `(x, y, width, height)` in pixels for a time, if the
-    /// clock is on (see [`Renderer::with_clock`]).
-    pub fn clock_area(&self, seconds: f64) -> Option<(f32, f32, f32, f32)> {
-        let text = self.clock.as_ref().filter(|_| self.show_clock)?;
+    /// clock is on (see [`Renderer::with_clock`] and [`Renderer::with_digital_clock`]).
+    /// The digital clock is in the bottom right corner, the words in the top left.
+    pub fn clock_area(&self, seconds: f64) -> Option<Plate> {
+        if !self.show_clock {
+            return None;
+        }
+        if self.digital_clock {
+            return Some(self.digital_places(seconds).1);
+        }
+        let text = self.clock.as_ref()?;
         Some(text.area(self.clock_left, self.view.height, seconds))
     }
 
     /// The plate of the name `botsim` `(x, y, width, height)` in pixels, if the name
-    /// is on (see [`Renderer::with_brand`]).
-    pub fn brand_area(&self) -> Option<(f32, f32, f32, f32)> {
+    /// is on (see [`Renderer::with_brand`]). With the digital clock the name is in the top
+    /// left corner, and it is left out where it would overlap the clock: only in a picture
+    /// too small for both (at a time of the same text width as `00:00:00`; see
+    /// [`Renderer::name_area`] for a time).
+    pub fn brand_area(&self) -> Option<Plate> {
+        if self.digital_clock {
+            return self.name_area(0.0);
+        }
         let text = self.clock.as_ref().filter(|_| self.show_brand)?;
         Some(text.brand_area(self.brand_right, self.view.height))
+    }
+
+    /// The plate of the name `botsim` for a frame at a time, with the digital clock on (see
+    /// [`Renderer::brand_area`]); `None` where the name is not drawn in that frame.
+    pub fn name_area(&self, seconds: f64) -> Option<Plate> {
+        if !self.digital_clock {
+            return self.brand_area();
+        }
+        self.digital_places(seconds).2
+    }
+
+    /// With the digital clock on: the clock (its text, its corner and its plate) at the
+    /// bottom right, its right edge at `brand_right`, and the name's plate at the top left,
+    /// its left edge at `clock_left`, if the name is drawn (it needs the font, and it is
+    /// left out where it would overlap the clock).
+    fn digital_places(&self, seconds: f64) -> (Digital, Plate, Option<Plate>) {
+        let (digital, (x, y)) = digital_in_image(seconds, self.view.width, self.view.height);
+        let (w, h) = digital.plate_size();
+        let clock = (x, y, w, h);
+        let name = match &self.clock {
+            Some(text) if self.show_brand => {
+                let plate = text.brand_area_left(self.view.height);
+                (!overlaps(plate, clock)).then_some(plate)
+            }
+            _ => None,
+        };
+        (digital, clock, name)
     }
 
     /// Put the simulated time in a corner of every [`Renderer::frame`] (not of
@@ -153,8 +197,18 @@ impl Renderer {
     /// Fails if the system has no usable font for the label.
     pub fn with_clock(mut self, on: bool) -> Result<Renderer, NoFont> {
         self.show_clock = on;
+        self.digital_clock = false;
         self.load_font()?;
         Ok(self)
+    }
+
+    /// Put the simulated time as seven-segment digits (`hh:mm:ss`, drawn as shapes, so no
+    /// font is needed) in the same corner and plate as [`Renderer::with_clock`] puts the
+    /// words. Replaces the words clock where both are asked for.
+    pub fn with_digital_clock(mut self, on: bool) -> Renderer {
+        self.show_clock = on;
+        self.digital_clock = on;
+        self
     }
 
     /// Put the name `botsim` at the bottom of every [`Renderer::frame`] (not of
@@ -185,7 +239,8 @@ impl Renderer {
 
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
-        if !(self.show_clock || self.show_brand) {
+        let words = self.show_clock && !self.digital_clock;
+        if !(words || self.show_brand) {
             self.clock = None;
         } else if self.clock.is_none() {
             self.clock = Some(Clock::new()?);
@@ -289,7 +344,14 @@ impl Renderer {
                 }
             }
         }
-        if let Some(text) = &self.clock {
+        if self.show_clock && self.digital_clock {
+            // the digital clock (no font needed) at the bottom right, the name at the top left
+            let (digital, clock, name) = self.digital_places(snapshot.time);
+            digital.draw(&mut pixmap, (clock.0, clock.1));
+            if let (Some(text), Some(plate)) = (&self.clock, name) {
+                text.draw_brand_at(&mut pixmap, (plate.0, plate.1));
+            }
+        } else if let Some(text) = &self.clock {
             if self.show_clock {
                 text.draw(&mut pixmap, self.clock_left, snapshot.time);
             }

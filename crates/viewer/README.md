@@ -47,6 +47,17 @@ drag on it to jump. The wheel zooms, dragging moves the picture, and the **Show
 all** button (beside the zoom factor) shows the whole floor again. A click does not
 change the zoom.
 
+The time is written as digits, `hh:mm:ss` (for example `00:31:05`): whole seconds, the
+hour field grows beyond 99 hours. The clock in the picture is in its bottom right corner,
+and the name `botsim` in the bottom left corner, both in the strip below the map: the map
+keeps its size and place. Where the map's own marks reach into that strip at a corner,
+the clock or the name is drawn on top of them. The same form is used for the "recording
+ends at" line of a run that was stopped and for the from and to fields of the usage
+window, which also take a typed time (`hh:mm:ss`, `mm:ss` or seconds). The digits are
+drawn as seven-segment shapes, the same as in the videos made with `botsim-export` (see
+its README), with the segments that are not lit faint. A time that is not a number shows
+as `--:--:--`.
+
 ## Layout check
 
 ```sh
@@ -77,7 +88,8 @@ cargo run --release -p botsim-viewer --example usage_report -- data/warehouse4.j
 Where robot types follow different curves on an edge, all the curves are drawn
 dimmed; with a robot selected, the curve of its type is drawn strong.
 
-The text in the picture (clock, name) needs a font on the system; without one the
-picture is drawn without text.
+The clock in the picture is drawn as digits at the bottom right and needs no font. The
+name `botsim` is at the bottom left and needs a font on the system; without one it is
+left out.
 
 On Linux the window uses Wayland or X11, whichever the session has.
