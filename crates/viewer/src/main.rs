@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use botsim_check::{Finding, Level, Options, run_scenario};
-use botsim_export::{Renderer, View, digital_text, palette, sample};
+use botsim_export::{Renderer, View, digital_text, palette, sample_on_roads};
 use botsim_record::{
     LayoutLine, Recording, SnapshotLine, WaitReasonRecord, read_recording_partial,
 };
@@ -639,7 +639,8 @@ impl eframe::App for ViewerApp {
 
         // the world at this moment
         let time = self.playback.time();
-        let snapshot = sample(&self.recording.snapshots, time).expect("has snapshots");
+        let snapshot = sample_on_roads(&self.recording.layout, &self.recording.snapshots, time)
+            .expect("has snapshots");
 
         // the selected robot
         egui::Panel::right("robot")

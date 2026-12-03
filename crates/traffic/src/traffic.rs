@@ -788,6 +788,30 @@ impl Traffic {
         self.wish(robot, self.ring_avoid(robot))
     }
 
+    /// The pieces of its route that the robot waits to enter at its next node, where
+    /// the order that holds it back is given by a robot for which `standing` is true
+    /// (R1: the caller says which robots have not moved for a while). The answer is
+    /// what [`reroute_needed`](Traffic::reroute_needed) would keep clear of; `None` if
+    /// no such piece. Only reads the module.
+    pub fn waiting_behind(
+        &self,
+        robot: usize,
+        standing: impl Fn(usize) -> bool,
+    ) -> Option<Reroute> {
+        let route = self.watched.routes.get(robot)?;
+        let node = self.watched.graph.released(robot)? + 1;
+        let pieces: Vec<usize> = self
+            .watched
+            .graph
+            .holding_back(robot, node)
+            .into_iter()
+            .filter(|order| standing(order.first.robot))
+            .map(|order| order.then.piece)
+            .collect();
+        let wish = avoiding(route, pieces);
+        (!wish.avoid.is_empty()).then_some(wish)
+    }
+
     /// [`reroute_needed`](Traffic::reroute_needed), with `ring` as what
     /// [`ring_avoid`](Traffic::ring_avoid) says.
     fn wish(&self, robot: usize, ring: Option<Piece>) -> Option<Reroute> {
@@ -1556,6 +1580,28 @@ mod tests {
         // c has Y: b cannot go before it
         assert_eq!(t.progress(1, 0, 1), Ok(()));
         assert_eq!(t.add(route(&B)), avoid(2, vec![node("Y")]));
+    }
+
+    #[test]
+    fn a_robot_waiting_behind_a_standing_one_keeps_clear_of_its_node() {
+        // a stands on S and is released to N; b wants N and waits behind a there
+        let a = ["S", "N", "Z", "Y"];
+        let b = ["T", "N", "U"];
+        let mut t = traffic(&[&a, &b], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert_eq!(t.add(route(&b)), Ok(1));
+        assert_eq!(t.progress(0, 0, 1), Ok(()));
+        assert!(before(&t, 0, 2, 1, 2), "b waits for a at N");
+        // only a robot that stands counts: a is the one b waits for
+        assert_eq!(
+            t.waiting_behind(1, |r| r == 0),
+            Some(Reroute {
+                avoid: vec![node("N")]
+            })
+        );
+        assert_eq!(t.waiting_behind(1, |_| false), None);
+        // a robot that waits for nothing has nothing to keep clear of
+        assert_eq!(t.waiting_behind(0, |_| true), None);
     }
 
     #[test]

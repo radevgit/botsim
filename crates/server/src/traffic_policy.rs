@@ -99,6 +99,7 @@ pub use botsim_traffic::Claims;
 
 use crate::order_builder::Plan;
 use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer, ZoneWait};
+use crate::standing::Standing;
 
 /// The module and what is kept of its holders: the two are apart from the rest so
 /// that the module can be changed only through [`Module::change`](module::Module::change),
@@ -171,6 +172,11 @@ pub struct TrafficAdapter {
     types: Vec<String>,
     /// By controller number; `None` for a robot the module does not have.
     robots: Vec<Option<Robot>>,
+    /// The controller's time at the last cycle, in seconds.
+    now: f64,
+    /// How long each robot has stood on its node, and how often it was asked for a
+    /// new route behind a standing robot (R1, see `standing`).
+    standing: Standing,
     /// The robot types of the conflict map: name, manufacturer and series (the
     /// path a robot of the type drives on an edge comes from these).
     specs: Vec<(String, String, String)>,
@@ -245,6 +251,8 @@ impl TrafficAdapter {
             edge_index: BTreeMap::new(),
             types: Vec::new(),
             robots: Vec::new(),
+            now: 0.0,
+            standing: Standing::default(),
             specs,
             zone_set: None,
             answered: BTreeMap::new(),
@@ -345,12 +353,32 @@ impl TrafficAdapter {
         }
         let number = robot.number;
         match self.module.change().release(number, ask.limit) {
-            Some(release) => Release {
-                through: release.through,
-                reroute: release.reroute.and_then(|wish| self.avoid(&wish)),
-            },
+            Some(release) => {
+                let wish = release.reroute.or_else(|| self.behind_standing(number));
+                Release {
+                    through: release.through,
+                    reroute: wish.and_then(|wish| self.avoid(&wish)),
+                }
+            }
             None => wait,
         }
+    }
+
+    /// R1: a robot that has stood for 60 s, and waits behind a robot that has stood as
+    /// long, is asked for a new route around that robot's node. At most once per 60 s,
+    /// and 10 times an hour (the constants are in `standing`); the request is counted
+    /// when it is made.
+    fn behind_standing(&mut self, number: usize) -> Option<botsim_traffic::Reroute> {
+        let now = self.now;
+        if !self.standing.is_standing(number, now) {
+            return None;
+        }
+        let standing = &self.standing;
+        let wish = self
+            .module
+            .get()
+            .waiting_behind(number, |other| standing.is_standing(other, now))?;
+        self.standing.ask(number, now).then_some(wish)
     }
 
     /// Who holds what now, by the controller's numbers.
@@ -560,6 +588,21 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn cycle_start(&mut self, fleet: &Fleet) {
+        // the time, and the node each robot has reached (R1: how long it stands)
+        let now = fleet.now.0 as f64 / 1000.0;
+        self.now = now;
+        let reached: Vec<(usize, usize)> = self
+            .robots
+            .iter()
+            .zip(fleet.robots)
+            .filter_map(|(robot, known)| {
+                let number = robot.as_ref()?.number;
+                Some((number, known.report.state.last_step() as usize))
+            })
+            .collect();
+        for (number, node) in reached {
+            self.standing.report(number, node, now);
+        }
         // a route given up is freed as soon as its robot's newest report proves it
         for (robot, known) in fleet.robots.iter().enumerate() {
             if self.given_up.contains_key(&robot) {
@@ -862,9 +905,17 @@ impl TrafficPolicy for TrafficAdapter {
             zone_kept,
             zone_inside: _,
             given_up,
+            // (the clock is set from the fleet at each cycle)
+            now: _,
+            standing,
         } = self;
         module.get().hash(&mut hasher);
         robots.hash(&mut hasher);
+        // (only once a robot has been asked for a new route behind a standing one: a run
+        // without any keeps its checksum)
+        if standing.has_asks() {
+            standing.hash_into(&mut hasher);
+        }
         // (only what there is of zones: a run without zones keeps its checksum)
         if !answered.is_empty() || !zone_kept.is_empty() {
             answered.hash(&mut hasher);

@@ -116,6 +116,7 @@ if let Some(answer) = traffic.release(robot, 4) {
 | `cycle_start(&[Report])` | first in every cycle | the reports that cannot be; the others are taken |
 | `release(robot, limit)` | per robot | `Release { through, reroute }` |
 | `reroute_needed(robot)` | any time | `Reroute { avoid }`: what another way should keep clear of |
+| `waiting_behind(robot, standing)` | any time (R1) | `Reroute { avoid }` for the pieces the robot waits to enter at its next node, if the robot that holds them back passes `standing`; the caller decides the time (the server does, `standing` module) |
 | `cut_short(robot)` | its order is refused or being cancelled | it still holds what was released |
 | `cancelled(robot, Cancel)` | a state report on the cancel | `true` once confirmed: what is beyond where it stands is free |
 | `zone_request(robot, zone_set, zone)` | a request to enter a RELEASE zone | `Granted` or `Queued` |

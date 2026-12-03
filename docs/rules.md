@@ -887,6 +887,32 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   edge ends at (1.0 = one robot waiting all the time), so routes also avoid places
   far ahead where robots keep waiting. Both are off by default. Deterministic. Not
   applied to the choice of the nearest robot; the lift and door rules are unchanged.
+- **Charger bows (R1, fix A; constant `CHARGER_BOW_PENALTY` = 10 m, in
+  `botsim-router`).** A charger bow is an interaction node of a station of type
+  `charger`. For every robot type the route cost of an edge that ends at such a node
+  is its length plus 10 m. So a robot whose destination is not that node takes a
+  bypass up to 10 m longer rather than drive through the bow; a route to the bow
+  itself pays the penalty on its last edge only, which every route to that node pays,
+  so its choice is the same as before. With no other way the route through the bow is
+  still taken: no robot becomes unroutable. The penalty is in the planner's cost only
+  (`TypeRouting::route_cost`, the base of the load-aware cost); the dispatcher's
+  distances keep the plain length. A layout without charger stations has no bows, so
+  its routes do not change. Other stations (parking, waiting) are not penalised.
+  Applies to every traffic and baseline policy that plans with the router.
+- **Re-route behind a standing robot (R1, fix B; constants in `botsim-server`
+  `standing`).** Under the traffic rules only (`TrafficAdapter`, when a release is
+  answered): a robot that has stood on its node for **60 s** (`STANDING_SECONDS`) and
+  whose next node is held back by a robot that has stood as long gets a new route
+  that keeps clear of its own piece for that node (the same answer as the module's
+  own re-route, §9 "Route with load" for the search). "Stood" means the robot has not
+  reached a new node since the report that said so. A request is made at most once in
+  **60 s** (`REROUTE_COOLDOWN_SECONDS`) and **10 times an hour** per robot
+  (`REROUTES_PER_HOUR`), counted when it is made; a request that finds no other route
+  keeps the old one (the controller's re-route, §9). The baseline's timeout re-route
+  (S53, 10 s) is unchanged. The traffic module's `reroute_needed` does not include it;
+  it is in the release answer the controller reads. The request history is part of
+  the state checksum only once a request has been made, so a run without one keeps
+  its checksum.
 - **Turns (S73):** for a type that cannot make every turn (a three-wheel robot,
   or a differential robot where the layout bars some rotation, §2) the route is
   searched over edges: an edge may follow another only if `Graph::can_follow` says the

@@ -371,7 +371,7 @@ fn carry_on_robot<P: TrafficPolicy>(
     if let Some(wish) = answer.reroute {
         let kind = &reads.site.types[robot.type_idx];
         let loaded = loaded_cost(
-            &kind.cost,
+            &kind.route_cost,
             &reads.site.graph,
             &*writes.policy,
             reads.weights,
@@ -874,7 +874,7 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
     fn route_cost(&self, robot: usize) -> Option<Vec<f64>> {
         let kind = &self.reads.site.types[self.reads.fixed.get(robot)?.type_idx];
         loaded_cost(
-            &kind.cost,
+            &kind.route_cost,
             &self.reads.site.graph,
             &*self.writes.policy,
             self.reads.weights,

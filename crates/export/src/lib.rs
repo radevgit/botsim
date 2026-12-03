@@ -17,7 +17,7 @@ pub use export::{
     ExportError, ExportOptions, ExportSummary, export_frames, frame_count, frame_path,
 };
 pub use render::Renderer;
-pub use sample::sample;
+pub use sample::{sample, sample_on_roads};
 pub use view::{View, ViewError};
 
 /// Default image size of a video frame (YouTube 1080p).
