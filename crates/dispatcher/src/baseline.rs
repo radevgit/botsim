@@ -6,7 +6,9 @@
 //!    robots below the low limit go to free chargers, the pair of a robot and a
 //!    charger with the shortest route first. A charger is free if no robot holds it
 //!    and none is on its way there. Robots left below the critical limit take no
-//!    jobs.
+//!    jobs. A robot at 0 % that does not stand on a charger cannot drive to one: it
+//!    gets no trip, and a charger it had reserved is free again (its own trip stays
+//!    as it is).
 //! 2. **Jobs**, the oldest first, each to the nearest robot (by route length) that
 //!    is free or on its way to a parking place (S144); ties go to the lower robot
 //!    number. A job no such robot can do stays in the queue and does not block the
@@ -116,7 +118,10 @@ impl BaselineDispatcher {
         loop {
             let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index in free, charger)
             for (k, &(i, node)) in free.iter().enumerate() {
-                if skipped.contains(&i) || robots[i].charge >= policy.low {
+                if skipped.contains(&i)
+                    || robots[i].charge >= policy.low
+                    || self.empty_off_charger(&robots[i])
+                {
                     continue;
                 }
                 if self.charger_nodes.contains(&node) {
@@ -150,7 +155,7 @@ impl BaselineDispatcher {
         // robots still free and below the low limit wait for a charger; below the
         // critical limit they take no more jobs
         for &(i, _) in free.iter() {
-            if robots[i].charge < policy.low {
+            if robots[i].charge < policy.low && !self.empty_off_charger(&robots[i]) {
                 self.charge_wait_seconds += robots[i].elapsed;
             }
         }
@@ -218,6 +223,13 @@ impl BaselineDispatcher {
             // nothing happened: only take back the place it was to go to
             Answer::Invalid => self.forget_target(i, purpose),
         }
+    }
+
+    /// A robot at 0 % that does not stand on a charger node. It cannot drive to a
+    /// charger (the simulator holds it where it is), so it gets no trip and holds no
+    /// charger place (see `dispatch`); a robot on a charger node still charges.
+    fn empty_off_charger(&self, robot: &Robot) -> bool {
+        robot.charge <= 0.0 && !robot.node.is_some_and(|n| self.charger_nodes.contains(&n))
     }
 
     /// Robot `i` is no longer on its way to the goal of a trip.
@@ -512,6 +524,14 @@ impl Dispatcher for BaselineDispatcher {
             .filter_map(|i| Some((i, robots[i].node?)))
             .filter(|&(_, node)| node < site.graph.nodes.len())
             .collect();
+
+        // a robot at 0 % off a charger holds no charger place: its own entries go, and
+        // its trip stays as it is (the robot cannot drive there)
+        for (i, robot) in robots.iter().enumerate().take(self.robots.len()) {
+            if self.empty_off_charger(robot) {
+                self.charger_targets.retain(|_, r| *r != i);
+            }
+        }
 
         // a free robot with a low battery goes to a charger instead of getting a job
         self.charge(site, robots, cycle, &mut free, control);

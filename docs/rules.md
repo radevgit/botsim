@@ -1154,6 +1154,14 @@ gets); the `botsim` command chooses by the scenario's `policy`.
 - **Critical limit (10 %, fixed for now):** a free robot below the low limit for which
   no charger is free keeps taking jobs; below the critical limit it takes no more jobs
   and waits where it is until a charger is free.
+- **A robot at 0 %** (charge 0, the simulator's empty test, §10a) that does not stand
+  on a charger node gets no trip, and holds no charger: a charger it had reserved for
+  its trip is free for another robot. Its own trip is not cancelled and no new order
+  is given to it. It is not counted in `waiting_for_charger_seconds`. A robot at 0 %
+  that stands on a charger node still starts charging there. A robot above 0 % is a
+  low robot as before. This changed the figures of runs in which a robot reached 0 %
+  (before the change such a robot was sent to a charger it could not reach, and kept
+  the charger reserved).
 - **Metrics** in the summary's `battery` section: `charge_trips` (trips sent) and
   `waiting_for_charger_seconds` (free robots below the low limit, counted per
   dispatch cycle in which they got no charger, all robots together; a robot that gets
@@ -1273,6 +1281,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   where it is: it brakes as for a hold and stays (status `Held` in the observer), and
   its state has the error `BATTERY_EMPTY` (level FATAL; not one of the predefined
   types, which the standard allows) until it has charge again (charging at a charger).
+  The baseline sends such a robot to no charger, unless it stands on one (Charging,
+  section 9).
 - **Metrics:** the run summary has a `battery` section (left out if no robot has a
   battery model): `robots`, `ran_empty` (robots whose battery was empty at some
   time), `empty_at_end`, `charging_seconds` (all robots together).

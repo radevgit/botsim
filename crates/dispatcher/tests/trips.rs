@@ -279,3 +279,81 @@ fn an_arrived_or_given_up_trip_frees_its_place() {
         assert_eq!(rig.script.summary(&rig.graph), [(1, Purpose::Park, E)]);
     }
 }
+
+/// A robot at 0 % that is not on a charger node: it gets no trip, and its charge
+/// is not waiting for a charger either.
+#[test]
+fn a_robot_at_zero_percent_off_a_charger_gets_no_trip() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.dispatch(&[low(D, 0.0)]);
+    assert!(rig.script.given.is_empty());
+    let counts = rig.dispatcher.counts();
+    assert_eq!(counts.charge_trips, 0);
+    assert_eq!(counts.charge_wait_seconds, 0.0);
+}
+
+/// However often it is asked, a robot at 0 % off a charger is given no order.
+#[test]
+fn a_robot_at_zero_percent_off_a_charger_is_not_asked_again_and_again() {
+    let mut rig = charging(&[("charger", E)], 1);
+    for _ in 0..5 {
+        rig.dispatch(&[low(D, 0.0)]);
+    }
+    assert!(rig.script.given.is_empty());
+    assert_eq!(rig.dispatcher.counts().charge_trips, 0);
+}
+
+/// A robot that falls to 0 % on its trip gives up its charger, and another robot
+/// can take it. A later arrival or give-up of the empty robot takes away only its
+/// own entry, not the reservation of the robot that took the charger.
+#[test]
+fn a_robot_that_falls_to_zero_on_its_trip_frees_its_charger() {
+    let mut rig = charging(&[("charger", E)], 3);
+    rig.dispatch(&[low(D, 20.0), low(A, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Charge, E)]);
+
+    // robot 0 falls to 0 % at C on its way; its trip stays as it is (no new order)
+    rig.script.clear();
+    let empty = Robot {
+        charge: 0.0,
+        ..busy(C)
+    };
+    rig.dispatch(&[empty, low(A, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(1, Purpose::Charge, E)]);
+
+    // robot 0 is told it arrived (or gave up): robot 1 keeps the charger
+    rig.script.clear();
+    rig.dispatcher.arrived(0, Purpose::Charge);
+    rig.dispatch(&[
+        Robot {
+            charge: 0.0,
+            ..busy(C)
+        },
+        busy(A),
+        low(B, 20.0),
+    ]);
+    assert!(
+        rig.script.given.is_empty(),
+        "the charger is still reserved by robot 1"
+    );
+    assert_eq!(rig.dispatcher.counts().charge_trips, 2);
+}
+
+/// A robot at 0 % that stands on a charger node still starts charging there.
+#[test]
+fn a_robot_at_zero_percent_on_a_charger_still_charges() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.script.held.insert(E, 0);
+    rig.dispatch(&[low(E, 0.0)]);
+    assert_eq!(rig.script.charged_here, [(0, 0)]);
+    assert!(rig.script.given.is_empty());
+    assert!(rig.dispatcher.stop_charging(0, 80.0));
+}
+
+/// A robot just above 0 % is a low robot like any other: it gets a trip.
+#[test]
+fn a_robot_just_above_zero_percent_still_gets_a_trip() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.dispatch(&[low(D, 0.3)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Charge, E)]);
+}
