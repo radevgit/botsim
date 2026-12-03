@@ -35,7 +35,7 @@ bundled one's place (`Controller::with_dispatcher` in `botsim-server`).
 `baseline::BaselineDispatcher`, kept as the reference:
 
 - Low robots go to free chargers, the nearest pair first (only if charging is
-  set). Below the critical limit a robot takes no jobs.
+  set). A free robot below the low limit takes no job (S1).
 - The oldest job first, to the nearest robot (by route length) that is free or on
   its way to a parking place; ties go to the lower robot number. A job no such
   robot can do does not block the jobs behind it.

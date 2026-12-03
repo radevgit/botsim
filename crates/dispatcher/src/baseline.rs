@@ -5,8 +5,10 @@
 //! 1. **Chargers** (only with [`set_charging`](Dispatcher::set_charging)): the free
 //!    robots below the low limit go to free chargers, the pair of a robot and a
 //!    charger with the shortest route first. A charger is free if no robot holds it
-//!    and none is on its way there. Robots left below the critical limit take no
-//!    jobs. A robot at 0 % that does not stand on a charger cannot drive to one: it
+//!    and none is on its way there. A free robot below the low limit takes no job,
+//!    whether or not it got a charger: with none free it waits where it stands. A
+//!    robot on a job finishes it first. A robot at 0 % that does not stand on a
+//!    charger cannot drive to one: it
 //!    gets no trip, and a charger it had reserved is free again (its own trip stays
 //!    as it is).
 //! 2. **Jobs**, the oldest first, each to the nearest robot (by route length) that
@@ -100,8 +102,8 @@ impl BaselineDispatcher {
         self.robots.get_mut(robot)
     }
 
-    /// Step 1: send low robots to chargers; those sent leave `free`, and so do
-    /// those below the critical limit.
+    /// Step 1: send low robots to chargers; those sent leave `free`, and so do all
+    /// the others still below the low limit (S1: they take no job).
     fn charge(
         &mut self,
         site: &Site,
@@ -152,14 +154,13 @@ impl BaselineDispatcher {
                 skipped.push(i);
             }
         }
-        // robots still free and below the low limit wait for a charger; below the
-        // critical limit they take no more jobs
+        // robots still free and below the low limit wait for a charger, and take no job
         for &(i, _) in free.iter() {
             if robots[i].charge < policy.low && !self.empty_off_charger(&robots[i]) {
                 self.charge_wait_seconds += robots[i].elapsed;
             }
         }
-        free.retain(|&(i, _)| robots[i].charge >= policy.critical);
+        free.retain(|&(i, _)| robots[i].charge >= policy.low);
     }
 
     /// Send the free robot `i`, standing on `node`, to `charger` and start charging

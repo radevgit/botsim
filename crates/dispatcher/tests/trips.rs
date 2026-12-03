@@ -100,6 +100,85 @@ fn below_the_critical_limit_a_robot_takes_no_job() {
     assert_eq!(rig.dispatcher.counts().charge_wait_seconds, 2.0);
 }
 
+/// S1: a free robot below the low limit takes no job; with a free charger it gets
+/// a charge trip instead.
+#[test]
+fn a_robot_below_the_low_limit_takes_no_job_and_gets_a_charge_trip() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.jobs(&[job(1, A, B)]);
+    rig.dispatch(&[low(D, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Charge, E)]);
+    assert_eq!(rig.pending(), [1]);
+}
+
+/// S1: a free robot above the low limit gets jobs as before.
+#[test]
+fn a_robot_above_the_low_limit_takes_a_job() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.jobs(&[job(1, A, B)]);
+    rig.dispatch(&[low(D, 26.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Job, B)]);
+    assert_eq!(rig.dispatcher.counts().charge_trips, 0);
+}
+
+/// S1: a robot below the low limit that is on a job finishes it, and charges only
+/// when the job has ended.
+#[test]
+fn a_robot_below_the_low_limit_on_a_job_finishes_it_then_charges() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.jobs(&[job(2, A, B)]);
+    rig.dispatch(&[Robot {
+        charge: 20.0,
+        ..busy(D)
+    }]);
+    assert!(rig.script.given.is_empty(), "no trip while on the job");
+    assert_eq!(rig.dispatcher.counts().charge_trips, 0);
+    assert_eq!(rig.pending(), [2]);
+
+    rig.script.clear();
+    rig.dispatch(&[low(B, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Charge, E)]);
+    assert_eq!(rig.pending(), [2]);
+}
+
+/// S1: with no free charger a low robot gets no job and no order, however often it
+/// is asked, and it is not parked either.
+#[test]
+fn a_low_robot_with_no_free_charger_gets_no_job_and_no_order_again_and_again() {
+    let mut rig = charging(&[("charger", E)], 1);
+    rig.script.held.insert(E, 5);
+    rig.jobs(&[job(1, A, B)]);
+    for _ in 0..5 {
+        rig.script.clear();
+        rig.dispatch(&[low(D, 20.0)]);
+        assert!(rig.script.given.is_empty());
+        assert!(rig.script.extended.is_empty());
+    }
+    assert_eq!(rig.pending(), [1]);
+    let counts = rig.dispatcher.counts();
+    assert_eq!(counts.charge_trips, 0);
+    assert_eq!(counts.park_trips, 0);
+    assert_eq!(counts.charge_wait_seconds, 5.0);
+}
+
+/// F1 kept: a robot at 0 % off a charger holds none, so a low robot gets it.
+#[test]
+fn a_zero_percent_robot_off_a_charger_holds_none_for_a_low_robot() {
+    let mut rig = charging(&[("charger", E)], 2);
+    rig.dispatch(&[low(D, 0.0), low(A, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(1, Purpose::Charge, E)]);
+}
+
+/// S1: without a charger policy (a scenario with no chargers) low robots take jobs
+/// as before.
+#[test]
+fn without_a_charger_policy_a_low_robot_takes_its_job() {
+    let mut rig = Rig::new(line(&[]), 1);
+    rig.jobs(&[job(1, A, B)]);
+    rig.dispatch(&[low(A, 20.0)]);
+    assert_eq!(rig.script.summary(&rig.graph), [(0, Purpose::Job, B)]);
+}
+
 #[test]
 fn a_robot_below_the_low_limit_does_not_leave_its_parking_trip_for_a_job() {
     let mut rig = charging(&[], 1);

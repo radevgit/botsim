@@ -1122,8 +1122,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   summary counts it once until it gets a route again (`parking.no_free_place`;
   also `places`, `trips`; the section is left out without parking places).
 - A robot with a job leaves its place at once. A robot that refused a parking order
-  is not sent again until it has had a job. A robot below the critical battery charge
-  waits where it is, as before.
+  is not sent again until it has had a job. A free robot below the low battery charge
+  takes no place and waits where it is (S1).
 - A robot **on its way** to a place can take a job (S144). It competes with the free
   robots by route length: the released way it still has to drive, then the route from
   its last released node to the pickup. The job **extends its order** (same order id
@@ -1173,13 +1173,16 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   robot gets the charger. A robot that already stands on a charger just starts.
 - On arrival the controller sends `startCharging`; the robot gets no jobs while it
   charges. A trip is not a job: it is not in the completed or rejected jobs.
-- If no charger is free, the robot stays where it is and gets jobs as before.
+- If no charger is free, the robot stays where it is and gets no job (S1; before S1
+  a low robot with no charger free took jobs down to the critical limit).
 - A charging robot whose reported charge has reached the upper limit (80 %, or
   `charge_low` if that is higher) gets `stopCharging` and is free for jobs again; it
   stands on the charger node until a job takes it away.
-- **Critical limit (10 %, fixed for now):** a free robot below the low limit for which
-  no charger is free keeps taking jobs; below the critical limit it takes no more jobs
-  and waits where it is until a charger is free.
+- **A free robot below the low limit takes no job (S1).** Whether or not it gets a
+  charger, it is not given a job or parked. A robot on a job below the low limit
+  finishes the job, and gets its charge trip when the job has ended and it is free.
+  The critical limit (10 %, `critical` in the settings) is not used by the baseline
+  any more: it stays in the settings, and nothing reads it there.
 - **A robot at 0 %** (charge 0, the simulator's empty test, §10a) that does not stand
   on a charger node gets no trip, and holds no charger: a charger it had reserved for
   its trip is free for another robot. Its own trip is not cancelled and no new order

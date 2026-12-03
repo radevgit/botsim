@@ -154,7 +154,8 @@ pub struct ChargePolicy {
     pub low: f64,
     /// A charging robot gets jobs again from this on.
     pub high: f64,
-    /// Below this a robot takes no more jobs and waits for a charger.
+    /// Not used by the baseline dispatcher since S1: a robot below `low` takes no job,
+    /// so this limit does nothing there. Kept in the settings.
     pub critical: f64,
 }
 
