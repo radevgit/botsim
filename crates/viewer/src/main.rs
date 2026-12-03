@@ -4,6 +4,7 @@
 //! drawing), made for the size of the window. Below it: play / pause, a slider to
 //! scrub through the run, and the speed.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::PathBuf;
@@ -15,9 +16,10 @@ use botsim_record::{
     LayoutLine, Recording, SnapshotLine, WaitReasonRecord, read_recording_partial,
 };
 use botsim_viewer::{
-    ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, describe,
-    group_table, groups_from_json, most_waited_nodes, parse_time, pick_robot, point_at,
-    status_colour, status_series, usage_between,
+    ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, centre_on_node,
+    describe, find_node, fleet_figures, group_table, groups_from_json, most_waited_nodes,
+    node_info, parse_time, pick_node, pick_robot, point_at, read_station_kinds, status_colour,
+    status_series, usage_between, wait_starts,
 };
 use eframe::egui;
 
@@ -135,6 +137,8 @@ struct ViewerApp {
     show_conflicts: bool,
     /// How many robots are in each status at each snapshot (the strip under the slider).
     statuses: Vec<StatusPoint>,
+    /// For each snapshot, the earliest start of a current wait in it (see `wait_starts`).
+    waiting_since: Vec<Option<f64>>,
     recording: Recording,
     /// The floor that is shown (an index into the layout's maps).
     map: usize,
@@ -158,6 +162,13 @@ struct ViewerApp {
     camera: Option<(f64, (f64, f64))>,
     /// The robot whose details are in the side panel (`manufacturer/serial`).
     selected: Option<String>,
+    /// The node whose details are in the side panel (its index in the layout).
+    selected_node: Option<usize>,
+    /// The text of the jump box (a node id such as `N466`), and what the last jump said.
+    jump_text: String,
+    jump_message: Option<String>,
+    /// The station of each node, from the LIF file next to the recording (node id to text).
+    station_kinds: HashMap<String, String>,
     /// The file ended in the middle of a line: the run was stopped while it was written.
     cut_off: bool,
 }
@@ -168,9 +179,11 @@ impl ViewerApp {
         cut_off: bool,
         check: Option<CheckResult>,
         groups: Vec<Group>,
+        station_kinds: HashMap<String, String>,
     ) -> ViewerApp {
         let first = recording.snapshots.first().map_or(0.0, |s| s.time);
         let last = recording.snapshots.last().map_or(0.0, |s| s.time);
+        let waiting_since = wait_starts(&recording.snapshots);
         ViewerApp {
             check,
             check_error: None,
@@ -185,6 +198,7 @@ impl ViewerApp {
             conflicts: Vec::new(),
             show_conflicts: true,
             statuses: status_series(&recording),
+            waiting_since,
             show_waits: false,
             show_held: false,
             has_waits: recording
@@ -200,6 +214,10 @@ impl ViewerApp {
             shown: None,
             camera: None,
             selected: None,
+            selected_node: None,
+            jump_text: String::new(),
+            jump_message: None,
+            station_kinds,
             cut_off,
         }
     }
@@ -245,6 +263,19 @@ impl ViewerApp {
                 ),
             ))
         };
+    }
+
+    /// Select a node and centre the picture on it, switching to its floor if needed. The
+    /// zoom is kept (a jump only pans); the selected robot stays.
+    fn go_to_node(&mut self, node: usize) {
+        let Some(n) = self.recording.layout.nodes.get(node) else {
+            return;
+        };
+        let (map, x, y) = (n.map, n.x, n.y);
+        self.selected_node = Some(node);
+        self.jump_message = None;
+        self.map = map;
+        self.camera = centre_on_node(self.camera, x, y);
     }
 
     /// The renderer for this view; made again when the view changes.
@@ -360,19 +391,66 @@ fn heat_colour(t: f64) -> egui::Color32 {
     }
 }
 
+/// The names of a list, joined, or a dash if the list is empty.
+fn names_or_dash(names: &[String]) -> String {
+    if names.is_empty() {
+        "–".to_string()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// The node ids of a route, each a link: a click on one returns that node's index in the
+/// layout (`nodes` are those indices, in the same order as `names`).
+fn node_links(ui: &mut egui::Ui, names: &[String], nodes: &[usize]) -> Option<usize> {
+    if names.is_empty() {
+        ui.label("–");
+        return None;
+    }
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (k, (name, &node)) in names.iter().zip(nodes).enumerate() {
+            if k > 0 {
+                ui.label("→");
+            }
+            if ui.link(name).clicked() {
+                clicked = Some(node);
+            }
+        }
+    });
+    clicked
+}
+
+/// The text of a node's hover box: its id, where it is, and its station if it has one.
+fn node_tooltip(
+    layout: &LayoutLine,
+    station_kinds: &HashMap<String, String>,
+    node: usize,
+) -> String {
+    let Some(n) = layout.nodes.get(node) else {
+        return String::new();
+    };
+    let station = station_kinds
+        .get(&n.id)
+        .map_or(String::new(), |s| format!("\n{s}"));
+    format!("{}  x {:.2} m, y {:.2} m{station}", n.id, n.x, n.y)
+}
+
+/// The side panel's robot details. Returns the node a click on one of its released or
+/// planned ids picked, if any.
 fn robot_panel(
     ui: &mut egui::Ui,
     layout: &LayoutLine,
     snapshot: &SnapshotLine,
     selected: Option<&str>,
-) {
+) -> Option<usize> {
     let info = selected
         .and_then(|id| snapshot.robots.iter().position(|r| r.id == id))
         .and_then(|index| describe(layout, snapshot, index));
     let Some(info) = info else {
         ui.add_space(8.0);
         ui.label("Click a robot to see what it is doing.");
-        return;
+        return None;
     };
     let list = |items: &[String], separator: &str| {
         if items.is_empty() {
@@ -386,14 +464,15 @@ fn robot_panel(
     ui.add_space(8.0);
     ui.add(egui::Label::new(egui::RichText::new(&info.id).heading()).wrap());
     ui.add_space(8.0);
-    let mut field = |name: &str, value: String| {
+    let field = |ui: &mut egui::Ui, name: &str, value: String| {
         ui.label(egui::RichText::new(name).weak());
         ui.add(egui::Label::new(value).wrap());
         ui.add_space(6.0);
     };
-    field("Status", info.status.clone());
-    field("Speed", format!("{:.2} m/s", info.speed));
+    field(ui, "Status", info.status.clone());
+    field(ui, "Speed", format!("{:.2} m/s", info.speed));
     field(
+        ui,
         "Charge",
         match info.charge {
             Some(c) if info.charging => format!("{c:.0} % (charging)"),
@@ -401,13 +480,23 @@ fn robot_panel(
             None => "not simulated".to_string(),
         },
     );
-    field("Last node", info.last_node.clone().unwrap_or("–".into()));
-    field("Released", list(&info.released, " → "));
-    field("Planned", list(&info.planned, " → "));
-    field("Waits for", list(&info.waits_for, ", "));
-    field("Waited for by", list(&info.waited_for_by, ", "));
+    field(
+        ui,
+        "Last node",
+        info.last_node.clone().unwrap_or("–".into()),
+    );
+    // the released and the planned nodes: each id is a link to its node
+    ui.label(egui::RichText::new("Released").weak());
+    let released = node_links(ui, &info.released, &info.released_nodes);
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new("Planned").weak());
+    let planned = node_links(ui, &info.planned, &info.planned_nodes);
+    ui.add_space(6.0);
+    field(ui, "Waits for", list(&info.waits_for, ", "));
+    field(ui, "Waited for by", list(&info.waited_for_by, ", "));
     // the order last: its name can be of any length
     field(
+        ui,
         "Order",
         if info.order.is_empty() {
             "–".to_string()
@@ -415,6 +504,7 @@ fn robot_panel(
             info.order.clone()
         },
     );
+    released.or(planned)
 }
 
 impl eframe::App for ViewerApp {
@@ -444,10 +534,13 @@ impl eframe::App for ViewerApp {
         }
         // time
         let dt = ui.input(|i| i.stable_dt) as f64;
-        handle_keys(ui, &mut self.playback);
-        // W: the waits overlay on / off
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::W)) {
-            self.show_waits = !self.show_waits;
+        // the keys are not taken while the jump box has the typing (a space, a letter W)
+        if !ui.ctx().egui_wants_keyboard_input() {
+            handle_keys(ui, &mut self.playback);
+            // W: the waits overlay on / off
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::W)) {
+                self.show_waits = !self.show_waits;
+            }
         }
         self.playback.advance(dt);
         if self.playback.is_playing() {
@@ -490,12 +583,28 @@ impl eframe::App for ViewerApp {
                     self.camera = None;
                 }
                 ui.label(format!("{zoom:.1}×"));
+                // the jump box: a node id (N466, or just 466), then Enter centres the picture on it
+                ui.label("node");
+                let jump = ui.add(
+                    egui::TextEdit::singleline(&mut self.jump_text)
+                        .hint_text("N466")
+                        .desired_width(70.0),
+                );
+                if jump.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    match find_node(&self.recording.layout, &self.jump_text) {
+                        Some(node) => self.go_to_node(node),
+                        None => self.jump_message = Some("no such node".to_string()),
+                    }
+                }
+                if let Some(message) = &self.jump_message {
+                    ui.colored_label(egui::Color32::from_rgb(220, 30, 30), message);
+                }
                 ui.checkbox(&mut self.show_waits, "Waits").on_hover_text(
                     "W: who waits for whom, coloured by reason, instead of the blocking arrows; \
                      a ring: the blocker is unknown",
                 );
                 ui.checkbox(&mut self.show_held, "Held road").on_hover_text(
-                    "The nodes and edges each robot holds, in its own colour, under the robots; \
+                    "Each robot has its own colour.\nThe nodes and edges each robot holds, under the robots; \
                      with a robot selected, its held road is drawn strong. A recording made \
                      without a watcher has none.",
                 );
@@ -604,7 +713,8 @@ impl eframe::App for ViewerApp {
                         break;
                     };
                     let x0 = rect.left() + c as f32;
-                    let mut y = rect.bottom();
+                    // the first status of ALL_STATUSES at the top, as in the table at the right
+                    let mut y = rect.top();
                     for (k, &status) in ALL_STATUSES.iter().enumerate() {
                         if p.counts[k] == 0 {
                             continue;
@@ -613,13 +723,13 @@ impl eframe::App for ViewerApp {
                         let [r, g, b] = status_colour(status);
                         painter.rect_filled(
                             egui::Rect::from_min_max(
-                                egui::pos2(x0, y - h),
-                                egui::pos2(x0 + 1.0, y),
+                                egui::pos2(x0, y),
+                                egui::pos2(x0 + 1.0, y + h),
                             ),
                             0.0,
                             egui::Color32::from_rgb(r, g, b),
                         );
-                        y -= h;
+                        y += h;
                     }
                 }
                 let x = x_of(now);
@@ -641,8 +751,22 @@ impl eframe::App for ViewerApp {
         let time = self.playback.time();
         let snapshot = sample_on_roads(&self.recording.layout, &self.recording.snapshots, time)
             .expect("has snapshots");
+        // the fleet figures of the side panel, with the wait starts of the recorded snapshot
+        // at or before now
+        let recorded = self
+            .recording
+            .snapshots
+            .partition_point(|s| s.time <= time)
+            .saturating_sub(1);
+        let figures = fleet_figures(
+            &snapshot,
+            self.waiting_since.get(recorded).copied().flatten(),
+            time,
+        );
 
-        // the selected robot
+        // the selected robot; the picked node's box and the robot's links act after the panel
+        let mut link_clicked: Option<usize> = None;
+        let mut clear_node = false;
         egui::Panel::right("robot")
             .resizable(true)
             .default_size(360.0)
@@ -690,6 +814,47 @@ impl eframe::App for ViewerApp {
                     .min_scrolled_height(0.0)
                     .max_height(room)
                     .show(ui, |ui| {
+                        // with no robot and no node selected, the upper panel shows the fleet
+                        // figures; a selection replaces them with its own details below
+                        if self.selected.is_none() && self.selected_node.is_none() {
+                            ui.add_space(8.0);
+                            ui.strong("Fleet");
+                            egui::Grid::new("fleet_figures")
+                                .num_columns(2)
+                                .show(ui, |ui| {
+                                    for (label, value) in figures.lines() {
+                                        ui.label(label);
+                                        ui.label(value);
+                                        ui.end_row();
+                                    }
+                                });
+                            ui.separator();
+                        }
+                        // the node picked (by a click on it, a link or the jump box): its id, where
+                        // it is, its station, and the robots that hold it
+                        if let Some(node) = self.selected_node.and_then(|n| {
+                            node_info(&self.recording.layout, &snapshot, &self.station_kinds, n)
+                        }) {
+                            ui.add_space(8.0);
+                            ui.group(|ui| {
+                                ui.strong(format!("Node {}", node.id));
+                                ui.label(format!("x {:.2} m, y {:.2} m", node.x, node.y));
+                                ui.label(format!("map {}", node.map));
+                                ui.label(format!(
+                                    "type: {}",
+                                    node.station.as_deref().unwrap_or("plain node")
+                                ));
+                                ui.label(format!("held by: {}", names_or_dash(&node.held_by)));
+                                ui.label(format!(
+                                    "released route of: {}",
+                                    names_or_dash(&node.released_by)
+                                ));
+                                if ui.button("clear node").clicked() {
+                                    clear_node = true;
+                                }
+                            });
+                            ui.separator();
+                        }
                         if let (true, Some(u)) = (self.show_heat, &self.usage) {
                             ui.add_space(8.0);
                             ui.strong("Use of the roads");
@@ -731,7 +896,7 @@ impl eframe::App for ViewerApp {
                             ui.label(format!("{} place(s): {}", places.len(), places.join(", ")));
                             ui.separator();
                         }
-                        robot_panel(
+                        link_clicked = robot_panel(
                             ui,
                             &self.recording.layout,
                             &snapshot,
@@ -739,6 +904,12 @@ impl eframe::App for ViewerApp {
                         );
                     });
             });
+        if clear_node {
+            self.selected_node = None;
+        }
+        if let Some(node) = link_clicked {
+            self.go_to_node(node);
+        }
 
         // the picture, for the size of what is left of the window
         egui::CentralPanel::default().show(ui, |ui| {
@@ -859,6 +1030,30 @@ impl eframe::App for ViewerApp {
                         );
                     }
                 }
+                // the nodes of this floor: a small dot each, the selected node ringed
+                {
+                    let painter = ui.painter_at(rect);
+                    let view = renderer.view();
+                    for (n, node) in self.recording.layout.nodes.iter().enumerate() {
+                        if node.map != self.map {
+                            continue;
+                        }
+                        let (px, py) = view.to_px(node.x, node.y);
+                        let at = rect.min + egui::vec2(px, py) / ppp;
+                        painter.circle_filled(
+                            at,
+                            1.5,
+                            egui::Color32::from_rgba_unmultiplied(60, 70, 90, 170),
+                        );
+                        if self.selected_node == Some(n) {
+                            painter.circle_stroke(
+                                at,
+                                6.0,
+                                egui::Stroke::new(2.0, egui::Color32::from_rgb(20, 20, 20)),
+                            );
+                        }
+                    }
+                }
                 // the layout check: a ring for each placed finding (red error, orange
                 // warning, blue info); the text shows when the pointer is near
                 {
@@ -920,12 +1115,27 @@ impl eframe::App for ViewerApp {
                     }
                     if let Some(m) = tip {
                         response.clone().on_hover_text(&m.text);
+                    } else if let Some(text) = response
+                        .hover_pos()
+                        .and_then(|hp| {
+                            let pixel = (hp - rect.min) * ppp;
+                            pick_node(
+                                &self.recording.layout.nodes,
+                                self.map,
+                                renderer.view(),
+                                (pixel.x, pixel.y),
+                            )
+                        })
+                        .map(|n| node_tooltip(&self.recording.layout, &self.station_kinds, n))
+                    {
+                        response.clone().on_hover_text(text);
                     }
                     if click.is_some() {
                         self.selected_finding = clicked_finding;
                     }
                 }
-                // a click that misses every ring picks the robot under it, or none
+                // a click that misses every ring picks the robot under it; without one, the
+                // node under it; else nothing
                 if response.clicked()
                     && self.selected_finding.is_none()
                     && let Some(pos) = response.interact_pointer_pos()
@@ -937,7 +1147,21 @@ impl eframe::App for ViewerApp {
                         renderer.view(),
                         (pixel.x, pixel.y),
                     );
-                    self.selected = picked.map(|i| snapshot.robots[i].id.clone());
+                    match picked {
+                        Some(i) => {
+                            self.selected = Some(snapshot.robots[i].id.clone());
+                            self.selected_node = None;
+                        }
+                        None => {
+                            self.selected = None;
+                            self.selected_node = pick_node(
+                                &self.recording.layout.nodes,
+                                self.map,
+                                renderer.view(),
+                                (pixel.x, pixel.y),
+                            );
+                        }
+                    }
                 }
             }
         });
@@ -1032,6 +1256,11 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // the stations of the nodes, from the LIF file next to the recording (read only)
+    let (station_kinds, note) = read_station_kinds(&path);
+    if let Some(note) = note {
+        eprintln!("note: {note}");
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
         ..eframe::NativeOptions::default()
@@ -1047,6 +1276,7 @@ fn main() -> ExitCode {
                 cut_off,
                 check_result,
                 groups,
+                station_kinds,
             )))
         }),
     );

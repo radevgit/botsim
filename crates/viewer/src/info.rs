@@ -19,6 +19,9 @@ pub struct RobotInfo {
     pub released: Vec<String>,
     /// The nodes ahead that are not released yet (the horizon), in order.
     pub planned: Vec<String>,
+    /// The indices of the released and planned nodes in the layout, in the same order.
+    pub released_nodes: Vec<usize>,
+    pub planned_nodes: Vec<usize>,
     /// The robots this one waits for (it stands still and they are in its way).
     pub waits_for: Vec<String>,
     /// The robots that wait for this one.
@@ -53,6 +56,8 @@ pub fn describe(layout: &LayoutLine, snapshot: &SnapshotLine, index: usize) -> O
         last_node: robot.last_node.map(|n| node_name(layout, n)),
         released: names(&robot.released.nodes),
         planned: names(&robot.planned.nodes),
+        released_nodes: robot.released.nodes.clone(),
+        planned_nodes: robot.planned.nodes.clone(),
         waits_for: snapshot
             .blocking
             .iter()

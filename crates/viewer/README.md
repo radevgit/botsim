@@ -41,11 +41,29 @@ timeline: its id, status, speed, order, last node, the nodes ahead that it may
 drive (released) and those not released yet (planned), the robots it waits for
 and the robots that wait for it. It follows the robot as time moves.
 
+With no robot and no node selected, the top of the side panel has three fleet
+figures at the time shown (a selection replaces them): the longest current wait (the time since the robot that has waited
+longest got its waiting status, for a robot, a zone or a lift; the recording
+gives no start, so it is the first snapshot with that status), the average charge
+of the robots that report one, and the robots below 25 % (the dispatcher's default
+`charge_low`, fixed in the viewer), with those at 0 % in brackets.
+
+Nodes are small dots on the floor; hovering one shows its id, position and station
+(the stations come from the LIF file next to the recording, read only; the recording
+is not changed). A click on a node selects it: its box at the top of the side panel
+shows its position, station, the robots whose held road includes it and the robots
+whose released route passes it. Each id in a robot's Released and Planned lists is a
+link to its node. The box **node** in the controls takes an id (`N466`, or `466`)
+and Enter centres the picture on that node; an unknown id shows "no such node". A
+jump, from a link or the box, only pans: the zoom stays as it is (at the whole floor
+there is nothing to pan, so the view stays), and it switches floor if the node is on
+another one.
+
 The time line at the bottom is a stacked histogram of the robot statuses over
-time (the colours of the table at the right) and is also the scrubber: click or
-drag on it to jump. The wheel zooms, dragging moves the picture, and the **Show
-all** button (beside the zoom factor) shows the whole floor again. A click does not
-change the zoom.
+time (the colours of the table at the right, the first status at the top) and is also
+the scrubber: click or drag on it to jump. The wheel zooms, dragging moves the picture,
+and the **Show all** button (beside the zoom factor) shows the whole floor again. A
+click does not change the zoom.
 
 The time is written as digits, `hh:mm:ss` (for example `00:31:05`): whole seconds, the
 hour field grows beyond 99 hours. The clock in the picture is in its bottom right corner,

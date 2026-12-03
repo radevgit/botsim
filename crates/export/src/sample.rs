@@ -30,8 +30,9 @@ pub fn sample(snapshots: &[SnapshotLine], t: f64) -> Option<SnapshotLine> {
 /// snapshot, with their curves from `layout`) that lies the same fraction of the way
 /// along the route as the interval, and its heading is the direction of the route
 /// there. A robot that is not on its route at both snapshots, that turns on the spot
-/// (status `Turning` or `Acting`) or whose route does not fit the layout is
-/// interpolated as in [`sample`].
+/// (status `Turning` or `Acting`), whose route does not fit the layout, or whose end is
+/// on its route only after a way round far longer than the straight line (its plan
+/// changed) is interpolated as in [`sample`].
 pub fn sample_on_roads(
     layout: &LayoutLine,
     snapshots: &[SnapshotLine],
@@ -102,6 +103,13 @@ fn along_road(
     let (s0, d0) = route.project([start.x, start.y]);
     let (s1, d1) = route.project([end.x, end.y]);
     if d0 > ON_ROUTE || d1 > ON_ROUTE || s1 <= s0 {
+        return None;
+    }
+    // A route far longer than the straight line between the two positions: the plan
+    // changed between the snapshots, and the end is on the old route only after a
+    // long way round. The robot did not drive that way; interpolate it straight.
+    let straight = (end.x - start.x).hypot(end.y - start.y);
+    if s1 - s0 > 2.0 * straight + 1.0 {
         return None;
     }
     let (p, heading) = route.at(s0 + (s1 - s0) * u)?;
@@ -545,6 +553,50 @@ mod tests {
         a.planned = RouteRecord::default();
         let snaps = snaps_of(a);
         assert_eq!(sample_on_roads(&l, &snaps, 1.5), sample(&snaps, 1.5));
+    }
+
+    #[test]
+    fn a_route_far_longer_than_the_straight_line_is_interpolated_straight() {
+        // The route runs 100 m east, 10 m north and 100 m back west, so its end, (0, 10),
+        // is on it 210 m from the start, though only 10 m away in a straight line (the
+        // plan changed between the snapshots). The robot cannot have driven that way in
+        // 1 s: it moves straight, as in `sample`, not 100 m along the route.
+        let layout = LayoutLine {
+            version: 1,
+            maps: vec!["M".into()],
+            nodes: [(0.0, 0.0), (100.0, 0.0), (100.0, 10.0), (0.0, 10.0)]
+                .iter()
+                .enumerate()
+                .map(|(i, &(x, y))| NodeRecord {
+                    id: format!("N{i}"),
+                    map: 0,
+                    x,
+                    y,
+                })
+                .collect(),
+            edges: (0..3)
+                .map(|k| EdgeRecord {
+                    id: format!("N{k}-N{}", k + 1),
+                    start: k,
+                    end: k + 1,
+                    length: 0.0,
+                    map_transition: false,
+                    paths: vec![],
+                })
+                .collect(),
+            geometry: vec![],
+            robots: vec![],
+        };
+        let mut a = robot("ACME/Y-001", 0.0, 0.0, 0.0, StatusRecord::Driving);
+        a.planned = RouteRecord {
+            nodes: vec![1, 2, 3],
+            edges: vec![0, 1, 2],
+        };
+        let b = robot("ACME/Y-001", 0.0, 10.0, 0.0, StatusRecord::Driving);
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        let s = sample_on_roads(&layout, &snaps, 1.5).unwrap();
+        assert_eq!(s, sample(&snaps, 1.5).unwrap());
+        assert!(s.robots[0].x.abs() < 1e-9 && (s.robots[0].y - 5.0).abs() < 1e-9);
     }
 
     #[test]
