@@ -24,6 +24,11 @@ pub const CHARGER_COOLDOWN_SECONDS: f64 = 60.0;
 /// own: it does not share the budget of [`REROUTES_PER_HOUR`]. Not a setting.
 pub const CHARGER_REROUTES_PER_HOUR: usize = 10;
 
+/// R4: the least time (seconds) between two module re-route requests for one robot
+/// (the release-path re-route of the traffic module). No hourly cap: a route that
+/// cannot be placed must get its re-route at once. An internal constant, not a setting.
+pub const RELEASE_COOLDOWN_SECONDS: f64 = 60.0;
+
 /// The time of the stall count and the request history, by robot number (the
 /// traffic module's number).
 #[derive(Debug, Default)]
@@ -34,6 +39,8 @@ pub struct Standing {
     asks: BTreeMap<usize, Vec<f64>>,
     /// By robot: the times of its charger-bow requests in the last hour (R2).
     charger_asks: BTreeMap<usize, Vec<f64>>,
+    /// By robot: the times of its module re-route requests in the last minute (R4).
+    release_asks: BTreeMap<usize, Vec<f64>>,
 }
 
 impl Standing {
@@ -64,10 +71,11 @@ impl Standing {
     pub fn has_asks(&self) -> bool {
         self.asks.values().any(|asks| !asks.is_empty())
             || self.charger_asks.values().any(|asks| !asks.is_empty())
+            || self.release_asks.values().any(|asks| !asks.is_empty())
     }
 
     /// Feeds the state to a checksum (times as their bits, `f64` is not `Hash`).
-    /// The charger history adds nothing while it is empty.
+    /// The charger and release histories add nothing while they are empty.
     pub fn hash_into<H: Hasher>(&self, hasher: &mut H) {
         for (robot, (node, since)) in &self.reached {
             (robot, node, since.to_bits()).hash(hasher);
@@ -80,6 +88,12 @@ impl Standing {
         }
         for (robot, asks) in &self.charger_asks {
             (robot, 1u8).hash(hasher);
+            for t in asks {
+                t.to_bits().hash(hasher);
+            }
+        }
+        for (robot, asks) in &self.release_asks {
+            (robot, 2u8).hash(hasher);
             for t in asks {
                 t.to_bits().hash(hasher);
             }
@@ -107,6 +121,18 @@ impl Standing {
             now,
             CHARGER_COOLDOWN_SECONDS,
             CHARGER_REROUTES_PER_HOUR,
+        )
+    }
+
+    /// R4: may the module's own re-route be requested for the robot now? Only the
+    /// cooldown of [`RELEASE_COOLDOWN_SECONDS`] applies: no hourly cap, so the first
+    /// request always passes. Counted when it is made. Other kinds do not count here.
+    pub fn ask_release(&mut self, robot: usize, now: f64) -> bool {
+        count(
+            self.release_asks.entry(robot).or_default(),
+            now,
+            RELEASE_COOLDOWN_SECONDS,
+            usize::MAX,
         )
     }
 }
@@ -242,6 +268,67 @@ mod tests {
         let mut s = Standing::default();
         assert!(!s.has_asks());
         assert!(s.ask_charger(1, 0.0));
+        assert!(s.has_asks());
+    }
+
+    #[test]
+    fn a_robot_re_asked_every_tick_gets_one_release_reroute_a_minute() {
+        // R4 (a): cycles of 0.05 s for ten minutes; the grants are a minute apart
+        let mut s = Standing::default();
+        let mut granted = Vec::new();
+        let mut t = 0.0;
+        while t < 600.0 {
+            if s.ask_release(1, t) {
+                granted.push(t);
+            }
+            t += 0.05;
+        }
+        assert!((10..=11).contains(&granted.len()), "{granted:?}");
+        assert!(
+            granted.windows(2).all(|w| w[1] - w[0] >= 60.0),
+            "{granted:?}"
+        );
+    }
+
+    #[test]
+    fn a_route_that_cannot_be_placed_is_re_routed_at_once() {
+        // R4 (b): the first request of a robot passes at once
+        let mut s = Standing::default();
+        assert!(s.ask_release(1, 5.0));
+        assert!(!s.ask_release(1, 30.0), "inside the minute");
+    }
+
+    #[test]
+    fn after_a_minute_the_robot_may_be_asked_again() {
+        // R4 (c)
+        let mut s = Standing::default();
+        assert!(s.ask_release(1, 0.0));
+        assert!(!s.ask_release(1, 59.9));
+        assert!(s.ask_release(1, 60.0));
+    }
+
+    #[test]
+    fn the_release_requests_are_bounded_over_an_hour_with_no_hourly_cap() {
+        // R4 (d): at most one a minute in any hour, and no cap of ten an hour
+        let mut s = Standing::default();
+        let granted = (0..3600).filter(|&k| s.ask_release(1, k as f64)).count();
+        assert_eq!(
+            granted, 60,
+            "one a minute, and more than the ten of the other kinds"
+        );
+        assert!(s.ask_release(2, 0.0), "another robot has its own count");
+    }
+
+    #[test]
+    fn the_release_requests_do_not_use_the_other_budgets() {
+        // R4: fix B's and the charger's budgets are counted apart
+        let mut s = Standing::default();
+        assert!(s.ask_release(1, 0.0));
+        assert!(s.ask(1, 0.0), "fix B's first request is not blocked by R4");
+        assert!(
+            s.ask_charger(1, 0.0),
+            "the charger's first request is not blocked"
+        );
         assert!(s.has_asks());
     }
 }

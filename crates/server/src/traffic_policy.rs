@@ -358,8 +358,13 @@ impl TrafficAdapter {
         let number = robot.number;
         match self.module.change().release(number, ask.limit) {
             Some(release) => {
-                let wish = release
-                    .reroute
+                // R4: the module's own re-route at most once a minute per robot; the
+                // first request for a robot always passes (no hourly cap)
+                let module = match release.reroute {
+                    Some(wish) if self.standing.ask_release(number, self.now) => Some(wish),
+                    _ => None,
+                };
+                let wish = module
                     .or_else(|| self.behind_standing(number))
                     .or_else(|| self.behind_charger(number));
                 Release {

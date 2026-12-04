@@ -928,6 +928,14 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   the request is made. A request that finds no other route keeps the route, as in
   fix B. Layouts without a charger have no bows: no change. The checksum part for
   this history is added only once a request has been made.
+- **Module re-route rate limit (R4; constant `RELEASE_COOLDOWN_SECONDS` in
+  `botsim-server` `standing`, not a setting).** The traffic module's own re-route in a
+  release answer (`release.reroute`) is requested at most once per **60 s** per robot.
+  A request that comes sooner keeps the old route for that tick, as fix B does. There
+  is no hourly cap: the first request for a robot always passes, so a route that cannot
+  be placed is re-routed at once. Fix B and the charger rule (R1, R2) still apply after
+  it, each with its own bound. The checksum part for this history is added only once a
+  request has been made.
 - **Turns (S73):** for a type that cannot make every turn (a three-wheel robot,
   or a differential robot where the layout bars some rotation, §2) the route is
   searched over edges: an edge may follow another only if `Graph::can_follow` says the
