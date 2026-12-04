@@ -177,6 +177,9 @@ pub struct TrafficAdapter {
     /// How long each robot has stood on its node, and how often it was asked for a
     /// new route behind a standing robot (R1, see `standing`).
     standing: Standing,
+    /// By node index: a charger interaction node (a charger bow), as the router names
+    /// them (R2, see `charger_bows`).
+    bows: Vec<bool>,
     /// The robot types of the conflict map: name, manufacturer and series (the
     /// path a robot of the type drives on an edge comes from these).
     specs: Vec<(String, String, String)>,
@@ -253,6 +256,7 @@ impl TrafficAdapter {
             robots: Vec::new(),
             now: 0.0,
             standing: Standing::default(),
+            bows: Vec::new(),
             specs,
             zone_set: None,
             answered: BTreeMap::new(),
@@ -354,7 +358,10 @@ impl TrafficAdapter {
         let number = robot.number;
         match self.module.change().release(number, ask.limit) {
             Some(release) => {
-                let wish = release.reroute.or_else(|| self.behind_standing(number));
+                let wish = release
+                    .reroute
+                    .or_else(|| self.behind_standing(number))
+                    .or_else(|| self.behind_charger(number));
                 Release {
                     through: release.through,
                     reroute: wish.and_then(|wish| self.avoid(&wish)),
@@ -379,6 +386,41 @@ impl TrafficAdapter {
             .get()
             .waiting_behind(number, |other| standing.is_standing(other, now))?;
         self.standing.ask(number, now).then_some(wish)
+    }
+
+    /// R2: a robot that has stood for 60 s, and whose next node is a charger bow that
+    /// another robot holds (by what it holds, not by an order: an idle or charging
+    /// robot has none), and which does not go to charge there (the bow is not its
+    /// destination), is asked for a new route around the bow and the edge into it.
+    /// The holder must have stood for 60 s too. Its own bound (`standing`): at most
+    /// once per 60 s and 10 times an hour; the request is counted when it is made.
+    fn behind_charger(&mut self, number: usize) -> Option<botsim_traffic::Reroute> {
+        let now = self.now;
+        if !self.standing.is_standing(number, now) {
+            return None;
+        }
+        let module = self.module.get();
+        let stop = module.next_stop(number)?;
+        if stop.destination {
+            return None;
+        }
+        let Piece::Node(id) = &stop.node else {
+            return None;
+        };
+        let bow = self.node_by_id.get(id).copied()?;
+        if !self.bows.get(bow).copied().unwrap_or(false) {
+            return None;
+        }
+        let holder = module.holder(&stop.node)?;
+        if holder == number || !self.standing.is_standing(holder, now) {
+            return None;
+        }
+        if !self.standing.ask_charger(number, now) {
+            return None;
+        }
+        let mut avoid = vec![stop.node];
+        avoid.extend(stop.edge);
+        Some(botsim_traffic::Reroute { avoid })
     }
 
     /// Who holds what now, by the controller's numbers.
@@ -576,6 +618,7 @@ impl TrafficPolicy for TrafficAdapter {
         self.node_by_id = self.nodes.iter().cloned().zip(0..).collect();
         self.edge_by_id = self.edges.iter().cloned().collect();
         self.edge_index = graph.edges.iter().map(|e| e.id.clone()).zip(0..).collect();
+        self.bows = botsim_router::types::charger_bows(graph);
         // (the numbers of the holders go by what is set here)
         self.module.change();
         self.types = setup
@@ -908,6 +951,8 @@ impl TrafficPolicy for TrafficAdapter {
             // (the clock is set from the fleet at each cycle)
             now: _,
             standing,
+            // (fixed by the setup)
+            bows: _,
         } = self;
         module.get().hash(&mut hasher);
         robots.hash(&mut hasher);
@@ -980,5 +1025,271 @@ impl TrafficPolicy for TrafficAdapter {
         self.robots
             .iter()
             .position(|r| r.as_ref().is_some_and(|r| r.number == other))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use botsim_model::robot::RobotId;
+    use botsim_model::spec::{Kinematics, Shape};
+
+    use crate::policy::PolicyRobot;
+    use crate::standing::CHARGER_REROUTES_PER_HOUR;
+
+    /// The layout: `A → B → D → F` and the other way `A → E → D`. `B` is a charger
+    /// bow (a charger station on `B`) when `charger`.
+    fn lif(charger: bool) -> Lif {
+        let ty = r#"{"mobileRobotTypes":[{"manufacturer":"ACME","seriesName":"X1"}]"#;
+        let nodes = [
+            ("A", 0.0, 0.0),
+            ("B", 10.0, 0.0),
+            ("D", 20.0, 0.0),
+            ("F", 30.0, 0.0),
+            ("E", 15.0, 10.0),
+        ];
+        let edges = [("A", "B"), ("B", "D"), ("D", "F"), ("A", "E"), ("E", "D")];
+        let nodes: Vec<String> = nodes
+            .iter()
+            .map(|(id, x, y)| {
+                format!(
+                    r#"{{"nodeId":"{id}","mapId":"M","nodePosition":{{"x":{x},"y":{y}}},
+                    "mobileRobotTypeNodeProperties":[{ty}}}]}}"#
+                )
+            })
+            .collect();
+        let edges: Vec<String> = edges
+            .iter()
+            .map(|(a, b)| {
+                format!(
+                    r#"{{"edgeId":"{a}-{b}","startNodeId":"{a}","endNodeId":"{b}",
+                    "mobileRobotTypeEdgeProperties":[{ty},
+                    "orientationType":"TANGENTIAL","mobileRobotOrientations":[0.0]}}]}}"#
+                )
+            })
+            .collect();
+        let stations = if charger {
+            r#"[{"stationId":"S","interactionNodeIds":["B"],"stationType":"charger"}]"#
+        } else {
+            "[]"
+        };
+        serde_json::from_str(&format!(
+            r#"{{"metaInformation":{{"lifId":"t","creator":"t","exportTimestamp":"2026-11-20T10:00:00.000Z","lifVersion":"2.0.0"}},
+            "origins":[{{"originId":"O","layouts":[{{"layoutId":"L","layoutVersion":"1",
+            "nodes":[{}],"edges":[{}],"stations":{stations}}}]}}]}}"#,
+            nodes.join(","),
+            edges.join(",")
+        ))
+        .unwrap()
+    }
+
+    fn x1() -> TypeRef {
+        TypeRef {
+            name: "ACME/X1".into(),
+            manufacturer: "ACME".into(),
+            series: "X1".into(),
+            kinematics: Kinematics::Differential,
+            length: 1.2,
+            width: 0.8,
+            field_margin: 0.3,
+            field_from_factsheet: true,
+            shape: Shape::Rect {
+                cx: 0.0,
+                cy: 0.0,
+                half_length: 0.6,
+                half_width: 0.4,
+            },
+        }
+    }
+
+    /// A started adapter with two robots: robot 0 (the waiter) and robot 1 (the holder).
+    fn started(charger: bool) -> (Graph, TrafficAdapter) {
+        let layout = lif(charger);
+        let graph = Graph::from_lif(&layout).unwrap();
+        let mut adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+        let types = ["ACME/X1".to_string()];
+        let shape = Shape::Rect {
+            cx: 0.0,
+            cy: 0.0,
+            half_length: 0.6,
+            half_width: 0.4,
+        };
+        let robots: Vec<PolicyRobot> = ["R-1", "R-2"]
+            .iter()
+            .map(|serial| PolicyRobot {
+                id: RobotId::new("ACME", serial),
+                series: "X1".into(),
+                type_idx: 0,
+                shape,
+                omnidirectional: false,
+            })
+            .collect();
+        adapter.start(&Setup {
+            graph: &graph,
+            types: &types,
+            robots: &robots,
+            zones: None,
+        });
+        (graph, adapter)
+    }
+
+    fn node(graph: &Graph, id: &str) -> NodeIdx {
+        graph.node_idx(id).unwrap()
+    }
+
+    fn number(adapter: &TrafficAdapter, robot: usize) -> usize {
+        adapter.robots[robot].as_ref().unwrap().number
+    }
+
+    /// Robot 0 is on the route `nodes` (its order, no order sent: it is entered as
+    /// the controller does at the start of a route); robot 1 stands on `B` if
+    /// `holder`. Both have stood since 0 s, and it is 100 s now.
+    fn scene(charger: bool, holder: bool, nodes: &[&str]) -> (Graph, TrafficAdapter) {
+        scene_with(charger, holder, false, nodes)
+    }
+
+    /// [`scene`]; with `holder_first` the holder stands on `B` before the waiter is
+    /// entered, so the waiter's order is taken only up to `A` and its wanted route goes
+    /// on through `B`.
+    fn scene_with(
+        charger: bool,
+        holder: bool,
+        holder_first: bool,
+        nodes: &[&str],
+    ) -> (Graph, TrafficAdapter) {
+        let (graph, mut adapter) = started(charger);
+        if holder && holder_first {
+            adapter.idle(1, node(&graph, "B"));
+        }
+        let nodes: Vec<NodeIdx> = nodes.iter().map(|id| node(&graph, id)).collect();
+        let edges = nodes
+            .windows(2)
+            .map(|w| {
+                graph
+                    .edges
+                    .iter()
+                    .position(|e| e.start == w[0] && e.end == w[1])
+                    .unwrap()
+            })
+            .collect();
+        let plan = Plan {
+            actions: vec![Vec::new(); nodes.len()],
+            nodes,
+            edges,
+        };
+        let route = adapter.route(0, &plan).unwrap();
+        adapter.enter(0, route, None);
+        // the waiter is released to its first node, as the controller does at the start
+        let waiter = number(&adapter, 0);
+        assert!(adapter.module.change().release(waiter, 0).is_some());
+        // the holder stands on B after the waiter's route was taken up to B
+        if holder && !holder_first {
+            adapter.idle(1, node(&graph, "B"));
+        }
+        adapter.now = 100.0;
+        adapter
+            .standing
+            .report(number(&adapter, 0), node(&graph, "A"), 0.0);
+        if holder {
+            adapter
+                .standing
+                .report(number(&adapter, 1), node(&graph, "B"), 0.0);
+        }
+        (graph, adapter)
+    }
+
+    #[test]
+    fn a_robot_not_going_to_charge_is_asked_round_a_bow_a_standing_robot_holds() {
+        // R2 (a): the waiter's next node is the charger bow B, held by the standing robot 1
+        // (idle, no job). It is asked at once for B and the edge into it. The request is
+        // counted in the charger history and not in fix B's. In this harness fix B's wait
+        // also names the holder (the order of its keep-standing), so this test shows the
+        // request and its count, not that fix B is silent: see the report.
+        let (graph, mut a) = scene(true, true, &["A", "B", "D", "F"]);
+        let (waiter, holder) = (number(&a, 0), number(&a, 1));
+        assert_eq!(
+            a.module.get().holder(&Piece::Node("B".into())),
+            Some(holder),
+            "the holder holds the bow"
+        );
+        let wish = a.behind_charger(waiter).expect("asked at once");
+        let avoid = a.avoid(&wish).expect("the bow is named");
+        assert_eq!(avoid.avoid, HashSet::from([node(&graph, "B")]));
+        let now = a.now;
+        assert!(a.standing.ask(waiter, now), "fix B's count was not used");
+        assert!(
+            !a.standing.ask_charger(waiter, now),
+            "the request is counted"
+        );
+    }
+
+    #[test]
+    fn a_holder_that_stood_before_the_waiter_came_is_asked_round_its_bow_too() {
+        // R2 (a), holder first: robot 1 stands on B before robot 0 is entered. Robot 0's
+        // taken route stops at A; the bow is on its wanted route only, and it is asked
+        // round B all the same
+        let (graph, mut a) = scene_with(true, true, true, &["A", "B", "D", "F"]);
+        let (waiter, holder) = (number(&a, 0), number(&a, 1));
+        assert_eq!(
+            a.module.get().holder(&Piece::Node("B".into())),
+            Some(holder),
+            "the holder holds the bow"
+        );
+        let wish = a.behind_charger(waiter).expect("asked at once");
+        let avoid = a.avoid(&wish).expect("the bow is named");
+        assert_eq!(avoid.avoid, HashSet::from([node(&graph, "B")]));
+    }
+
+    #[test]
+    fn a_robot_whose_destination_is_the_bow_is_not_asked() {
+        // R2 (c): the robot goes to charge there, so it goes in
+        let (_, mut a) = scene(true, true, &["A", "B"]);
+        let waiter = number(&a, 0);
+        assert!(a.behind_charger(waiter).is_none());
+    }
+
+    #[test]
+    fn a_free_charger_bow_is_not_avoided() {
+        // R2 (d): nobody holds the bow: the route is unchanged
+        let (_, mut a) = scene(true, false, &["A", "B", "D", "F"]);
+        let waiter = number(&a, 0);
+        assert!(a.behind_charger(waiter).is_none());
+    }
+
+    #[test]
+    fn without_a_charger_no_robot_is_asked_for_a_charger_bow() {
+        // R2 (f): the same holder on B, but B is no charger: nothing changes
+        let (_, mut a) = scene(false, true, &["A", "B", "D", "F"]);
+        let waiter = number(&a, 0);
+        assert!(a.behind_charger(waiter).is_none());
+    }
+
+    #[test]
+    fn a_holder_that_has_not_stood_a_minute_is_not_asked_about() {
+        // R2: the holder must have stood for 60 s too
+        let (graph, mut a) = scene(true, true, &["A", "B", "D", "F"]);
+        let (waiter, holder) = (number(&a, 0), number(&a, 1));
+        a.standing = Standing::default();
+        a.standing.report(waiter, node(&graph, "A"), 0.0);
+        a.standing.report(holder, node(&graph, "B"), 50.0);
+        assert!(a.behind_charger(waiter).is_none());
+    }
+
+    #[test]
+    fn a_robot_is_asked_once_a_minute_and_at_most_ten_times_an_hour() {
+        // R2 (e): cycles of 0.05 s over an hour; the requests are a minute apart and ten
+        let (_, mut a) = scene(true, true, &["A", "B", "D", "F"]);
+        let waiter = number(&a, 0);
+        let mut asked = Vec::new();
+        let mut t = 100.0;
+        while t < 3700.0 {
+            a.now = t;
+            if a.behind_charger(waiter).is_some() {
+                asked.push(t);
+            }
+            t += 0.05;
+        }
+        assert_eq!(asked.len(), CHARGER_REROUTES_PER_HOUR, "{asked:?}");
+        assert!(asked.windows(2).all(|w| w[1] - w[0] >= 60.0), "{asked:?}");
     }
 }

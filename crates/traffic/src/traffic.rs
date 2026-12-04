@@ -82,6 +82,16 @@ pub struct Reroute {
     pub avoid: Vec<Piece>,
 }
 
+/// R2: the stop a robot waits to enter: its next node, the edge into that node (`None`
+/// at the start of the route), and whether the node is the route's last one, that is
+/// the robot's destination.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NextStop {
+    pub node: Piece,
+    pub edge: Option<Piece>,
+    pub destination: bool,
+}
+
 /// What a robot's state says about the cancelling of its order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cancel {
@@ -810,6 +820,28 @@ impl Traffic {
             .collect();
         let wish = avoiding(route, pieces);
         (!wish.avoid.is_empty()).then_some(wish)
+    }
+
+    /// R2: the stop the robot waits to enter at its next node, and whether that node is
+    /// its destination. `None` if the route has no node beyond what is released. Reads
+    /// the module only; who holds the node is for [`holder`](Traffic::holder).
+    pub fn next_stop(&self, robot: usize) -> Option<NextStop> {
+        let taken = self.watched.routes.get(robot)?;
+        // a robot whose taken route stops short of its wanted one waits for a node
+        // beyond it: the wanted route says which
+        let route = match self.watched.wanted.get(&robot) {
+            Some(whole) if whole.pieces().len() > taken.pieces().len() => whole,
+            _ => taken,
+        };
+        let node = self.watched.graph.released(robot)? + 1;
+        let pieces = route.pieces();
+        // node k is piece 2k, the edge into it is piece 2k - 1
+        let at = node.checked_mul(2)?;
+        Some(NextStop {
+            node: pieces.get(at)?.clone(),
+            edge: at.checked_sub(1).and_then(|i| pieces.get(i)).cloned(),
+            destination: at + 1 >= pieces.len(),
+        })
     }
 
     /// [`reroute_needed`](Traffic::reroute_needed), with `ring` as what
@@ -1602,6 +1634,63 @@ mod tests {
         assert_eq!(t.waiting_behind(1, |_| false), None);
         // a robot that waits for nothing has nothing to keep clear of
         assert_eq!(t.waiting_behind(0, |_| true), None);
+    }
+
+    #[test]
+    fn next_stop_names_the_node_a_robot_waits_to_enter_and_whether_it_is_the_last() {
+        // R2: b waits to enter N, which is not its last node; c's next node is Q, its last
+        let a = ["S", "N", "Z", "Y"];
+        let b = ["T", "N", "U"];
+        let c = ["R", "Q"];
+        let mut t = traffic(&[&a, &b, &c], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert_eq!(t.add(route(&b)), Ok(1));
+        assert_eq!(t.add(route(&c)), Ok(2));
+        assert_eq!(t.progress(0, 0, 1), Ok(()));
+        let stop = t.next_stop(1).expect("b has a stop");
+        assert_eq!(stop.node, node("N"));
+        assert!(stop.edge.is_some(), "the edge from T into N");
+        assert!(!stop.destination);
+        let last = t.next_stop(2).expect("c has a stop");
+        assert_eq!(last.node, node("Q"));
+        assert!(last.destination);
+        // a robot with no node beyond what is released has no stop
+        assert_eq!(t.next_stop(7), None);
+    }
+
+    #[test]
+    fn a_node_held_before_a_robot_is_added_is_still_its_next_stop() {
+        // R2: a stands on N (a route of N alone) when b is added, so b's taken route
+        // stops before N and only its wanted route goes on through N
+        let a = ["N"];
+        let b = ["T", "N", "U"];
+        let mut t = traffic(&[&a, &b], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        // b is kept standing before N: its taken route is T alone
+        assert!(matches!(
+            t.add(route(&b)),
+            Err(NotAdded::Standing { robot: 1, .. })
+        ));
+        let stop = t.next_stop(1).expect("b waits to enter N, which a holds");
+        assert_eq!(stop.node, node("N"));
+        assert!(stop.edge.is_some(), "the edge from T into N");
+        assert!(!stop.destination);
+    }
+
+    #[test]
+    fn the_destination_of_a_wanted_route_is_its_last_node() {
+        // R2: b's last node is N, which a stands on when b is added: N is b's stop and its last
+        let a = ["N"];
+        let b = ["T", "N"];
+        let mut t = traffic(&[&a, &b], &empty_map());
+        assert_eq!(t.add(route(&a)), Ok(0));
+        assert!(matches!(
+            t.add(route(&b)),
+            Err(NotAdded::Standing { robot: 1, .. })
+        ));
+        let stop = t.next_stop(1).expect("b waits to enter N, its last node");
+        assert_eq!(stop.node, node("N"));
+        assert!(stop.destination);
     }
 
     #[test]

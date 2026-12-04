@@ -913,6 +913,21 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   it is in the release answer the controller reads. The request history is part of
   the state checksum only once a request has been made, so a run without one keeps
   its checksum.
+- **Re-route round a held charger bow (R2; constants in `botsim-server` `standing`,
+  not settings).** Under the traffic rules only (`TrafficAdapter`, when a release is
+  answered, after fix B finds nothing). A robot whose next node is a charger bow (a
+  node of a station of type `charger`, as `charger_bows` names them) that another
+  robot holds gets a request to keep clear of that node and of the edge into it, if:
+  the robot has stood for **60 s**, the holder has stood for **60 s** too, and the
+  bow is not the robot's own destination (a robot that goes to that charger still
+  goes in). "Holds" is the module's holder query (what the robot holds), not an
+  order: a charging or idle robot standing on the bow has no order that holds the
+  robot back. Its own bound, not the fix B budget: at most once per **60 s**
+  (`CHARGER_COOLDOWN_SECONDS`) and **10 times an hour** per robot
+  (`CHARGER_REROUTES_PER_HOUR`), both internal constants, not settings; counted when
+  the request is made. A request that finds no other route keeps the route, as in
+  fix B. Layouts without a charger have no bows: no change. The checksum part for
+  this history is added only once a request has been made.
 - **Turns (S73):** for a type that cannot make every turn (a three-wheel robot,
   or a differential robot where the layout bars some rotation, §2) the route is
   searched over edges: an edge may follow another only if `Graph::can_follow` says the

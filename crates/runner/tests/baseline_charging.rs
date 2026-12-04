@@ -145,9 +145,18 @@ fn job_with_the_charger_taken(r1_percent: f64) -> (World, Controller) {
 }
 
 #[test]
-fn between_the_critical_and_the_low_limit_a_robot_without_a_free_charger_keeps_working() {
-    let (_w, ctl) = job_with_the_charger_taken(15.0);
-    assert_eq!(ctl.completed().len(), 1, "it takes the job");
+fn between_the_critical_and_the_low_limit_a_robot_without_a_free_charger_waits() {
+    let (w, ctl) = job_with_the_charger_taken(15.0);
+    assert_eq!(
+        ctl.completed().len(),
+        0,
+        "no job below the low limit while no charger is free"
+    );
+    assert_eq!(
+        w.pose(&id("R1")).unwrap().x,
+        0.0,
+        "R1 waits where it stands"
+    );
     assert_eq!(
         ctl.charge_trips(),
         1,

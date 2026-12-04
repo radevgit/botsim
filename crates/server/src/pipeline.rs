@@ -1324,3 +1324,110 @@ fn is_idle(state: &State) -> bool {
             .iter()
             .all(|a| matches!(a.status, ActionStatus::Finished | ActionStatus::Failed))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use botsim_model::spec::Kinematics;
+    use botsim_router::types::TypeRouting;
+
+    /// `A → B → D → F`, and `A → E → D` when `other_way`; `B` is a charger bow (its
+    /// station is a charger) when `charger`, so the planner charges the edge into it.
+    fn graph(other_way: bool, charger: bool) -> Graph {
+        let ty = r#"{"mobileRobotTypes":[{"manufacturer":"ACME","seriesName":"X1"}]"#;
+        let mut nodes = vec![
+            ("A", 0.0, 0.0),
+            ("B", 10.0, 0.0),
+            ("D", 20.0, 0.0),
+            ("F", 30.0, 0.0),
+        ];
+        let mut edges = vec![("A", "B"), ("B", "D"), ("D", "F")];
+        if other_way {
+            nodes.push(("E", 15.0, 10.0));
+            edges.extend([("A", "E"), ("E", "D")]);
+        }
+        let nodes: Vec<String> = nodes
+            .iter()
+            .map(|(id, x, y)| {
+                format!(
+                    r#"{{"nodeId":"{id}","mapId":"M","nodePosition":{{"x":{x},"y":{y}}},
+                    "mobileRobotTypeNodeProperties":[{ty}}}]}}"#
+                )
+            })
+            .collect();
+        let edges: Vec<String> = edges
+            .iter()
+            .map(|(a, b)| {
+                format!(
+                    r#"{{"edgeId":"{a}-{b}","startNodeId":"{a}","endNodeId":"{b}",
+                    "mobileRobotTypeEdgeProperties":[{ty},
+                    "orientationType":"TANGENTIAL","mobileRobotOrientations":[0.0]}}]}}"#
+                )
+            })
+            .collect();
+        let stations = if charger {
+            r#"[{"stationId":"S","interactionNodeIds":["B"],"stationType":"charger"}]"#
+        } else {
+            "[]"
+        };
+        let lif: vdma_lif::Lif = serde_json::from_str(&format!(
+            r#"{{"metaInformation":{{"lifId":"t","creator":"t","exportTimestamp":"2026-11-20T10:00:00.000Z","lifVersion":"2.0.0"}},
+            "origins":[{{"originId":"O","layouts":[{{"layoutId":"L","layoutVersion":"1",
+            "nodes":[{}],"edges":[{}],"stations":{stations}}}]}}]}}"#,
+            nodes.join(","),
+            edges.join(",")
+        ))
+        .unwrap();
+        Graph::from_lif(&lif).unwrap()
+    }
+
+    /// The route A B D F as a plan, with its edges.
+    fn route_abdf(g: &Graph) -> Plan {
+        let ids = ["A", "B", "D", "F"].map(|id| g.node_idx(id).unwrap());
+        let edges = ids
+            .windows(2)
+            .map(|w| {
+                g.edges
+                    .iter()
+                    .position(|e| e.start == w[0] && e.end == w[1])
+                    .unwrap()
+            })
+            .collect();
+        Plan {
+            nodes: ids.to_vec(),
+            edges,
+            actions: vec![Vec::new(); ids.len()],
+        }
+    }
+
+    #[test]
+    fn a_bow_asked_to_be_avoided_is_taken_round_by_the_other_way() {
+        // R2 (a), the planner's part: the robot takes A E D F at once when B is blocked
+        let g = graph(true, true);
+        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1");
+        let lifts = LiftDesk::new(&g, &[]);
+        let doors = DoorDesk::new(&[]);
+        let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
+        let plan = route_abdf(&g);
+        let other = reroute(&g, &blocked, &lifts, &doors, &routing.mover(), 0, &plan, 0)
+            .expect("a way round B");
+        let ids: Vec<&str> = other
+            .nodes
+            .iter()
+            .map(|&n| g.nodes[n].id.as_str())
+            .collect();
+        assert_eq!(ids, ["A", "E", "D", "F"]);
+    }
+
+    #[test]
+    fn a_bow_asked_to_be_avoided_with_no_other_way_keeps_the_route() {
+        // R2 (b): no way round B: the planner finds none, and the route is kept
+        let g = graph(false, true);
+        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1");
+        let lifts = LiftDesk::new(&g, &[]);
+        let doors = DoorDesk::new(&[]);
+        let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
+        let plan = route_abdf(&g);
+        assert!(reroute(&g, &blocked, &lifts, &doors, &routing.mover(), 0, &plan, 0).is_none());
+    }
+}

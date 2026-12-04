@@ -90,13 +90,14 @@ fn a_low_robot_on_a_charger_starts_charging_where_it_stands() {
 }
 
 #[test]
-fn below_the_critical_limit_a_robot_takes_no_job() {
+fn below_the_low_limit_a_robot_takes_no_job() {
     let mut rig = charging(&[], 2);
     rig.jobs(&[job(1, A, B), job(2, A, B)]);
-    // robot 0 is below the critical limit, robot 1 between the limits
+    // robot 0 is below the critical limit, robot 1 between the limits: both are below
+    // the low limit and no charger is free, so neither takes a job
     rig.dispatch(&[low(A, 9.0), low(A, 10.0)]);
-    assert_eq!(rig.script.summary(&rig.graph), [(1, Purpose::Job, B)]);
-    assert_eq!(rig.pending(), [2]);
+    assert!(rig.script.summary(&rig.graph).is_empty());
+    assert_eq!(rig.pending(), [1, 2]);
     assert_eq!(rig.dispatcher.counts().charge_wait_seconds, 2.0);
 }
 
