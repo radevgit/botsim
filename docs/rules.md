@@ -936,6 +936,10 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   be placed is re-routed at once. Fix B and the charger rule (R1, R2) still apply after
   it, each with its own bound. The checksum part for this history is added only once a
   request has been made.
+- **Ring ask keeps the refused way (traffic module, `wish`):** when a robot on a ring of
+  waiting robots is asked to keep clear of its next node, the ask also keeps the way the
+  module refused it, so the next re-route does not come back to that way. Test
+  `a_ring_wish_keeps_the_refused_way_after_the_next_node`.
 - **Turns (S73):** for a type that cannot make every turn (a three-wheel robot,
   or a differential robot where the layout bars some rotation, §2) the route is
   searched over edges: an edge may follow another only if `Graph::can_follow` says the

@@ -845,10 +845,23 @@ impl Traffic {
     }
 
     /// [`reroute_needed`](Traffic::reroute_needed), with `ring` as what
-    /// [`ring_avoid`](Traffic::ring_avoid) says.
+    /// [`ring_avoid`](Traffic::ring_avoid) says. A ring wish keeps the way the robot
+    /// was refused, if any: the ring node alone would let the robot come back to
+    /// that way at once, and the refusal would be spent on a wish that changes
+    /// nothing.
     fn wish(&self, robot: usize, ring: Option<Piece>) -> Option<Reroute> {
         let mut wish = match ring {
-            Some(node) => Reroute { avoid: vec![node] },
+            Some(node) => {
+                let mut avoid = vec![node];
+                if let Some(refused) = self.refused.get(&robot) {
+                    for piece in &refused.avoid {
+                        if !avoid.contains(piece) {
+                            avoid.push(piece.clone());
+                        }
+                    }
+                }
+                Reroute { avoid }
+            }
             None => self.reroute_for_route(robot)?,
         };
         for node in self.asked_here(robot) {
@@ -2756,9 +2769,9 @@ mod tests {
         assert!(!t.asked.contains_key(&0));
     }
 
-    #[test]
-    fn a_ring_over_a_free_node_goes_by_who_refuses() {
-        // each way passes close to where the other robot stands; M and K are free
+    /// Robots 0 and 1 on a ring over free nodes: each way of robot 0 passes close to
+    /// where robot 1 stands. M and K are free. Robot 0 is refused its way over P-M.
+    fn ring_over_a_free_node() -> Traffic {
         let near = |node: &str, edge: &str| NodeConflict {
             node: node.into(),
             edge: edge.into(),
@@ -2772,16 +2785,32 @@ mod tests {
             type_edge: SMALL.into(),
             conflicts: vec![near("P", "Q-K"), near("Q", "P-M")],
         });
-        let mut t = all_standing(&[&["P", "M"], &["Q", "K"]], &map);
+        let t = all_standing(&[&["P", "M"], &["Q", "K"]], &map);
         assert_eq!(t.next_holder(0), None);
         let both = BTreeSet::from([0, 1]);
         assert_eq!(
             t.waiting_on_rings(),
             BTreeMap::from([(0, both.clone()), (1, both)])
         );
-        // the next node only, not all that keeps the route from being taken
+        t
+    }
+
+    #[test]
+    fn a_ring_over_a_free_node_goes_by_who_refuses() {
+        let mut t = ring_over_a_free_node();
+        // the next node, and the way that was refused: a ring wish keeps both
         let asked = t.release(0, 2).and_then(|r| r.reroute);
-        assert_eq!(asked.map(|r| r.avoid), Some(vec![node("M")]));
+        assert_eq!(asked.map(|r| r.avoid), Some(vec![node("M"), edge("P-M")]));
+    }
+
+    #[test]
+    fn a_ring_wish_keeps_the_refused_way_after_the_next_node() {
+        let mut t = ring_over_a_free_node();
+        let asked = t.release(0, 2).and_then(|r| r.reroute).unwrap();
+        // the ring node comes first, then what was refused, not dropped for it
+        assert_eq!(asked.avoid.first(), Some(&node("M")));
+        assert!(asked.avoid.contains(&edge("P-M")));
+        assert_eq!(asked.avoid.len(), 2);
     }
 
     #[test]

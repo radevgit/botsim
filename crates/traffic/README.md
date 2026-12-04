@@ -39,7 +39,8 @@ when asked, looks for another way. The crate depends only on
   there, and when the robot is on a ring of waiting robots (then: keep clear of its next
   node). The answer to who is on a ring is kept until a route, a wanted route, an order,
   how far a robot is or who refused a route changes
-  ([`src/traffic/rings.rs`](src/traffic/rings.rs)).
+  ([`src/traffic/rings.rs`](src/traffic/rings.rs)). Such an ask also keeps the way the
+  robot was refused, so it is not asked back onto that way.
 - What is released is not taken back, except by a confirmed cancel.
 - A robot asks again and again; an attempt that **must fail the same way** is skipped. A
   failed attempt (more route, the next node) is made again once a route or an order has
