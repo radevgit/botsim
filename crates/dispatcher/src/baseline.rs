@@ -90,7 +90,22 @@ pub struct BaselineDispatcher {
     park_trips: usize,
     /// How often a robot without a job got no parking place.
     no_free_parking: usize,
+    /// The chargers whose route a robot's wish was refused from, by robot; kept while
+    /// the robot stands where it did, with the heading it had.
+    refusals: BTreeMap<usize, Refusals>,
 }
+
+/// The chargers a robot's route was refused to, from one place and heading.
+#[derive(Debug, Clone, PartialEq)]
+struct Refusals {
+    node: NodeIdx,
+    heading: Option<f64>,
+    chargers: BTreeSet<NodeIdx>,
+}
+
+/// Most charge trips tried for one robot in one cycle (each try is one route search
+/// and, if it is found, one request to the controller).
+const CHARGER_TRIES: usize = 3;
 
 impl BaselineDispatcher {
     pub fn new() -> BaselineDispatcher {
@@ -115,12 +130,13 @@ impl BaselineDispatcher {
         let Some(policy) = self.charge_policy else {
             return;
         };
-        let mut skipped: Vec<usize> = Vec::new();
+        // charge trips tried per robot in this cycle
+        let mut tries: HashMap<usize, usize> = HashMap::new();
         let mut dist: HashMap<(usize, NodeIdx), Vec<f64>> = HashMap::new();
         loop {
             let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index in free, charger)
             for (k, &(i, node)) in free.iter().enumerate() {
-                if skipped.contains(&i)
+                if tries.get(&i).is_some_and(|&n| n >= CHARGER_TRIES)
                     || robots[i].charge >= policy.low
                     || self.empty_off_charger(&robots[i])
                 {
@@ -133,7 +149,10 @@ impl BaselineDispatcher {
                 let t = robots[i].type_idx;
                 for &c in &self.charger_nodes {
                     // a charger is free if no robot holds it and none is on its way
-                    if control.node_holder(c).is_some() || self.charger_targets.contains_key(&c) {
+                    if control.node_holder(c).is_some()
+                        || self.charger_targets.contains_key(&c)
+                        || self.is_refused(i, node, robots[i].heading, c)
+                    {
                         continue;
                     }
                     let d = dist.entry((t, c)).or_insert_with(|| {
@@ -148,19 +167,84 @@ impl BaselineDispatcher {
                 break;
             };
             let (i, node) = free[k];
+            *tries.entry(i).or_insert(0) += 1;
             if self.start_charge(site, &robots[i], i, node, charger, cycle.now, control) {
                 free.remove(k);
+                self.refusals.remove(&i);
             } else {
-                skipped.push(i);
+                // its route to this charger is refused: the next nearest is tried, and
+                // not this one again while the robot stands here
+                self.refuse(i, node, robots[i].heading, charger);
+            }
+        }
+        // Option B: a robot below the low limit takes jobs when no charge trip can start
+        // for it: each charger it could reach (free, and not refused by the table) has
+        // refused its route from where it stands. A robot with a charger still to try,
+        // or with none free, waits as before (S1).
+        let mut takes_jobs: Vec<usize> = Vec::new();
+        for &(i, node) in free.iter() {
+            if robots[i].charge >= policy.low
+                || self.empty_off_charger(&robots[i])
+                || self.charger_nodes.contains(&node)
+            {
+                continue;
+            }
+            let t = robots[i].type_idx;
+            let mut reachable = 0;
+            let mut all_refused = true;
+            for &c in &self.charger_nodes {
+                if control.node_holder(c).is_some() || self.charger_targets.contains_key(&c) {
+                    continue;
+                }
+                let d = dist.entry((t, c)).or_insert_with(|| {
+                    distances_to(site.graph, &site.types[t].into, &site.types[t].cost, c)
+                })[node];
+                if !d.is_finite() {
+                    continue;
+                }
+                reachable += 1;
+                all_refused &= self.is_refused(i, node, robots[i].heading, c);
+            }
+            if reachable > 0 && all_refused {
+                takes_jobs.push(i);
             }
         }
         // robots still free and below the low limit wait for a charger, and take no job
+        // unless they take one (option B)
         for &(i, _) in free.iter() {
-            if robots[i].charge < policy.low && !self.empty_off_charger(&robots[i]) {
+            if robots[i].charge < policy.low
+                && !self.empty_off_charger(&robots[i])
+                && !takes_jobs.contains(&i)
+            {
                 self.charge_wait_seconds += robots[i].elapsed;
             }
         }
-        free.retain(|&(i, _)| robots[i].charge >= policy.low);
+        free.retain(|&(i, _)| robots[i].charge >= policy.low || takes_jobs.contains(&i));
+    }
+
+    /// Has the route of robot `i` from `node` with `heading` to charger `c` been refused?
+    fn is_refused(&self, i: usize, node: NodeIdx, heading: Option<f64>, c: NodeIdx) -> bool {
+        self.refusals
+            .get(&i)
+            .is_some_and(|r| r.node == node && r.heading == heading && r.chargers.contains(&c))
+    }
+
+    /// Note that the route of robot `i` from `node` with `heading` to charger `c` was
+    /// refused; the note starts afresh if the robot is somewhere else now.
+    fn refuse(&mut self, i: usize, node: NodeIdx, heading: Option<f64>, c: NodeIdx) {
+        let entry = self.refusals.entry(i).or_insert_with(|| Refusals {
+            node,
+            heading,
+            chargers: BTreeSet::new(),
+        });
+        if entry.node != node || entry.heading != heading {
+            *entry = Refusals {
+                node,
+                heading,
+                chargers: BTreeSet::new(),
+            };
+        }
+        entry.chargers.insert(c);
     }
 
     /// Send the free robot `i`, standing on `node`, to `charger` and start charging
@@ -591,6 +675,7 @@ impl Dispatcher for BaselineDispatcher {
             parking_targets,
             park_trips,
             no_free_parking,
+            refusals,
         } = self;
         let h = &mut hasher;
         pending.hash(h);
@@ -611,6 +696,11 @@ impl Dispatcher for BaselineDispatcher {
         parking_targets.hash(h);
         park_trips.hash(h);
         no_free_parking.hash(h);
+        refusals.len().hash(h);
+        for (i, r) in refusals {
+            (i, r.node, r.heading.map(f64::to_bits)).hash(h);
+            r.chargers.hash(h);
+        }
     }
 }
 

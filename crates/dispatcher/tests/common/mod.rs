@@ -218,12 +218,12 @@ pub struct Rig {
 
 impl Rig {
     pub fn new(graph: Graph, robots: usize) -> Rig {
-        let types = vec![TypeRouting::new(
-            &graph,
-            Kinematics::Differential,
-            "ACME",
-            "X1",
-        )];
+        Rig::with_kinematics(graph, robots, Kinematics::Differential)
+    }
+
+    /// A rig whose robot type drives with `kinematics` (turn rules apply to some).
+    pub fn with_kinematics(graph: Graph, robots: usize, kinematics: Kinematics) -> Rig {
+        let types = vec![TypeRouting::new(&graph, kinematics, "ACME", "X1")];
         let mut dispatcher = BaselineDispatcher::new();
         dispatcher.start(&graph, robots);
         let script = Script {
