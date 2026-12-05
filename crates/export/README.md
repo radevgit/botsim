@@ -60,7 +60,9 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 
 - Frame number k shows the simulated time `from + k × speed / fps`. Robot
   positions are interpolated between the snapshots of the recording, so the
-  movement is smooth at any speed.
+  movement is smooth at any speed. A robot that starts a step turning on the
+  spot stays on its node for the time the turn takes at 0.6 rad/s (an assumed
+  rate; the recording has no turning speed), turning its heading, and then drives on.
 - The frames are `frame_000001.png`, `frame_000002.png`, … (six digits) in
   `<out-dir>`, which is created if needed. Files with the same names are
   replaced; nothing else in the directory is touched.

@@ -18,7 +18,8 @@ use botsim_record::{EdgeRecord, LayoutLine, RobotRecord, RouteRecord, SnapshotLi
 /// snapshots list the same robots in the same order and the robot is on the same
 /// map in both; otherwise it stays as it was in the earlier snapshot, because it
 /// did not move continuously. Before the first and after the last snapshot, that
-/// snapshot is returned. `snapshots` must be ordered by time (a recording is).
+/// snapshot is returned. `snapshots` must be ordered by time (a recording is). A robot
+/// that starts `Turning` stays on its node while it turns (see [`TURN_RATE`]).
 /// `None` if there are no snapshots. The result's `time` is `t`, clamped to the
 /// recording.
 pub fn sample(snapshots: &[SnapshotLine], t: f64) -> Option<SnapshotLine> {
@@ -30,9 +31,13 @@ pub fn sample(snapshots: &[SnapshotLine], t: f64) -> Option<SnapshotLine> {
 /// snapshot, with their curves from `layout`) that lies the same fraction of the way
 /// along the route as the interval, and its heading is the direction of the route
 /// there. A robot that is not on its route at both snapshots, that turns on the spot
-/// (status `Turning` or `Acting`), whose route does not fit the layout, or whose end is
+/// (status `Acting`, see below), whose route does not fit the layout, or whose end is
 /// on its route only after a way round far longer than the straight line (its plan
 /// changed) is interpolated as in [`sample`].
+///
+/// A robot that starts a step turning on the spot (status `Turning`) stays at its node for
+/// the time its turn takes at [`TURN_RATE`], turning its heading, and then drives on (see
+/// [`turn_then_drive`]). This applies to [`sample`] too.
 ///
 /// A robot that acts at the start of a step (status `Acting`) stays at its action node
 /// for the first [`ACT_HOLD`] of the step, then drives on with the end record's status
@@ -75,6 +80,14 @@ fn sample_with(
             if robot.map != target.map {
                 continue;
             }
+            if let Some(start) = a
+                .robots
+                .get(i)
+                .filter(|s| s.status == StatusRecord::Turning)
+            {
+                turn_then_drive(layout, start, target, span, u, robot);
+                continue;
+            }
             if let (Some(layout), Some(start)) = (layout, a.robots.get(i)) {
                 if start.status == StatusRecord::Acting {
                     hold_then_drive(layout, start, target, u, robot);
@@ -97,6 +110,58 @@ fn sample_with(
 
 /// How far (metres) a snapshot position may be from its route and still count as on it.
 const ON_ROUTE: f64 = 0.25;
+
+/// The turning speed (radians a second) of a robot that starts `Turning`: the recording
+/// does not say how fast it turns. 0.6 is the `maximumAngularSpeed` of the forklift
+/// factsheet of the warehouse6 runs; the other robot types may turn faster.
+const TURN_RATE: f64 = 0.6;
+
+/// A robot that starts `Turning` (on the spot, at its node) stays there while it turns to
+/// the heading of the end record, at [`TURN_RATE`]: its heading turns over that time, its
+/// position does not move. Then it drives on to the end record along its road (see
+/// [`along_road`]), or on the straight line when there is no layout (as [`sample`]), with
+/// the end record's status and speed.
+fn turn_then_drive(
+    layout: Option<&LayoutLine>,
+    start: &RobotRecord,
+    target: &RobotRecord,
+    span: f64,
+    u: f64,
+    robot: &mut RobotRecord,
+) {
+    let turn_seconds = (turn(start.heading, target.heading, 1.0) - start.heading).abs() / TURN_RATE;
+    let hold = if span > 0.0 {
+        (turn_seconds / span).min(1.0)
+    } else {
+        0.0
+    };
+    if u < hold {
+        robot.x = start.x;
+        robot.y = start.y;
+        robot.status = StatusRecord::Turning;
+        robot.speed = start.speed;
+        robot.heading = turn(start.heading, target.heading, u / hold);
+        return;
+    }
+    let v = (u - hold) / (1.0 - hold);
+    robot.status = target.status;
+    robot.speed = target.speed;
+    // the turn is over: the robot drives on from its node, as one that does not turn
+    let mut driving = start.clone();
+    driving.status = StatusRecord::Driving;
+    match layout.and_then(|l| along_road(l, &driving, target, v)) {
+        Some((x, y, heading)) => {
+            robot.x = x;
+            robot.y = y;
+            robot.heading = heading;
+        }
+        None => {
+            robot.x = start.x + (target.x - start.x) * v;
+            robot.y = start.y + (target.y - start.y) * v;
+            robot.heading = target.heading;
+        }
+    }
+}
 
 /// The share of a step that starts with an `Acting` robot during which it stays at its
 /// action node. The recording does not say when the action ends, so this half of the
@@ -692,7 +757,9 @@ mod tests {
             StatusRecord::Turning,
         );
         let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
-        let s = sample_on_roads(&bow_layout(), &snaps, 1.5).unwrap();
+        // the turn takes 20 degrees at TURN_RATE; half way through it the heading is at 180
+        let half = 20f64.to_radians() / TURN_RATE / 2.0;
+        let s = sample_on_roads(&bow_layout(), &snaps, 1.0 + half).unwrap();
         assert!(
             (s.robots[0].heading.abs() - PI).abs() < 1e-9,
             "{}",
@@ -905,6 +972,64 @@ mod tests {
     #[test]
     fn no_snapshots_no_sample_on_roads() {
         assert_eq!(sample_on_roads(&bow_layout(), &[], 1.0), None);
+    }
+
+    #[test]
+    fn a_robot_that_starts_turning_stays_on_its_node_for_the_turn_time() {
+        // A 90 degree turn at 0.6 rad/s (the forklift's maximum angular speed) takes about
+        // 2.6 s. The snapshots are 10 s apart, so the robot stays on its node, turning, for
+        // the first 26 % of the step, then drives on along the bow.
+        let a = robot(
+            "ACME/Y-008",
+            on_bow(0.0).0,
+            on_bow(0.0).1,
+            0.0,
+            StatusRecord::Turning,
+        );
+        let b = robot(
+            "ACME/Y-008",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            90f64.to_radians(),
+            StatusRecord::Driving,
+        );
+        let snaps = vec![snap(1.0, vec![a]), snap(11.0, vec![b])];
+        let l = bow_layout();
+        let (nx, ny) = on_bow(0.0);
+
+        // 25 %: still turning on the node, the heading part of the way round
+        let turning = sample_on_roads(&l, &snaps, 3.5).unwrap().robots[0].clone();
+        assert_eq!(turning.status, StatusRecord::Turning);
+        assert!(
+            (turning.x - nx).abs() < 1e-9 && (turning.y - ny).abs() < 1e-9,
+            "{} {}",
+            turning.x,
+            turning.y
+        );
+        assert!(
+            turning.heading > 0.0 && turning.heading < 90f64.to_radians(),
+            "{}",
+            turning.heading
+        );
+
+        // 28 %: the turn is over, the robot has left the node along the bow
+        let driving = sample_on_roads(&l, &snaps, 3.8).unwrap().robots[0].clone();
+        assert_eq!(driving.status, StatusRecord::Driving);
+        assert!(
+            ((driving.x - nx).powi(2) + (driving.y - ny).powi(2)).sqrt() > 0.05,
+            "{} {}",
+            driving.x,
+            driving.y
+        );
+
+        // without a layout (the exporter's sample) the same hold
+        let plain = sample(&snaps, 3.5).unwrap().robots[0].clone();
+        assert!(
+            (plain.x - nx).abs() < 1e-9 && (plain.y - ny).abs() < 1e-9,
+            "{} {}",
+            plain.x,
+            plain.y
+        );
     }
 
     #[test]

@@ -156,11 +156,14 @@ struct ViewerApp {
     texture: Option<egui::TextureHandle>,
     /// What the texture shows: time, view and selected robot. The picture is drawn
     /// again when this changes.
-    shown: Option<(f64, View, Option<String>, bool, bool)>,
+    shown: Option<(f64, View, Option<String>, bool, bool, bool)>,
     /// The "waiting caused by others" overlay is on (instead of the blocking arrows).
     show_waits: bool,
     /// The held road overlay is on: the nodes and edges each robot holds.
     show_held: bool,
+    /// The red blocking arrows are on (off at the start). With the waits overlay on they
+    /// are not drawn.
+    show_blocking: bool,
     /// Some snapshot of the recording has a wait (older recordings have none).
     has_waits: bool,
     /// Zoomed in: how many times closer than the whole floor, and the world point in
@@ -211,6 +214,7 @@ impl ViewerApp {
             chargers_total,
             show_waits: false,
             show_held: false,
+            show_blocking: false,
             has_waits: recording
                 .snapshots
                 .iter()
@@ -551,6 +555,10 @@ impl eframe::App for ViewerApp {
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::W)) {
                 self.show_waits = !self.show_waits;
             }
+            // B: the red blocking arrows on / off
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::B)) {
+                self.show_blocking = !self.show_blocking;
+            }
         }
         self.playback.advance(dt);
         if self.playback.is_playing() {
@@ -618,6 +626,12 @@ impl eframe::App for ViewerApp {
                      with a robot selected, its held road is drawn strong. A recording made \
                      without a watcher has none.",
                 );
+                ui.checkbox(&mut self.show_blocking, "Blocking arrows")
+                    .on_hover_text(
+                        "B: the red arrows from each waiting robot to the robot that blocks it. \
+                         With Waits on, the coloured waits arrows are drawn instead, and this \
+                         box does nothing.",
+                    );
                 if self.show_waits {
                     if self.has_waits {
                         // the legend
@@ -958,12 +972,14 @@ impl eframe::App for ViewerApp {
             };
             renderer.set_waits(self.show_waits);
             renderer.set_held(self.show_held);
+            renderer.set_blocking(self.show_blocking);
             let wanted = (
                 time,
                 view,
                 self.selected.clone(),
                 self.show_waits,
                 self.show_held,
+                self.show_blocking,
             );
             if self.shown.as_ref() != Some(&wanted) {
                 // the selected robot's own curves are drawn strong

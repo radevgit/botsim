@@ -30,6 +30,7 @@ Controls:
 | **[** / **]** | slower / faster |
 | **W**, or the **Waits** box | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (the legend is beside the box), and a ring in that colour round a robot whose blocker is unknown; "no wait data in this recording" for a recording without it |
 | the **Held road** box | the nodes and edges each robot holds, drawn under the robots, each robot in its own colour (the same for the whole recording); with a robot selected, the others are faded and its held road is drawn strong. Off at the start. A recording made without a watcher has none, so the box shows nothing for it; the road-use heat map (**Usage**) counts the same edges |
+| **B**, or the **Blocking arrows** box | the red arrows from each waiting robot to the robot that blocks it. Off at the start. With the **Waits** box on, the coloured waits arrows are drawn instead and this box does nothing |
 | **click a robot** | its details appear in the side panel; click empty floor to deselect |
 | the slider | scrub through the run |
 | the speed menu | simulated seconds per real second (0.5× to 100×) |
