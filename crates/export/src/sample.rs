@@ -35,6 +35,10 @@ pub fn sample(snapshots: &[SnapshotLine], t: f64) -> Option<SnapshotLine> {
 /// on its route only after a way round far longer than the straight line (its plan
 /// changed) is interpolated as in [`sample`].
 ///
+/// A robot that drives in a step and is turning on the spot at its node at the end (status
+/// `Turning` in the end record) drives along its road to the node, its heading the road's,
+/// and turns on the node over the last turn time (see [`drive_then_turn`]).
+///
 /// A robot that starts a step turning on the spot (status `Turning`) stays at its node for
 /// the time its turn takes at [`TURN_RATE`], turning its heading, and then drives on (see
 /// [`turn_then_drive`]). This applies to [`sample`] too.
@@ -86,6 +90,12 @@ fn sample_with(
                 .filter(|s| s.status == StatusRecord::Turning)
             {
                 turn_then_drive(layout, start, target, span, u, robot);
+                continue;
+            }
+            if let Some(start) = a.robots.get(i).filter(|s| {
+                s.status != StatusRecord::Acting && target.status == StatusRecord::Turning
+            }) {
+                drive_then_turn(layout, start, target, span, u, robot);
                 continue;
             }
             if let (Some(layout), Some(start)) = (layout, a.robots.get(i)) {
@@ -161,6 +171,61 @@ fn turn_then_drive(
             robot.heading = target.heading;
         }
     }
+}
+
+/// A robot that is not turning or acting at the start of a step, and is `Turning` at the end
+/// (on the spot, at its node): it drives along its road to the node over the first part of
+/// the step, its heading the road's direction there, then turns on the node over the last
+/// turn time, at [`TURN_RATE`], from the direction it arrives with to the end's heading. The
+/// turn time is the assumption: the recording does not say when the turn starts. Without a
+/// layout the road is the straight line, and the heading is the start's until the turn.
+fn drive_then_turn(
+    layout: Option<&LayoutLine>,
+    start: &RobotRecord,
+    target: &RobotRecord,
+    span: f64,
+    u: f64,
+    robot: &mut RobotRecord,
+) {
+    // the end record is `Turning`, so the road is followed to it as a driving robot's
+    let mut arrive = target.clone();
+    arrive.status = StatusRecord::Driving;
+    let arrival = layout
+        .and_then(|l| along_road(l, start, &arrive, 1.0))
+        .map_or(start.heading, |(_, _, heading)| heading);
+    let turn_seconds = (turn(arrival, target.heading, 1.0) - arrival).abs() / TURN_RATE;
+    // a turn longer than the step is not shown: the robot drives the whole step
+    let hold = if span > 0.0 && turn_seconds < span {
+        turn_seconds / span
+    } else {
+        0.0
+    };
+    let drive_end = 1.0 - hold;
+    if u < drive_end {
+        let v = u / drive_end;
+        robot.status = start.status;
+        robot.speed = start.speed;
+        match layout.and_then(|l| along_road(l, start, &arrive, v)) {
+            Some((x, y, heading)) => {
+                robot.x = x;
+                robot.y = y;
+                robot.heading = heading;
+            }
+            None => {
+                robot.x = start.x + (target.x - start.x) * v;
+                robot.y = start.y + (target.y - start.y) * v;
+                robot.heading = start.heading;
+            }
+        }
+        return;
+    }
+    // the turn on the node
+    let w = (u - drive_end) / hold;
+    robot.x = target.x;
+    robot.y = target.y;
+    robot.status = StatusRecord::Turning;
+    robot.speed = target.speed;
+    robot.heading = turn(arrival, target.heading, w);
 }
 
 /// The share of a step that starts with an `Acting` robot during which it stays at its
@@ -1029,6 +1094,64 @@ mod tests {
             "{} {}",
             plain.x,
             plain.y
+        );
+    }
+
+    #[test]
+    fn a_robot_that_drives_to_a_node_where_it_turns_keeps_the_road_heading_until_the_node() {
+        // It drives on the bow from 10 degrees to node 1 (0, 10), where it turns from the
+        // road's direction (about 180) to 270 degrees: 90 degrees at TURN_RATE, 2.6 s. The
+        // snapshots are 10 s apart, so the turn is the last 26 % of the step.
+        let a = robot(
+            "ACME/Y-008",
+            on_bow(10.0).0,
+            on_bow(10.0).1,
+            100f64.to_radians(),
+            StatusRecord::Driving,
+        );
+        let b = robot(
+            "ACME/Y-008",
+            on_bow(90.0).0,
+            on_bow(90.0).1,
+            270f64.to_radians(),
+            StatusRecord::Turning,
+        );
+        let snaps = vec![snap(1.0, vec![a]), snap(11.0, vec![b])];
+        let l = bow_layout();
+        let hold = (90f64.to_radians() / TURN_RATE) / 10.0;
+        let drive_end = 1.0 - hold;
+
+        // 50 %: still driving along the road; the heading is the road's direction there
+        let driving = sample_on_roads(&l, &snaps, 6.0).unwrap().robots[0].clone();
+        assert_eq!(driving.status, StatusRecord::Driving);
+        let deg = 10.0 + 80.0 * (0.5 / drive_end);
+        let (ex, ey) = on_bow(deg);
+        assert!(
+            (driving.x - ex).abs() < 0.05 && (driving.y - ey).abs() < 0.05,
+            "{} {}",
+            driving.x,
+            driving.y
+        );
+        assert!(
+            (driving.heading - (deg + 90.0).to_radians()).abs() < 0.02,
+            "the road's direction, not the turn: {} degrees",
+            driving.heading.to_degrees()
+        );
+
+        // 90 %: turning on the node, the heading part of the way round
+        let turning = sample_on_roads(&l, &snaps, 10.0).unwrap().robots[0].clone();
+        assert_eq!(turning.status, StatusRecord::Turning);
+        let (nx, ny) = on_bow(90.0);
+        assert!(
+            (turning.x - nx).abs() < 1e-6 && (turning.y - ny).abs() < 1e-6,
+            "{} {}",
+            turning.x,
+            turning.y
+        );
+        assert!(
+            turning.heading > PI && turning.heading < 1.5 * PI,
+            "{} degrees",
+            turning.heading.to_degrees()
         );
     }
 

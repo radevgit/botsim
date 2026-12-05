@@ -914,6 +914,21 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   and no check for a detour being long: a route may go a long way round. A replay file
   cannot hold areas: recording a run with them is an error. The viewer is not changed.
   Applies to every traffic and baseline policy that plans with the router.
+- **Keep-clear areas (W1; `keep_clear = true` on an `[[area]]`, `botsim-scenario`,
+  `botsim-dispatcher`).** A kept-clear area is a place where an idle robot is not wanted, for
+  example a dock. An idle robot in it (no task, not charging) is sent by the baseline
+  dispatcher to the nearest free waiting place outside every kept-clear area, as a parking
+  trip, and waits there. A robot waiting for a charger in such an area is sent too: it keeps
+  no charger place while it waits, and when a charger is free its charging trip starts from
+  the waiting place. There is no charge queue: a robot below the low limit waits and tries
+  again each cycle. The waiting places are the `wait_nodes` of the area if it names some;
+  otherwise the nodes outside every kept-clear area that are not on a one-way through lane
+  (one road in and one road out). A robot with a job, a charging robot and a robot on a trip
+  are not moved. A robot that has left is not sent back, and a robot standing at a waiting
+  place is not sent to a parking place by the parking step. With no free waiting place the
+  robot stays where it is and is counted (`no_free_waiting` in the summary, once until it
+  gets a task). A replay file cannot hold areas (as A1). The `allow` conditions (on type,
+  charge, purpose) are not in this version: see the scenario README for the planned form.
 - **Re-route behind a standing robot (R1, fix B; constants in `botsim-server`
   `standing`).** Under the traffic rules only (`TrafficAdapter`, when a release is
   answered): a robot that has stood on its node for **60 s** (`STANDING_SECONDS`) and

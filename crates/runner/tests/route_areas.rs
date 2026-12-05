@@ -119,3 +119,62 @@ fn an_unknown_key_in_an_area_is_an_error() {
     .unwrap_err();
     assert!(e.contains("factr"), "{e}");
 }
+
+#[test]
+fn a_kept_clear_area_is_read_with_its_waiting_places() {
+    let areas = areas_of(
+        "keep.toml",
+        "\n[[area]]\nname = \"dock\"\nnodes = [\"B\"]\nkeep_clear = true\nwait_nodes = [\"A\"]\n",
+    )
+    .unwrap();
+    assert!(areas[0].keep_clear);
+    assert_eq!(areas[0].wait_nodes.len(), 1);
+    assert_eq!(areas[0].factor, 1.0);
+}
+
+#[test]
+fn a_kept_clear_area_without_waiting_places_gets_the_default_ones() {
+    let areas = areas_of(
+        "keep_default.toml",
+        "\n[[area]]\nname = \"dock\"\nnodes = [\"B\"]\nkeep_clear = true\n",
+    )
+    .unwrap();
+    assert!(areas[0].keep_clear);
+    assert!(areas[0].wait_nodes.is_empty());
+}
+
+#[test]
+fn a_waiting_place_without_keep_clear_is_an_error_that_names_the_area() {
+    let e = areas_of(
+        "wait_only.toml",
+        "\n[[area]]\nname = \"x\"\nnodes = [\"B\"]\nwait_nodes = [\"A\"]\n",
+    )
+    .unwrap_err();
+    assert!(e.contains("area 'x'") && e.contains("keep_clear"), "{e}");
+}
+
+#[test]
+fn a_waiting_place_the_layout_does_not_have_is_an_error_that_names_the_area() {
+    let e = areas_of(
+        "wait_node.toml",
+        "\n[[area]]\nname = \"dock\"\nnodes = [\"B\"]\nkeep_clear = true\nwait_nodes = [\"Z\"]\n",
+    )
+    .unwrap_err();
+    assert!(
+        e.contains("area 'dock'") && e.contains("no node 'Z'"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_waiting_place_inside_a_kept_clear_area_is_an_error() {
+    let e = areas_of(
+        "wait_inside.toml",
+        "\n[[area]]\nname = \"dock\"\nnodes = [\"B\"]\nkeep_clear = true\nwait_nodes = [\"B\"]\n",
+    )
+    .unwrap_err();
+    assert!(
+        e.contains("area 'dock'") && e.contains("inside the kept-clear area 'dock'"),
+        "{e}"
+    );
+}

@@ -63,6 +63,9 @@ pub struct Summary {
     /// controller runs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parking: Option<ParkingSummary>,
+    /// Robots sent out of the keep-clear areas (W1); left out without such areas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_clear: Option<KeepClearSummary>,
     pub jobs: JobsSummary,
     pub metrics: MetricsSummary,
     /// Waiting caused by other robots (U12); left out if no controller runs.
@@ -91,6 +94,16 @@ pub struct BatterySummary {
     /// Simulated seconds free robots below the low limit waited for a charger (all
     /// robots together).
     pub waiting_for_charger_seconds: f64,
+}
+
+/// Keep-clear areas (W1): idle robots sent out of them to waiting places.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct KeepClearSummary {
+    /// Trips from a keep-clear area to a waiting place the controller started.
+    pub trips: usize,
+    /// Times a robot in such an area got no waiting place and stayed where it was
+    /// (counted once until it gets a task again).
+    pub no_free_place: usize,
 }
 
 /// Idle robots and parking places (U13).
@@ -563,6 +576,13 @@ fn run_controller<P: TrafficPolicy>(
                 places: c.parking_places(),
                 trips: c.park_trips(),
                 no_free_place: c.no_free_parking(),
+            }),
+        keep_clear: controller
+            .as_ref()
+            .filter(|_| world.route_areas().iter().any(|a| a.keep_clear))
+            .map(|c| KeepClearSummary {
+                trips: c.keep_clear_trips(),
+                no_free_place: c.no_free_waiting(),
             }),
         random_stops: world.random_stops(),
         safety_stops: world.safety_stops(),

@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use botsim_dispatcher::KeepClear;
 use botsim_link::state::State;
 use botsim_link::zone_set::ZoneSet;
+use botsim_model::area::{Area, waiting_places};
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::zones::Zones;
 use botsim_router::types::TypeRouting;
@@ -43,6 +45,31 @@ pub(crate) struct Site {
     /// enables (S62); `None` if the run has no zones, or if it has them but the
     /// controller was given no message for them ([`Config::zone_set`]).
     pub zone_set: Option<Arc<ZoneSet>>,
+    /// The keep-clear areas (W1) for the dispatcher; `None` if the run has none.
+    pub keep_clear: Option<KeepClear>,
+}
+
+/// The keep-clear areas of `areas` (W1): which area each node is in, and the waiting
+/// places of each. `None` if no area is kept clear.
+fn keep_clear_of(graph: &Graph, areas: &[Area]) -> Option<KeepClear> {
+    if !areas.iter().any(|a| a.keep_clear) {
+        return None;
+    }
+    let places = waiting_places(graph, areas);
+    let mut area_of = vec![None; graph.nodes.len()];
+    let mut waiting = Vec::new();
+    for (area, place) in areas.iter().zip(places) {
+        if !area.keep_clear {
+            continue;
+        }
+        let index = waiting.len();
+        let nodes = graph.nodes.len();
+        for &node in area.nodes.iter().filter(|&&node| node < nodes) {
+            area_of[node] = Some(index);
+        }
+        waiting.push(place);
+    }
+    Some(KeepClear { area_of, waiting })
 }
 
 impl Site {
@@ -88,6 +115,7 @@ impl Site {
             rides,
             zoned: zones.is_some(),
             zone_set: zones.and(config.zone_set.clone()),
+            keep_clear: keep_clear_of(graph, &config.areas),
         };
         (site, type_of)
     }

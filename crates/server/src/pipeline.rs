@@ -28,7 +28,9 @@
 //! | 15 | [`held_back`] | reports, tasks, desks, rules | (its result) |
 //! | 16 | [`reservations`] | whether watched, rules | (its result) |
 
-use botsim_dispatcher::{Answer, Control, Cycle, Dispatcher, Purpose, Site as DispatchSite, Task};
+use botsim_dispatcher::{
+    Answer, Control, Cycle, Dispatcher, KeepClear, Purpose, Site as DispatchSite, Task,
+};
 use botsim_link::device::FromLift;
 use botsim_link::ids::{ActionId, OrderId};
 use botsim_link::instant::{InstantAction, InstantKind};
@@ -906,6 +908,10 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             self.reads.node_wait,
             robot,
         )
+    }
+
+    fn keep_clear(&self) -> Option<KeepClear> {
+        self.reads.site.keep_clear.clone()
     }
 
     fn give(&mut self, i: usize, task: Task) -> Answer {

@@ -368,6 +368,15 @@ pub struct AreaSpec {
     /// The factor of the cost of an edge in the area; default 1.0.
     #[serde(default = "no_change")]
     pub factor: f64,
+    /// Kept clear (W1): an idle robot in the area (no task, not charging, or waiting for
+    /// a charger there) is sent to a waiting place outside every kept-clear area, and
+    /// waits there. Default false.
+    #[serde(default)]
+    pub keep_clear: bool,
+    /// The waiting places of a kept-clear area, by node id; default: the nodes outside
+    /// every kept-clear area that are not on a one-way through lane. Needs `keep_clear`.
+    #[serde(default)]
+    pub wait_nodes: Vec<String>,
 }
 
 fn no_change() -> f64 {
@@ -388,18 +397,25 @@ impl AreaSpec {
                 self.factor
             )));
         }
-        let nodes = self
-            .nodes
+        if !self.keep_clear && !self.wait_nodes.is_empty() {
+            return Err(invalid("wait_nodes needs keep_clear = true".into()));
+        }
+        let find = |id: &String| {
+            graph
+                .node_idx(id)
+                .ok_or_else(|| invalid(format!("the layout has no node '{id}'")))
+        };
+        let nodes = self.nodes.iter().map(find).collect::<Result<Vec<_>, _>>()?;
+        let wait_nodes = self
+            .wait_nodes
             .iter()
-            .map(|id| {
-                graph
-                    .node_idx(id)
-                    .ok_or_else(|| invalid(format!("the layout has no node '{id}'")))
-            })
+            .map(find)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Area {
             nodes,
             factor: self.factor,
+            keep_clear: self.keep_clear,
+            wait_nodes,
         })
     }
 }
@@ -842,7 +858,28 @@ impl Scenario {
     /// The `[[area]]` sections with their nodes found in `graph` (A1); an error names the
     /// area and what is wrong with it.
     pub fn route_areas(&self, graph: &Graph) -> Result<Vec<Area>, ScenarioError> {
-        self.areas.iter().map(|spec| spec.resolve(graph)).collect()
+        let areas = self
+            .areas
+            .iter()
+            .map(|spec| spec.resolve(graph))
+            .collect::<Result<Vec<_>, _>>()?;
+        // a waiting place is outside every kept-clear area
+        for (spec, area) in self.areas.iter().zip(&areas) {
+            for (id, &node) in spec.wait_nodes.iter().zip(&area.wait_nodes) {
+                if let Some(other) = self
+                    .areas
+                    .iter()
+                    .zip(&areas)
+                    .find(|(s, a)| s.keep_clear && a.contains(node))
+                {
+                    return Err(ScenarioError::Invalid(format!(
+                        "area '{}': the waiting place '{id}' is inside the kept-clear area '{}'",
+                        spec.name, other.0.name
+                    )));
+                }
+            }
+        }
+        Ok(areas)
     }
 
     /// Build the world: read the layout and the factsheets (paths relative to

@@ -295,6 +295,17 @@ impl<P: TrafficPolicy> Controller<P> {
         self.dispatcher.counts().no_free_parking
     }
 
+    /// Trips from a keep-clear area to a waiting place started so far (W1).
+    pub fn keep_clear_trips(&self) -> usize {
+        self.dispatcher.counts().keep_clear_trips
+    }
+
+    /// How often a robot in a keep-clear area found no free waiting place (or none it
+    /// can reach) and stayed where it was; counted once until it gets a task again (W1).
+    pub fn no_free_waiting(&self) -> usize {
+        self.dispatcher.counts().no_free_waiting
+    }
+
     /// Send robots to chargers (charging brief, step 2): a free robot whose reported
     /// charge is below `policy.low` drives to the nearest charger that is free (no
     /// robot on it, none on its way there), and the controller sends `startCharging`

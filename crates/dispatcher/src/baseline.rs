@@ -34,7 +34,8 @@ use botsim_router::lift::route_through_waiting;
 use botsim_router::route::{Arrival, Mover, distances_to};
 
 use crate::{
-    Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, Purpose, Robot, Site, Task, Work,
+    Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot, Site,
+    Task, Work,
 };
 
 /// What the dispatcher remembers of a robot.
@@ -93,6 +94,16 @@ pub struct BaselineDispatcher {
     /// The chargers whose route a robot's wish was refused from, by robot; kept while
     /// the robot stands where it did, with the heading it had.
     refusals: BTreeMap<usize, Refusals>,
+    /// Robots that stand at a waiting place they were sent to (W1); the parking step
+    /// leaves them there until they get a task.
+    waited: BTreeSet<usize>,
+    /// Robots in a keep-clear area that were counted as finding no waiting place; reset
+    /// when they get a task (W1).
+    no_waiting: BTreeSet<usize>,
+    /// Trips from a keep-clear area to a waiting place started so far (W1).
+    keep_clear_trips: usize,
+    /// How often a robot in a keep-clear area found no free waiting place (W1).
+    no_free_waiting: usize,
 }
 
 /// The chargers a robot's route was refused to, from one place and heading.
@@ -303,6 +314,10 @@ impl BaselineDispatcher {
                         m.park_refused = false;
                     }
                 }
+                self.no_waiting.remove(&i);
+                if purpose != Purpose::Park {
+                    self.waited.remove(&i);
+                }
             }
             Answer::Refused => self.given_up(i, purpose),
             // nothing happened: only take back the place it was to go to
@@ -475,16 +490,91 @@ impl BaselineDispatcher {
         if self.parking_nodes.is_empty() {
             return;
         }
-        let mut waiting: Vec<(usize, NodeIdx)> = idle
+        let waiting: Vec<(usize, NodeIdx)> = idle
             .iter()
             .filter(|&&(i, node)| {
                 !self.parking_nodes.contains(&node)
                     && !self.robots.get(i).is_some_and(|m| m.park_refused)
+                    && !self.waited.contains(&i)
             })
             .copied()
             .collect();
-        if waiting.is_empty() {
-            return;
+        let places = self.parking_nodes.clone();
+        for i in self.send_to(site, robots, waiting, &places, now, control, false) {
+            if let Some(m) = self.memory(i)
+                && !m.unparked
+            {
+                m.unparked = true;
+                self.no_free_parking += 1;
+            }
+        }
+    }
+
+    /// Step 3a (W1): the robots of a keep-clear area that have no job and are not charging
+    /// go to a waiting place of their area; a robot below the low limit that waits there
+    /// for a charger goes too, and keeps the place it gets for its charger trip. Robots
+    /// that find no place stay where they are and are counted.
+    #[allow(clippy::too_many_arguments)]
+    fn clear_areas(
+        &mut self,
+        site: &Site,
+        robots: &[Robot],
+        in_area: &[(usize, NodeIdx, usize)],
+        candidates: &[Candidate],
+        keep: &KeepClear,
+        now: Millis,
+        control: &mut dyn Control,
+    ) {
+        let low = self.charge_policy.map(|p| p.low);
+        let mut by_area: Vec<Vec<(usize, NodeIdx)>> = vec![Vec::new(); keep.waiting.len()];
+        for &(i, node, area) in in_area {
+            let Some(list) = by_area.get_mut(area) else {
+                continue;
+            };
+            // free and given no job (a robot below the low limit is not a candidate)
+            let idle = candidates.iter().any(|c| c.robot == i && !c.parking);
+            let waits_for_charger = low.is_some_and(|low| robots[i].charge < low)
+                && !self.charger_targets.values().any(|&r| r == i)
+                && !self.empty_off_charger(&robots[i]);
+            if idle || waits_for_charger {
+                list.push((i, node));
+            }
+        }
+        for (area, list) in by_area.into_iter().enumerate() {
+            if list.is_empty() {
+                continue;
+            }
+            // a parking place is not a waiting place
+            let places: Vec<NodeIdx> = keep.waiting[area]
+                .iter()
+                .copied()
+                .filter(|p| !self.parking_nodes.contains(p))
+                .collect();
+            for i in self.send_to(site, robots, list, &places, now, control, true) {
+                if self.no_waiting.insert(i) {
+                    self.no_free_waiting += 1;
+                }
+            }
+        }
+    }
+
+    /// Send the robots of `waiting` (each with the node it stands on) to the free `places`,
+    /// the pair with the shortest route first, as a trip of purpose [`Purpose::Park`].
+    /// `zone`: the trips are W1 trips from a keep-clear area, and their robots are kept at
+    /// the place (see [`BaselineDispatcher::waited`]). Returns the robots that got no place.
+    #[allow(clippy::too_many_arguments)]
+    fn send_to(
+        &mut self,
+        site: &Site,
+        robots: &[Robot],
+        mut waiting: Vec<(usize, NodeIdx)>,
+        places: &[NodeIdx],
+        now: Millis,
+        control: &mut dyn Control,
+        zone: bool,
+    ) -> Vec<usize> {
+        if waiting.is_empty() || places.is_empty() {
+            return waiting.into_iter().map(|(i, _)| i).collect();
         }
         let occupied: HashSet<NodeIdx> = robots.iter().filter_map(|r| r.node).collect();
         let mut dist: HashMap<(usize, NodeIdx), Vec<f64>> = HashMap::new();
@@ -494,7 +584,7 @@ impl BaselineDispatcher {
             let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index, place)
             for (k, &(i, node)) in waiting.iter().enumerate() {
                 let t = robots[i].type_idx;
-                for &p in &self.parking_nodes {
+                for &p in places {
                     if occupied.contains(&p)
                         || control.node_holder(p).is_some()
                         || self.parking_targets.contains_key(&p)
@@ -536,15 +626,12 @@ impl BaselineDispatcher {
             };
             let answer = control.give(i, task);
             self.settle(i, Purpose::Park, answer);
-        }
-        for (i, _) in waiting {
-            if let Some(m) = self.memory(i)
-                && !m.unparked
-            {
-                m.unparked = true;
-                self.no_free_parking += 1;
+            if zone && matches!(answer, Answer::Taken) {
+                self.waited.insert(i);
+                self.keep_clear_trips += 1;
             }
         }
+        waiting.into_iter().map(|(i, _)| i).collect()
     }
 }
 
@@ -618,6 +705,19 @@ impl Dispatcher for BaselineDispatcher {
             }
         }
 
+        // the keep-clear areas (W1), and the free robots in them, before the charge step
+        let keep = control.keep_clear();
+        let in_area: Vec<(usize, NodeIdx, usize)> = match &keep {
+            Some(keep) => free
+                .iter()
+                .filter_map(|&(i, node)| {
+                    let area = keep.area_of.get(node).copied().flatten()?;
+                    Some((i, node, area))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+
         // a free robot with a low battery goes to a charger instead of getting a job
         self.charge(site, robots, cycle, &mut free, control);
 
@@ -641,6 +741,19 @@ impl Dispatcher for BaselineDispatcher {
         );
         self.assign_jobs(site, robots, &mut candidates, control);
 
+        // W1: the robots in a keep-clear area that got no job go to a waiting place
+        if let Some(keep) = &keep {
+            self.clear_areas(
+                site,
+                robots,
+                &in_area,
+                &candidates,
+                keep,
+                cycle.now,
+                control,
+            );
+        }
+
         // the free robots that got nothing go to a parking place (U13)
         let idle: Vec<(usize, NodeIdx)> = candidates
             .iter()
@@ -657,6 +770,8 @@ impl Dispatcher for BaselineDispatcher {
             no_free_parking: self.no_free_parking,
             charge_trips: self.charge_trips,
             charge_wait_seconds: self.charge_wait_seconds,
+            keep_clear_trips: self.keep_clear_trips,
+            no_free_waiting: self.no_free_waiting,
         }
     }
 
@@ -676,6 +791,10 @@ impl Dispatcher for BaselineDispatcher {
             park_trips,
             no_free_parking,
             refusals,
+            waited,
+            no_waiting,
+            keep_clear_trips,
+            no_free_waiting,
         } = self;
         let h = &mut hasher;
         pending.hash(h);
@@ -700,6 +819,17 @@ impl Dispatcher for BaselineDispatcher {
         for (i, r) in refusals {
             (i, r.node, r.heading.map(f64::to_bits)).hash(h);
             r.chargers.hash(h);
+        }
+        // (only once a keep-clear area has been used, so other runs keep their checksums)
+        if !waited.is_empty()
+            || !no_waiting.is_empty()
+            || *keep_clear_trips > 0
+            || *no_free_waiting > 0
+        {
+            waited.hash(h);
+            no_waiting.hash(h);
+            keep_clear_trips.hash(h);
+            no_free_waiting.hash(h);
         }
     }
 }

@@ -60,6 +60,8 @@ fn area() -> Area {
     Area {
         nodes: vec![B],
         factor: 3.0,
+        keep_clear: false,
+        wait_nodes: Vec::new(),
     }
 }
 

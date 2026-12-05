@@ -148,6 +148,8 @@ pub struct Script {
     pub charged_here: Vec<(usize, usize)>,
     /// The end node of each edge of the layout.
     ends: Vec<NodeIdx>,
+    /// The keep-clear areas the controller reports (W1); none by default.
+    pub keep_clear: Option<botsim_dispatcher::KeepClear>,
 }
 
 impl Script {
@@ -199,6 +201,10 @@ impl Control for Script {
             .cloned()
     }
 
+    fn keep_clear(&self) -> Option<botsim_dispatcher::KeepClear> {
+        self.keep_clear.clone()
+    }
+
     fn give(&mut self, robot: usize, task: Task) -> Answer {
         let answer = self.answer(robot, &task);
         self.given.push((robot, task));
@@ -214,6 +220,29 @@ impl Control for Script {
     fn charge_here(&mut self, robot: usize, trip: usize) {
         self.charged_here.push((robot, trip));
     }
+}
+
+/// The keep-clear areas of `areas` as the controller reports them (W1): none without a
+/// keep-clear area.
+pub fn keep_clear_of(
+    graph: &Graph,
+    areas: &[botsim_model::area::Area],
+) -> Option<botsim_dispatcher::KeepClear> {
+    if !areas.iter().any(|a| a.keep_clear) {
+        return None;
+    }
+    let places = botsim_model::area::waiting_places(graph, areas);
+    let mut area_of = vec![None; graph.nodes.len()];
+    let mut waiting = Vec::new();
+    for (area, place) in areas.iter().zip(places) {
+        if area.keep_clear {
+            for &node in area.nodes.iter().filter(|&&n| n < graph.nodes.len()) {
+                area_of[node] = Some(waiting.len());
+            }
+            waiting.push(place);
+        }
+    }
+    Some(botsim_dispatcher::KeepClear { area_of, waiting })
 }
 
 /// A started baseline dispatcher on a layout, with one robot type.
@@ -248,6 +277,7 @@ impl Rig {
         dispatcher.start(&graph, robots);
         let script = Script {
             ends: graph.edges.iter().map(|e| e.end).collect(),
+            keep_clear: keep_clear_of(&graph, areas),
             ..Script::default()
         };
         Rig {

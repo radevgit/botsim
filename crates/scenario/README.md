@@ -99,17 +99,37 @@ With none of the three, jobs go between all stations of the layout.
 | `travel_seconds_per_floor`, `door_open_seconds`, `door_close_seconds` | |
 | `door_hold_seconds` | optional: the door closes by itself after this long open |
 
-### `[[area]]`: routes avoid an area for trips that do not need it (A1)
+### `[[area]]`: an area of the layout (A1 routes, W1 keep-clear)
 
 | Key | |
 |---|---|
 | `name` | for the error messages |
 | `nodes` | the layout's node ids of the area (at least one) |
 | `factor` | optional, default `1.0`: at least 1.0 (not `nan`); the cost of an edge that starts or ends in the area is multiplied by it for jobs, parking trips and their re-routes (not charging trips; see `docs/rules.md`) |
+| `keep_clear` | optional, default `false` (W1): an idle robot in the area (no task, not charging, or waiting for a charger there) is sent to a waiting place outside every kept-clear area and waits there (see `docs/rules.md`) |
+| `wait_nodes` | optional (W1), only with `keep_clear = true`: the node ids of the waiting places of this area; default: the nodes outside every kept-clear area that are not on a one-way through lane. A waiting place must not be in a kept-clear area |
 
-A node the layout does not have, a factor below 1.0 or not a number, no nodes, or an
-unknown key is an error that names the area: nothing is loaded. Without `[[area]]`
-sections the routes are the plain ones.
+A node the layout does not have, a factor below 1.0 or not a number, no nodes, a
+`wait_nodes` without `keep_clear`, a waiting place the layout does not have or one inside a
+kept-clear area, or an unknown key is an error that names the area: nothing is loaded.
+Without `[[area]]` sections the routes are the plain ones and no robot is sent out of any
+place.
+
+Planned, not read yet (W1 does not parse it): the conditions under which a robot is wanted in
+an area, so that the same section can define safety, fire-hazard, charger, dock or door
+areas. The planned shape is a table `[area.allow]` with the conditions the robot must meet
+to be wanted there, for example:
+
+```toml
+[area.allow]                  # planned; not read in this version
+type = ["ACME/Y2"]            # only robots of these types are wanted here
+charge_at_most = 20.0         # wanted at 20 % charge or less, or while charging
+purpose = ["charge", "job"]   # wanted for these purposes
+```
+
+A robot that is not wanted in an area is sent out of it as a keep-clear area is (when idle),
+and its routes pay the factor of the area. Adding a condition later means adding a key to
+this table and a check in the dispatcher; the other keys of `[[area]]` do not change.
 
 ## What it does not do
 

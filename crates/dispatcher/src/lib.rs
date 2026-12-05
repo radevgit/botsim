@@ -176,6 +176,22 @@ pub struct Counts {
     /// Seconds that free robots below the low limit have waited for a charger (all
     /// robots together; robots that are busy are not counted).
     pub charge_wait_seconds: f64,
+    /// Trips from a keep-clear area to a waiting place started so far (W1).
+    pub keep_clear_trips: usize,
+    /// How often a robot in a keep-clear area found no free waiting place (or none it can
+    /// reach) and stayed where it was; counted once until it gets a task again (W1).
+    pub no_free_waiting: usize,
+}
+
+/// The keep-clear areas of the layout (W1), as the baseline dispatcher uses them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct KeepClear {
+    /// For each node: the keep-clear area it is in, by index into [`KeepClear::waiting`];
+    /// `None`: in none. Shorter than the layout: the nodes past its end are in none.
+    pub area_of: Vec<Option<usize>>,
+    /// For each keep-clear area: its waiting places (layout nodes outside every
+    /// keep-clear area). Empty: the robots of the area stay where they are.
+    pub waiting: Vec<Vec<NodeIdx>>,
 }
 
 /// What a dispatcher may ask and decide, implemented by the controller that calls
@@ -223,6 +239,12 @@ pub trait Control {
     /// A robot without a task is to start charging where it stands; `trip` is the
     /// number of this charger trip.
     fn charge_here(&mut self, robot: usize, trip: usize);
+
+    /// The keep-clear areas of the layout (W1); `None` (the default): there are none, and
+    /// no robot is sent out of any place.
+    fn keep_clear(&self) -> Option<KeepClear> {
+        None
+    }
 }
 
 /// Gives jobs to robots and sends them to charge and park.
