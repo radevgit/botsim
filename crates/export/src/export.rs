@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 
 use botsim_record::Recording;
 
-use crate::{DEFAULT_FPS, DEFAULT_HEIGHT, DEFAULT_WIDTH, Renderer, ViewError, sample};
+use crate::{
+    DEFAULT_FPS, DEFAULT_HEIGHT, DEFAULT_WIDTH, Figures, Renderer, ViewError,
+    jobs_done_by_snapshot, median_charge, recorded_index, sample,
+};
 
 /// What to draw and at what rate.
 #[derive(Debug, Clone, PartialEq)]
@@ -198,12 +201,20 @@ pub fn export_frames(
         path: out_dir.to_path_buf(),
         message: e.to_string(),
     })?;
+    let jobs_done = jobs_done_by_snapshot(&recording.snapshots);
     for k in 0..frames {
         let t = from + k as f64 * options.speed / options.fps as f64;
         let snapshot = sample(&recording.snapshots, t).expect("there are snapshots");
+        let figures = Figures {
+            jobs_done: jobs_done
+                .get(recorded_index(&recording.snapshots, t))
+                .copied()
+                .unwrap_or(0),
+            median_charge: median_charge(&snapshot.robots),
+        };
         let path = frame_path(out_dir, k);
         renderer
-            .frame(&snapshot)
+            .frame_with_figures(&snapshot, &figures)
             .save_png(&path)
             .map_err(|e| ExportError::Write {
                 path,

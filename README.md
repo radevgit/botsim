@@ -1,13 +1,33 @@
 # botsim
 
-Simulator for mixed robot fleets with dispatching and traffic control (VDA 5050)
+Warehouse fleet simulator for AMRs and AGVs. Test your fleet logic before you
+connect real robots.
 
-It runs headless: robots execute orders on a LIF layout, and the controller is
-measured on throughput, waiting, deadlocks and collisions. Work in progress.
+- Dispatching, traffic control and charging
+- VDA 5050 LIF layouts
+- Runs headless, 12 hours of warehouse work in minutes
+- Measured on throughput, waiting, deadlocks and collisions
+- Replay in a viewer or export as video
 
 [![botsim warehouse simulation](https://img.youtube.com/vi/wbVRCgwhrG8/maxresdefault.jpg)](https://www.youtube.com/watch?v=wbVRCgwhrG8)
 
 A longer run on a more complex warehouse: [video, 6:40](https://www.youtube.com/watch?v=WVp4MgZwQKg)
+
+| Run | Robots | Jobs offered | Jobs done | Collisions | Deadlocks |
+|-----|--------|--------------|-----------|------------|-----------|
+| 12 h, one warehouse, mixed fleet | 90 | 10,836 (about 900 per hour) | 3,130 | 0 | 3, all resolved (25 to 60 s) |
+
+- The fleet was offered about three times the work it can carry
+- It kept moving for 12 hours: no collision, no lasting deadlock
+
+Status: under development, results change between versions.
+
+## VDA 5050
+
+- Layouts: LIF files
+- Messages: standard VDA 5050 3.0.1, no custom fields, checked against the
+  official schemas
+- Library only, no MQTT ([details](crates/vda/README.md))
 
 ## Workspace
 

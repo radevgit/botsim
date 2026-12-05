@@ -7,6 +7,7 @@ use botsim_record::{
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::clock::{Clock, Digital, NoFont, Plate, digital_in_image, overlaps};
+use crate::fleet::Figures;
 use crate::palette::{self, Rgb};
 use crate::view::{View, ViewError};
 
@@ -153,7 +154,7 @@ impl Renderer {
     }
 
     /// The plate of the name `botsim` `(x, y, width, height)` in pixels, if the name
-    /// is on (see [`Renderer::with_brand`]). With the digital clock the name is in the top
+    /// is on (see [`Renderer::with_brand`]). With the digital clock the name is in the bottom
     /// left corner, and it is left out where it would overlap the clock: only in a picture
     /// too small for both (at a time of the same text width as `00:00:00`; see
     /// [`Renderer::name_area`] for a time).
@@ -174,10 +175,23 @@ impl Renderer {
         self.digital_places(seconds).2
     }
 
+    /// The plate of the figures (jobs done, median charge) for a frame at a time: in the bottom
+    /// strip, left of the clock. Only with the digital clock on; `None` where the figures are not
+    /// drawn in that frame (no room between the name and the clock, or no clock).
+    pub fn figures_area(&self, seconds: f64, figures: &Figures) -> Option<Plate> {
+        if !(self.show_clock && self.digital_clock) {
+            return None;
+        }
+        let (_, clock, name) = self.digital_places(seconds);
+        self.clock
+            .as_ref()?
+            .figures_plate(figures, self.view.height, clock, name)
+    }
+
     /// With the digital clock on: the clock (its text, its corner and its plate) at the
-    /// bottom right, its right edge at `brand_right`, and the name's plate at the top left,
-    /// its left edge at `clock_left`, if the name is drawn (it needs the font, and it is
-    /// left out where it would overlap the clock).
+    /// bottom right, and the name's plate at the bottom left, its left edge at the margin,
+    /// if the name is drawn (it needs the font, and it is left out where it would overlap
+    /// the clock).
     fn digital_places(&self, seconds: f64) -> (Digital, Plate, Option<Plate>) {
         let (digital, (x, y)) = digital_in_image(seconds, self.view.width, self.view.height);
         let (w, h) = digital.plate_size();
@@ -267,6 +281,21 @@ impl Renderer {
     /// type is drawn strong over the dimmed ones. A robot whose type is not in the
     /// layout line, or an id that is no robot, selects nothing.
     pub fn frame_selected(&self, snapshot: &SnapshotLine, selected: Option<&str>) -> Pixmap {
+        self.paint(snapshot, selected, None)
+    }
+
+    /// Like [`Renderer::frame`], with the figures (jobs done, median charge) in the bottom strip
+    /// left of the clock when the digital clock is on (see [`Renderer::figures_area`]).
+    pub fn frame_with_figures(&self, snapshot: &SnapshotLine, figures: &Figures) -> Pixmap {
+        self.paint(snapshot, None, Some(figures))
+    }
+
+    fn paint(
+        &self,
+        snapshot: &SnapshotLine,
+        selected: Option<&str>,
+        figures: Option<&Figures>,
+    ) -> Pixmap {
         let mut pixmap = self.base.clone();
         let robot_type = selected.and_then(|id| {
             self.layout
@@ -350,6 +379,11 @@ impl Renderer {
             digital.draw(&mut pixmap, (clock.0, clock.1));
             if let (Some(text), Some(plate)) = (&self.clock, name) {
                 text.draw_brand_at(&mut pixmap, (plate.0, plate.1));
+            }
+            if let (Some(text), Some(figures)) = (&self.clock, figures)
+                && let Some(plate) = text.figures_plate(figures, self.view.height, clock, name)
+            {
+                text.draw_figures(&mut pixmap, figures, plate);
             }
         } else if let Some(text) = &self.clock {
             if self.show_clock {

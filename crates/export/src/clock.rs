@@ -8,6 +8,7 @@ use tiny_skia::{
     Color, FillRule, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Rect, Transform,
 };
 
+use crate::fleet::Figures;
 use crate::palette::{self, Rgb};
 
 /// Fonts to look for, in this order: monospace ones, so the label does not
@@ -184,14 +185,27 @@ impl Clock {
         pad: f32,
         c: Rgb,
     ) {
-        let scale = PxScale::from(size);
-        let scaled = self.font.as_scaled(scale);
         let (w, h) = self.plate_size_padded(text, size, pad);
 
         fill_rect(pixmap, [x, y, w, h], plate_colour());
 
-        let baseline = y + pad + scaled.ascent();
-        let mut caret = x + pad;
+        let baseline = y + pad + self.font.as_scaled(PxScale::from(size)).ascent();
+        self.draw_glyphs(pixmap, text, (x + pad, baseline), size, c);
+    }
+
+    /// The text drawn with its left end at `x` and its baseline at `baseline` (pixels), on
+    /// the picture as it is (no plate).
+    fn draw_glyphs(
+        &self,
+        pixmap: &mut Pixmap,
+        text: &str,
+        (x, baseline): (f32, f32),
+        size: f32,
+        c: Rgb,
+    ) {
+        let scale = PxScale::from(size);
+        let scaled = self.font.as_scaled(scale);
+        let mut caret = x;
         for ch in text.chars() {
             let id = scaled.glyph_id(ch);
             let glyph = id.with_scale_and_position(scale, point(caret, baseline));
@@ -206,7 +220,124 @@ impl Clock {
             }
         }
     }
+
+    /// The size of the labels of the figures in an image of this height: the name's size,
+    /// or smaller where the font's line would be taller than the digits.
+    fn label_size(&self, image_height: u32) -> f32 {
+        let wanted = (image_height as f32 * BRAND_SIZE).max(6.0);
+        let line = self.font.as_scaled(PxScale::from(1.0)).height();
+        let fitting = digit_height(image_height) / line.max(f32::MIN_POSITIVE);
+        wanted.min(fitting).max(1.0)
+    }
+
+    /// The width of a label at a text size, in pixels.
+    fn text_width(&self, text: &str, size: f32) -> f32 {
+        let scaled = self.font.as_scaled(PxScale::from(size));
+        text.chars()
+            .map(|c| scaled.h_advance(scaled.glyph_id(c)))
+            .sum()
+    }
+
+    /// The width of one part of the figures (see [`figure_parts`]).
+    fn part_width(&self, part: &Part, label_size: f32, digit_h: f32) -> f32 {
+        match part {
+            Part::Label(text) => self.text_width(text, label_size),
+            Part::Digits(text) => {
+                Digital::of_text(text, digit_h)
+                    .with_padding(0.0)
+                    .plate_size()
+                    .0
+            }
+        }
+    }
+
+    /// The plate of the figures in the bottom strip of an image of this height: its right
+    /// edge a little left of the clock's plate `clock`, its top and height those of the clock.
+    /// `None` where it would reach the name's plate `name` (if drawn) or the left edge of the
+    /// image: the figures are then left out, as the name is when it would overlap the clock.
+    pub fn figures_plate(
+        &self,
+        figures: &Figures,
+        image_height: u32,
+        clock: Plate,
+        name: Option<Plate>,
+    ) -> Option<Plate> {
+        let digit_h = digit_height(image_height);
+        let pad = image_height as f32 * STRIP_PAD;
+        let size = self.label_size(image_height);
+        let parts = figure_parts(figures);
+        let parts_width: f32 = parts
+            .iter()
+            .map(|p| self.part_width(p, size, digit_h))
+            .sum();
+        let gaps = parts.len().saturating_sub(1) as f32 * digit_h * FIGURES_PART_GAP;
+        let width = parts_width + gaps + 2.0 * pad;
+        let left = clock.0 - digit_h * FIGURES_GAP - width;
+        let limit = name.map_or(0.0, |n| n.0 + n.2 + digit_h * FIGURES_GAP);
+        (left >= limit.max(0.0)).then_some((left, clock.1, width, clock.3))
+    }
+
+    /// Draw the figures on their plate (see [`Clock::figures_plate`]): the labels in the name's
+    /// colour, the digits as segments (no font for them).
+    pub fn draw_figures(&self, pixmap: &mut Pixmap, figures: &Figures, plate: Plate) {
+        let (x0, y0, w, h) = plate;
+        fill_rect(pixmap, [x0, y0, w, h], plate_colour());
+        let image_height = pixmap.height();
+        let digit_h = digit_height(image_height);
+        let pad = image_height as f32 * STRIP_PAD;
+        let size = self.label_size(image_height);
+        let top = y0 + pad;
+        let scaled = self.font.as_scaled(PxScale::from(size));
+        let baseline = top + (digit_h - scaled.height()) / 2.0 + scaled.ascent();
+        let mut x = x0 + pad;
+        for part in figure_parts(figures) {
+            let width = self.part_width(&part, size, digit_h);
+            match &part {
+                Part::Label(text) => {
+                    self.draw_glyphs(pixmap, text, (x, baseline), size, BRAND_TEXT)
+                }
+                Part::Digits(text) => {
+                    for shape in Digital::of_text(text, digit_h)
+                        .with_padding(0.0)
+                        .shapes(x, top)
+                    {
+                        let [r, g, b] = if shape.lit { CLOCK_TEXT } else { CLOCK_UNLIT };
+                        fill_polygon(pixmap, &shape.corners, Color::from_rgba8(r, g, b, 255));
+                    }
+                }
+            }
+            x += width + digit_h * FIGURES_PART_GAP;
+        }
+    }
 }
+
+/// One part of the figures' line: a label (drawn with the font, in the name's colour) or
+/// digits (drawn as segments).
+enum Part {
+    Label(&'static str),
+    Digits(String),
+}
+
+/// The parts of the figures, in order: `jobs done 3132 median charge 48 %`. A median that is
+/// not there shows as two dashes.
+fn figure_parts(figures: &Figures) -> Vec<Part> {
+    vec![
+        Part::Label("jobs done"),
+        Part::Digits(figures.jobs_done.to_string()),
+        Part::Label("median charge"),
+        Part::Digits(
+            figures
+                .median_charge
+                .map_or_else(|| "--".to_string(), |c| format!("{c:.0}")),
+        ),
+        Part::Label("%"),
+    ]
+}
+
+/// The room between the parts of the figures, and between them and the clock, as shares of
+/// the digit height.
+const FIGURES_PART_GAP: f32 = 0.35;
+const FIGURES_GAP: f32 = 0.6;
 
 // The digital clock. Its shapes are measured from the reference image (variant B of the
 // preview the user chose). All lengths are in digit heights: a digit is `DIGIT_WIDTH`

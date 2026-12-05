@@ -11,15 +11,17 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use botsim_check::{Finding, Level, Options, run_scenario};
-use botsim_export::{Renderer, View, digital_text, palette, sample_on_roads};
+use botsim_export::{
+    Renderer, View, digital_text, jobs_done_by_snapshot, palette, recorded_index, sample_on_roads,
+};
 use botsim_record::{
     LayoutLine, Recording, SnapshotLine, WaitReasonRecord, read_recording_partial,
 };
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, centre_on_node,
-    describe, find_node, fleet_figures, group_table, groups_from_json, most_waited_nodes,
-    node_info, parse_time, pick_node, pick_robot, point_at, read_station_kinds, status_colour,
-    status_series, usage_between, wait_starts,
+    chargers_total, describe, find_node, fleet_figures, group_table, groups_from_json,
+    most_waited_nodes, node_info, parse_time, pick_node, pick_robot, point_at, read_station_kinds,
+    status_colour, status_series, usage_between, wait_starts,
 };
 use eframe::egui;
 
@@ -139,6 +141,10 @@ struct ViewerApp {
     statuses: Vec<StatusPoint>,
     /// For each snapshot, the earliest start of a current wait in it (see `wait_starts`).
     waiting_since: Vec<Option<f64>>,
+    /// For each snapshot, the jobs done up to it (see `jobs_done_by_snapshot`).
+    jobs_done: Vec<usize>,
+    /// The chargers in the layout, from the LIF file (see `chargers_total`).
+    chargers_total: Option<usize>,
     recording: Recording,
     /// The floor that is shown (an index into the layout's maps).
     map: usize,
@@ -184,6 +190,8 @@ impl ViewerApp {
         let first = recording.snapshots.first().map_or(0.0, |s| s.time);
         let last = recording.snapshots.last().map_or(0.0, |s| s.time);
         let waiting_since = wait_starts(&recording.snapshots);
+        let jobs_done = jobs_done_by_snapshot(&recording.snapshots);
+        let chargers_total = chargers_total(&station_kinds);
         ViewerApp {
             check,
             check_error: None,
@@ -199,6 +207,8 @@ impl ViewerApp {
             show_conflicts: true,
             statuses: status_series(&recording),
             waiting_since,
+            jobs_done,
+            chargers_total,
             show_waits: false,
             show_held: false,
             has_waits: recording
@@ -753,15 +763,13 @@ impl eframe::App for ViewerApp {
             .expect("has snapshots");
         // the fleet figures of the side panel, with the wait starts of the recorded snapshot
         // at or before now
-        let recorded = self
-            .recording
-            .snapshots
-            .partition_point(|s| s.time <= time)
-            .saturating_sub(1);
+        let recorded = recorded_index(&self.recording.snapshots, time);
         let figures = fleet_figures(
             &snapshot,
             self.waiting_since.get(recorded).copied().flatten(),
             time,
+            self.jobs_done.get(recorded).copied().unwrap_or(0),
+            self.chargers_total,
         );
 
         // the selected robot; the picked node's box and the robot's links act after the panel
