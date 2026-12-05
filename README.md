@@ -1,7 +1,7 @@
 # botsim
 
-Warehouse fleet simulator for AMRs and AGVs. Test your fleet logic before you
-connect real robots.
+Warehouse fleet simulator for mobile robots (AMR, AGV, forklifts). Test your
+fleet logic before you connect real robots.
 
 - Dispatching, traffic control and charging
 - VDA 5050 LIF layouts
@@ -28,6 +28,36 @@ deadlocks           3  (25 to 60 s each, all resolved)
 - Messages: standard VDA 5050 3.0.1, no custom fields, checked against the
   official schemas
 - Library only, no MQTT ([details](crates/vda/README.md))
+
+## Quick start
+
+```sh
+# run a scenario, print a JSON summary
+cargo run --release -p botsim -- scenarios/ring_jobs.toml
+
+# check a layout without simulating
+cargo run --release -p botsim-check -- scenarios/warehouse4.toml
+
+# record a run and watch it
+cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse.toml
+cargo run --release -p botsim-viewer -- run.jsonl
+```
+
+## How a run works
+
+```mermaid
+flowchart LR
+    scenario["Scenario file<br/>layout, robots, jobs"] --> run
+
+    subgraph run["botsim"]
+        sim["Simulator<br/>robots, doors, lifts"] -->|states| controller["Fleet controller<br/>jobs, routes, traffic"]
+        controller -->|orders| sim
+    end
+
+    run --> summary["Summary (JSON)"]
+    run --> recording["Recording"]
+    recording --> viewer["Replay viewer"]
+```
 
 ## Workspace
 
@@ -61,36 +91,6 @@ Each crate's package is `botsim-<folder>`, except the runner, which is `botsim`.
 Details: [run](crates/runner/README.md), [check](crates/check/README.md),
 [conflict map](crates/space/README.md), [viewer](crates/viewer/README.md),
 [video](crates/export/README.md).
-
-## Quick start
-
-```sh
-# run a scenario, print a JSON summary
-cargo run --release -p botsim -- scenarios/ring_jobs.toml
-
-# check a layout without simulating
-cargo run --release -p botsim-check -- scenarios/warehouse4.toml
-
-# record a run and watch it
-cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse.toml
-cargo run --release -p botsim-viewer -- run.jsonl
-```
-
-## How a run works
-
-```mermaid
-flowchart LR
-    scenario["Scenario file<br/>layout, robots, jobs"] --> run
-
-    subgraph run["botsim"]
-        sim["Simulator<br/>robots, doors, lifts"] -->|states| controller["Fleet controller<br/>jobs, routes, traffic"]
-        controller -->|orders| sim
-    end
-
-    run --> summary["Summary (JSON)"]
-    run --> recording["Recording"]
-    recording --> viewer["Replay viewer"]
-```
 
 ## Licence
 
