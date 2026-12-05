@@ -9,18 +9,18 @@ connect real robots.
 - Measured on throughput, waiting, deadlocks and collisions
 - Replay in a viewer or export as video
 
-[![botsim warehouse simulation](https://img.youtube.com/vi/wbVRCgwhrG8/maxresdefault.jpg)](https://www.youtube.com/watch?v=wbVRCgwhrG8)
+![Robots in a simulated warehouse](docs/img/warehouse.gif)
 
-A longer run on a more complex warehouse: [video, 6:40](https://www.youtube.com/watch?v=WVp4MgZwQKg)
+Videos: [warehouse simulation](https://www.youtube.com/watch?v=wbVRCgwhrG8),
+[a longer run on a more complex warehouse, 6:40](https://www.youtube.com/watch?v=WVp4MgZwQKg)
 
-| Run | Robots | Jobs offered | Jobs done | Collisions | Deadlocks |
-|-----|--------|--------------|-----------|------------|-----------|
-| 12 h, one warehouse, mixed fleet | 90 | 10,836 (about 900 per hour) | 3,130 | 0 | 3, all resolved (25 to 60 s) |
-
-- The fleet was offered about three times the work it can carry
-- It kept moving for 12 hours: no collision, no lasting deadlock
-
-Status: under development, results change between versions.
+```text
+12 h run, 90 robots, mixed fleet
+jobs offered   10,836  (about 900 per hour, 3x what the fleet can carry)
+jobs done       3,130
+collisions          0
+deadlocks           3  (25 to 60 s each, all resolved)
+```
 
 ## VDA 5050
 

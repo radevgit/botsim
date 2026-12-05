@@ -67,7 +67,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 - The view is fitted once to the floor and stays the same in all frames.
 - Errors go to stderr with exit code 1; a wrong command line gives exit code 2.
 
-### The movie file: the held road and the digital clock
+### The movie file: the held road, the digital clock and the arrows
 
 Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
 `.jsonl` replaced) sets what the frames show. Its keys:
@@ -75,13 +75,21 @@ Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name wi
 ```toml
 held_road = true      # draw the held road under the robots (default false)
 digital_clock = true  # the clock as digits hh:mm:ss, e.g. 00:31:05 (default false: words)
+wait_arrows = false   # no red arrows from a waiting robot to its blocker (default true)
 ```
 
 - No file, or no key: the frames as without it. The recording needs reservations for
   the held road: a recording made without a watcher has none, and shows none.
-- A file that cannot be read, is not TOML, has a key other than `held_road` and
-  `digital_clock`, or has a value that is not `true` or `false` stops the export with
-  exit code 1 and a message that names the file. Nothing is drawn.
+- `wait_arrows = false` leaves out the red arrows of the frames (the arrow from each
+  waiting robot to the robot that blocks it, see below). Without the key they are drawn,
+  as before, so frames without the key are unchanged. With `--waits` the coloured arrows
+  and rings of the waits are drawn as they are, whatever this key says: `--waits` puts
+  them in place of the red arrows, so with both set the key changes nothing.
+- A file that cannot be read, is not TOML, has a key other than `held_road`,
+  `digital_clock` and `wait_arrows`, or has a value that is not `true` or `false` stops
+  the export with exit code 1 and a message that names the file. Nothing is drawn. The
+  message for a wrong key lists the three keys; for a wrong value it says which key must
+  be `true` or `false`, and what it was.
 - `digital_clock = true` puts the clock of the frames in seven-segment digits
   (`hh:mm:ss`, whole seconds, the hour field grows beyond 99 hours) in the bottom right
   corner, and the name `botsim` in the bottom left corner. Both are in the bottom strip
@@ -103,7 +111,8 @@ held road if the movie file asks for it (each robot's held nodes and edges in it
 colour, under the robots), the robots (body and heading, coloured by status), red rings
 around robots in a deadlock, magenta rings around robots that overlap (in a big hall
 the roads, nodes and arrowheads are drawn at least 2, 6 and 7 pixels big, so they stay
-visible), a red arrow from each waiting robot to the robot that blocks it, the clock
+visible), a red arrow from each waiting robot to the robot that blocks it (unless
+`wait_arrows = false`, see the movie file), the clock
 (top left: the words, such as `240.0 s`; with `digital_clock` the digits at the bottom
 right instead), and the name `botsim` (at the bottom right, ending a few metres inside the
 right wall of the building; with `digital_clock` at the bottom left instead). The colours are in `src/palette.rs`; the colour of a robot's
