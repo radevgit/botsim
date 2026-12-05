@@ -56,6 +56,7 @@ fn two_curves() -> LayoutLine {
                 robot_type: "ACME/Y2".into(),
             },
         ],
+        areas: Vec::new(),
     }
 }
 

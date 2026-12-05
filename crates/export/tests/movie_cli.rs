@@ -42,6 +42,7 @@ fn layout() -> LayoutLine {
         ],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
     .with_geometry(&GeometryFile::load(Path::new(path)).unwrap())
     .unwrap()

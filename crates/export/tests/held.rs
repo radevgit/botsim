@@ -57,6 +57,7 @@ fn corridor() -> LayoutLine {
         ],
         geometry: Vec::new(),
         robots: vec![],
+        areas: Vec::new(),
     }
     .with_geometry(&geometry)
     .unwrap()

@@ -15,7 +15,9 @@ pub use geometry::{
     GEOMETRY_VERSION, GeometryError, GeometryFile, GeometryKind, GeometryShape, Outline,
     StaticShape, Vertex,
 };
-pub use layout::{EdgePath, EdgeRecord, LayoutLine, LayoutRobot, NodeRecord};
+pub use layout::{
+    AreaNodeRecord, AreaRecord, EdgePath, EdgeRecord, LayoutLine, LayoutRobot, NodeRecord,
+};
 pub use reader::{ReadError, Reader, Recording, read_recording, read_recording_partial};
 pub use snapshot::{
     CallRecord, DoorRecord, DoorStateRecord, LiftRecord, ReservationRecord, RobotRecord,

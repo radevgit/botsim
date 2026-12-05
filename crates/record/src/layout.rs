@@ -1,12 +1,13 @@
 //! Line 1 of a recording: the layout.
 
+use botsim_model::area::Area;
 use botsim_model::graph::Graph;
 use serde::{Deserialize, Serialize};
 
 use crate::{FORMAT_VERSION, GeometryError, GeometryFile, StaticShape};
 
-/// Line 1: maps, nodes, edges (with their curves), the robots' types and the
-/// static geometry (walls etc.).
+/// Line 1: maps, nodes, edges (with their curves), the robots' types, the static
+/// geometry (walls etc.) and the areas of the scenario (Z1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename = "layout")]
 pub struct LayoutLine {
@@ -23,6 +24,62 @@ pub struct LayoutLine {
     /// ([`EdgeRecord::paths`]); empty if not recorded.
     #[serde(default)]
     pub robots: Vec<LayoutRobot>,
+    /// The areas of the scenario (Z1), for a viewer to draw: the name, whether the area is
+    /// kept clear and its factor, and its nodes with their positions. Empty if none is
+    /// recorded; a recording made before the field has none, so it shows no zones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<AreaRecord>,
+}
+
+/// An area of the scenario (Z1, see `botsim_model::area::Area`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AreaRecord {
+    /// The name of the `[[area]]` section.
+    pub name: String,
+    /// Kept clear (W1): an idle robot is sent away from the area.
+    pub keep_clear: bool,
+    /// The factor of the cost of the edges that start or end in the area (A1); 1.0 for no
+    /// change.
+    pub factor: f64,
+    /// The nodes of the area, with their ids and positions.
+    pub nodes: Vec<AreaNodeRecord>,
+}
+
+/// A node of an area: its id, its map (an index into [`LayoutLine::maps`]) and position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AreaNodeRecord {
+    pub id: String,
+    pub map: usize,
+    pub x: f64,
+    pub y: f64,
+}
+
+impl AreaRecord {
+    /// The record of `area` (named `name`) in `graph`. An error, and no record, if a node of
+    /// the area is not in the graph.
+    pub fn new(name: &str, area: &Area, graph: &Graph) -> Result<AreaRecord, String> {
+        let nodes =
+            area.nodes
+                .iter()
+                .map(|&index| {
+                    let node = graph.nodes.get(index).ok_or_else(|| {
+                        format!("area '{name}': node {index} is not in the layout")
+                    })?;
+                    Ok(AreaNodeRecord {
+                        id: node.id.clone(),
+                        map: node.map,
+                        x: node.x,
+                        y: node.y,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+        Ok(AreaRecord {
+            name: name.to_string(),
+            keep_clear: area.keep_clear,
+            factor: area.factor,
+            nodes,
+        })
+    }
 }
 
 /// A robot and its type.
@@ -138,12 +195,19 @@ impl LayoutLine {
                 .collect(),
             geometry: Vec::new(),
             robots: Vec::new(),
+            areas: Vec::new(),
         }
     }
 
     /// The same line with the types of the robots.
     pub fn with_robots(mut self, robots: Vec<LayoutRobot>) -> LayoutLine {
         self.robots = robots;
+        self
+    }
+
+    /// The same line with the areas of the scenario (Z1).
+    pub fn with_areas(mut self, areas: Vec<AreaRecord>) -> LayoutLine {
+        self.areas = areas;
         self
     }
 

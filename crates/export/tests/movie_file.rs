@@ -29,10 +29,10 @@ fn the_digital_clock_key_is_read_and_off_by_default() {
         })
     );
     assert!(!MovieSettings::default().digital_clock);
-    // the unknown-key message names all three keys
+    // the unknown-key message names all four keys
     let error = parse("clock = true\n").unwrap_err();
     assert!(
-        error.contains("held_road, digital_clock and wait_arrows"),
+        error.contains("held_road, digital_clock, wait_arrows and zones"),
         "{error}"
     );
 }

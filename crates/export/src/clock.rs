@@ -169,6 +169,20 @@ impl Clock {
         self.draw_text_padded(pixmap, BRAND, (x, y), size, pad, BRAND_TEXT);
     }
 
+    /// Text without a plate (Z1: the name of an area), centred horizontally on `x` and
+    /// with its middle at `y` (pixels), `size` pixels high.
+    pub fn draw_label(
+        &self,
+        pixmap: &mut Pixmap,
+        text: &str,
+        (x, y): (f32, f32),
+        size: f32,
+        c: Rgb,
+    ) {
+        let width = self.text_width(text, size);
+        self.draw_glyphs(pixmap, text, (x - width / 2.0, y + 0.35 * size), size, c);
+    }
+
     /// Text on a plate; `(x, y)` is the top-left corner of the plate.
     fn draw_text(&self, pixmap: &mut Pixmap, text: &str, (x, y): (f32, f32), size: f32, c: Rgb) {
         self.draw_text_padded(pixmap, text, (x, y), size, size * PADDING, c);

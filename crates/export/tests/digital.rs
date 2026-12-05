@@ -25,6 +25,7 @@ fn layout() -> LayoutLine {
         }],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 
@@ -464,6 +465,7 @@ fn shaped(points: &[(f64, f64)]) -> LayoutLine {
         edges,
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 

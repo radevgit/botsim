@@ -139,6 +139,7 @@ fn layout() -> LayoutLine {
         }],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 

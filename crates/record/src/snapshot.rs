@@ -87,10 +87,14 @@ pub enum ShapeRecord {
     Circle([f64; 3]),
 }
 
-/// Same variants as `botsim_sim::observer::RobotStatus`.
+/// Same variants as `botsim_sim::observer::RobotStatus`, and `Charging`: an idle robot that
+/// is charging (V4). A snapshot writes `Charging` instead of `Idle` for such a robot, when
+/// its `charging` flag is set (the flag is written as before). Recordings of format 1
+/// without `Charging` still load.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StatusRecord {
     Idle,
+    Charging,
     Driving,
     Turning,
     Acting,
@@ -190,6 +194,15 @@ impl From<DoorState> for DoorStateRecord {
     }
 }
 
+/// The status a snapshot writes for a robot: `Charging` for an idle robot that is charging
+/// (the simulator's status stays `Idle`), otherwise the status as it is.
+fn status_record(status: RobotStatus, charging: bool) -> StatusRecord {
+    match status {
+        RobotStatus::Idle if charging => StatusRecord::Charging,
+        other => other.into(),
+    }
+}
+
 impl From<&RobotSnapshot> for RobotRecord {
     fn from(r: &RobotSnapshot) -> Self {
         RobotRecord {
@@ -199,7 +212,7 @@ impl From<&RobotSnapshot> for RobotRecord {
             y: r.pose.y,
             heading: r.pose.heading,
             shape: r.shape.into(),
-            status: r.status.into(),
+            status: status_record(r.status, r.charging),
             speed: r.speed,
             order: r.order_id.clone(),
             last_node: r.last_node,

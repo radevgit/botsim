@@ -2,9 +2,14 @@
 
 use botsim_record::{Recording, StatusRecord};
 
-/// Every status a robot can have, in the order of the recording's enum.
-pub const ALL_STATUSES: [StatusRecord; 10] = [
+/// How many statuses there are (the length of [`ALL_STATUSES`]).
+pub const N_STATUSES: usize = 11;
+
+/// Every status a robot can have, in the order of the status panel and the strip
+/// (`Charging` directly after `Idle`, V4).
+pub const ALL_STATUSES: [StatusRecord; N_STATUSES] = [
     StatusRecord::Idle,
+    StatusRecord::Charging,
     StatusRecord::Driving,
     StatusRecord::Turning,
     StatusRecord::Acting,
@@ -20,6 +25,8 @@ pub const ALL_STATUSES: [StatusRecord; 10] = [
 pub fn status_colour(status: StatusRecord) -> [u8; 3] {
     match status {
         StatusRecord::Idle => [170, 170, 170],
+        // grey with an orange tint, so that the band stays apart from Idle (V4)
+        StatusRecord::Charging => [205, 170, 115],
         StatusRecord::Driving => [60, 170, 90],
         StatusRecord::Turning => [30, 150, 160],
         StatusRecord::Acting => [60, 110, 210],
@@ -36,7 +43,7 @@ pub fn status_colour(status: StatusRecord) -> [u8; 3] {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatusPoint {
     pub time: f64,
-    pub counts: [usize; 10],
+    pub counts: [usize; N_STATUSES],
 }
 
 /// The counts at each snapshot of the recording.
@@ -45,7 +52,7 @@ pub fn status_series(recording: &Recording) -> Vec<StatusPoint> {
         .snapshots
         .iter()
         .map(|s| {
-            let mut counts = [0usize; 10];
+            let mut counts = [0usize; N_STATUSES];
             for r in &s.robots {
                 if let Some(k) = ALL_STATUSES.iter().position(|&a| a == r.status) {
                     counts[k] += 1;

@@ -1,8 +1,8 @@
 //! Drawing one frame: geometry, track graph and robots of one floor.
 
 use botsim_record::{
-    EdgePath, EdgeRecord, GeometryKind, LayoutLine, Outline, ReservationRecord, RobotRecord,
-    ShapeRecord, SnapshotLine, StatusRecord,
+    AreaNodeRecord, AreaRecord, EdgePath, EdgeRecord, GeometryKind, LayoutLine, Outline,
+    ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine, StatusRecord,
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
@@ -72,6 +72,11 @@ pub struct Renderer {
     show_held: bool,
     /// Draw the red blocking arrows (see [`Renderer::set_blocking`]). On at first.
     show_blocking: bool,
+    /// Draw the areas of the scenario as light discs (see [`Renderer::set_zones`]). Off at
+    /// first.
+    show_zones: bool,
+    /// The radius of a zone's disc round a node, metres (see [`zone_radius`]).
+    zone_radius_m: f64,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
     /// metres inside the right wall of the building.
     brand_right: f32,
@@ -137,6 +142,8 @@ impl Renderer {
             show_waits: false,
             show_held: false,
             show_blocking: true,
+            show_zones: false,
+            zone_radius_m: zone_radius(layout),
             brand_right,
             clock_left,
         })
@@ -262,6 +269,16 @@ impl Renderer {
         self.show_blocking = on;
     }
 
+    /// The areas of the scenario (Z1): when on, every [`Renderer::frame`] shows each area of
+    /// the layout on this floor as a light translucent disc round each of its nodes, under the
+    /// robots. A kept-clear area has one tint, an area whose edges cost more (factor above 1)
+    /// another, and an area with neither is not drawn. Its name is written in small text
+    /// over the middle of its nodes if the font is loaded (see [`Renderer::with_clock`]). Off
+    /// at first. A recording made before the areas were recorded has none to show.
+    pub fn set_zones(&mut self, on: bool) {
+        self.show_zones = on;
+    }
+
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
         let words = self.show_clock && !self.digital_clock;
@@ -308,6 +325,18 @@ impl Renderer {
         figures: Option<&Figures>,
     ) -> Pixmap {
         let mut pixmap = self.base.clone();
+        if self.show_zones {
+            let size = (self.view.height as f32 / 60.0).clamp(9.0, 16.0);
+            draw_zones(
+                &mut pixmap,
+                &self.layout,
+                &self.view,
+                self.map,
+                self.zone_radius_m,
+                self.clock.as_ref(),
+                size,
+            );
+        }
         let robot_type = selected.and_then(|id| {
             self.layout
                 .robots
@@ -504,6 +533,91 @@ fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usi
 fn draw_graph(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
     draw_edges(pixmap, layout, view, map);
     draw_nodes(pixmap, layout, view, map);
+}
+
+/// The fill and the name colour of an area (Z1): a kept-clear area has one tint; an area
+/// whose edges cost more (factor above 1) another; an area with neither is not drawn.
+fn zone_colours(area: &AreaRecord) -> Option<(Rgb, Rgb)> {
+    if area.keep_clear {
+        Some((palette::ZONE_KEEP_CLEAR, palette::ZONE_KEEP_CLEAR_TEXT))
+    } else if area.factor > 1.0 {
+        Some((palette::ZONE_ROUTE_COST, palette::ZONE_ROUTE_COST_TEXT))
+    } else {
+        None
+    }
+}
+
+/// The radius of an area's disc round a node (Z1), metres: half the median distance from
+/// a node to its nearest other node on its floor, so that the discs of neighbours touch.
+/// Not needed without areas (1 m); also 1 m if no floor has two nodes.
+fn zone_radius(layout: &LayoutLine) -> f64 {
+    if layout.areas.is_empty() {
+        return 1.0;
+    }
+    let mut nearest: Vec<f64> = Vec::new();
+    for (i, a) in layout.nodes.iter().enumerate() {
+        let best = layout
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|&(j, b)| j != i && b.map == a.map)
+            .map(|(_, b)| (a.x - b.x).hypot(a.y - b.y))
+            .fold(f64::INFINITY, f64::min);
+        if best.is_finite() {
+            nearest.push(best);
+        }
+    }
+    if nearest.is_empty() {
+        return 1.0;
+    }
+    nearest.sort_by(f64::total_cmp);
+    0.5 * nearest[nearest.len() / 2]
+}
+
+/// The areas of the layout on floor `map` (Z1): a translucent disc of `radius_m` round
+/// each of its nodes there, and its name in `size` pixels over the middle of those nodes
+/// if there is a font (`names`).
+fn draw_zones(
+    pixmap: &mut Pixmap,
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    radius_m: f64,
+    names: Option<&Clock>,
+    size: f32,
+) {
+    for area in &layout.areas {
+        let Some((fill_c, text_c)) = zone_colours(area) else {
+            continue;
+        };
+        let here: Vec<&AreaNodeRecord> = area.nodes.iter().filter(|n| n.map == map).collect();
+        if here.is_empty() {
+            continue;
+        }
+        let radius = view.px(radius_m);
+        for node in &here {
+            let (cx, cy) = view.to_px(node.x, node.y);
+            if let Some(path) = PathBuilder::from_circle(cx, cy, radius) {
+                fill_alpha(pixmap, &path, fill_c, palette::ZONE_ALPHA);
+            }
+        }
+        if let Some(clock) = names {
+            let count = here.len() as f64;
+            let (sx, sy) = here
+                .iter()
+                .fold((0.0, 0.0), |(sx, sy), n| (sx + n.x, sy + n.y));
+            let (x, y) = view.to_px(sx / count, sy / count);
+            clock.draw_label(pixmap, &area.name, (x, y), size, text_c);
+        }
+    }
+}
+
+/// Fills `path` with `c` at `alpha` (0 is clear, 255 is opaque).
+fn fill_alpha(pixmap: &mut Pixmap, path: &Path, c: Rgb, alpha: u8) {
+    let mut paint = Paint::default();
+    paint.set_color(tiny_skia::Color::from_rgba8(c[0], c[1], c[2], alpha));
+    paint.anti_alias = true;
+    pixmap.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
 }
 
 /// The colour of a robot's held road: the same for the whole recording (by its number
@@ -879,8 +993,12 @@ fn body_reach(robot: &RobotRecord, (ux, uy): (f64, f64)) -> f64 {
 fn draw_robot(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord) {
     let world = |lx: f64, ly: f64| to_world(robot, lx, ly);
     let fill_colour = palette::status(robot.status);
-    let outline = palette::darker(fill_colour);
-    let outline_px = view.px(ROBOT_OUTLINE);
+    // a charging robot has the steady orange border, a little thicker (V4)
+    let (outline, outline_px) = if robot.status == StatusRecord::Charging {
+        (palette::CHARGING_BORDER, view.px(ROBOT_OUTLINE * 1.6))
+    } else {
+        (palette::darker(fill_colour), view.px(ROBOT_OUTLINE))
+    };
 
     if let Some(path) = body_path(view, robot, 0.0) {
         fill(pixmap, &path, fill_colour);

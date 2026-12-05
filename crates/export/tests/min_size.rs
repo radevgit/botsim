@@ -29,6 +29,7 @@ fn hall() -> LayoutLine {
         }],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 

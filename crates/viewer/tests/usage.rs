@@ -28,6 +28,7 @@ fn layout() -> LayoutLine {
         edges: vec![edge("A-B", 0, 1), edge("B-C", 1, 2)],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 

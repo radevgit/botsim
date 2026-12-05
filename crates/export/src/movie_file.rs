@@ -8,13 +8,16 @@
 //!   `hh:mm:ss`, instead of the words (see [`Renderer::with_digital_clock`]).
 //! - `wait_arrows = true` or `false`: draw the red arrows from a waiting robot to its
 //!   blocker (see [`Renderer::set_blocking`]); on by default.
+//! - `zones = true` or `false`: draw the areas of the scenario as light discs (see
+//!   [`Renderer::set_zones`]).
 //!
-//! No file, or no key, means the defaults (`held_road` and `digital_clock` off, `wait_arrows`
-//! on). A file that cannot be read or is not TOML, a key that is not known, or a value of
-//! the wrong type is an error: the export draws nothing and says why.
+//! No file, or no key, means the defaults (`held_road`, `digital_clock` and `zones` off,
+//! `wait_arrows` on). A file that cannot be read or is not TOML, a key that is not known, or
+//! a value of the wrong type is an error: the export draws nothing and says why.
 //!
 //! [`Renderer::set_held`]: crate::Renderer::set_held
 //! [`Renderer::set_blocking`]: crate::Renderer::set_blocking
+//! [`Renderer::set_zones`]: crate::Renderer::set_zones
 //! [`Renderer::with_digital_clock`]: crate::Renderer::with_digital_clock
 
 use std::ffi::OsString;
@@ -32,6 +35,8 @@ pub struct MovieSettings {
     pub digital_clock: bool,
     /// Draw the red arrows from a waiting robot to its blocker.
     pub wait_arrows: bool,
+    /// Draw the areas of the scenario as light discs (Z1).
+    pub zones: bool,
 }
 
 impl Default for MovieSettings {
@@ -40,6 +45,7 @@ impl Default for MovieSettings {
             held_road: false,
             digital_clock: false,
             wait_arrows: true,
+            zones: false,
         }
     }
 }
@@ -81,6 +87,13 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
             ("held_road", toml::Value::Boolean(on)) => settings.held_road = *on,
             ("digital_clock", toml::Value::Boolean(on)) => settings.digital_clock = *on,
             ("wait_arrows", toml::Value::Boolean(on)) => settings.wait_arrows = *on,
+            ("zones", toml::Value::Boolean(on)) => settings.zones = *on,
+            ("zones", other) => {
+                return Err(format!(
+                    "zones must be true or false, not {}",
+                    describe(other)
+                ));
+            }
             ("wait_arrows", other) => {
                 return Err(format!(
                     "wait_arrows must be true or false, not {}",
@@ -101,7 +114,7 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
             }
             (unknown, _) => {
                 return Err(format!(
-                    "unknown key '{unknown}' (the keys are held_road, digital_clock and wait_arrows)"
+                    "unknown key '{unknown}' (the keys are held_road, digital_clock, wait_arrows and zones)"
                 ));
             }
         }

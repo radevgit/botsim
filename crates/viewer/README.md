@@ -31,6 +31,7 @@ Controls:
 | **W**, or the **Waits** box | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (the legend is beside the box), and a ring in that colour round a robot whose blocker is unknown; "no wait data in this recording" for a recording without it |
 | the **Held road** box | the nodes and edges each robot holds, drawn under the robots, each robot in its own colour (the same for the whole recording); with a robot selected, the others are faded and its held road is drawn strong. Off at the start. A recording made without a watcher has none, so the box shows nothing for it; the road-use heat map (**Usage**) counts the same edges |
 | **B**, or the **Blocking arrows** box | the red arrows from each waiting robot to the robot that blocks it. Off at the start. With the **Waits** box on, the coloured waits arrows are drawn instead and this box does nothing |
+| **Z**, or the **Zones** box | the areas of the scenario as light translucent discs round their nodes, under the robots: keep-clear areas light blue, areas whose edges cost more light amber, an area with neither not drawn; the name of each area in small text when the font is available. Off at the start. A recording made before the areas were recorded shows none |
 | **click a robot** | its details appear in the side panel; click empty floor to deselect |
 | the slider | scrub through the run |
 | the speed menu | simulated seconds per real second (0.5× to 100×) |
@@ -60,8 +61,13 @@ jump, from a link or the box, only pans: the zoom stays as it is (at the whole f
 there is nothing to pan, so the view stays), and it switches floor if the node is on
 another one.
 
+The status table at the right lists every status, `Charging` (V4) directly after
+`Idle`, with a count; an idle robot that is charging is counted as `Charging`, not as
+`Idle`. Its swatch is the robot's own look (grey with the orange border).
+
 The time line at the bottom is a stacked histogram of the robot statuses over
-time (the colours of the table at the right, the first status at the top) and is also
+time (the colours of the table at the right, the first status at the top; `Charging` is
+a grey with an orange tint, after `Idle`) and is also
 the scrubber: click or drag on it to jump. The wheel zooms, dragging moves the picture,
 and the **Show all** button (beside the zoom factor) shows the whole floor again. A
 click does not change the zoom.

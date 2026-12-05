@@ -9,7 +9,7 @@ use botsim_model::graph::Graph;
 use botsim_sim::observer::{Observer, Snapshot};
 use serde::Serialize;
 
-use crate::{GeometryFile, LayoutLine, LayoutRobot, SnapshotLine};
+use crate::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, SnapshotLine};
 
 struct Shared<W: Write> {
     out: BufWriter<W>,
@@ -40,6 +40,7 @@ pub struct Recorder<W: Write> {
     shared: Rc<RefCell<Shared<W>>>,
     geometry: Option<GeometryFile>,
     robots: Vec<LayoutRobot>,
+    areas: Vec<AreaRecord>,
 }
 
 /// Stays with the caller while the [`Recorder`] is inside the world.
@@ -70,6 +71,7 @@ impl<W: Write> Recorder<W> {
                 shared: shared.clone(),
                 geometry,
                 robots: Vec::new(),
+                areas: Vec::new(),
             },
             RecordHandle { shared },
         )
@@ -81,6 +83,13 @@ impl<W: Write> Recorder<W> {
     /// tell which curve a robot follows on an edge.
     pub fn with_robots(mut self, robots: Vec<LayoutRobot>) -> Recorder<W> {
         self.robots = robots;
+        self
+    }
+
+    /// The layout line also lists the areas of the scenario, so that a viewer can draw
+    /// them (Z1); see [`AreaRecord`].
+    pub fn with_areas(mut self, areas: Vec<AreaRecord>) -> Recorder<W> {
+        self.areas = areas;
         self
     }
 }
@@ -105,7 +114,9 @@ impl<W: Write> fmt::Debug for Recorder<W> {
 
 impl<W: Write> Observer for Recorder<W> {
     fn on_layout(&mut self, layout: &Graph) {
-        let line = LayoutLine::from_graph(layout).with_robots(self.robots.clone());
+        let line = LayoutLine::from_graph(layout)
+            .with_robots(self.robots.clone())
+            .with_areas(self.areas.clone());
         let mut shared = self.shared.borrow_mut();
         match &self.geometry {
             None => shared.write_line(&line),

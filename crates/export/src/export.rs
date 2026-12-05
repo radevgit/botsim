@@ -37,6 +37,9 @@ pub struct ExportOptions {
     /// Draw the red arrows from a waiting robot to its blocker (see
     /// [`crate::Renderer::set_blocking`]); on by default.
     pub wait_arrows: bool,
+    /// Draw the areas of the scenario as light discs (see [`crate::Renderer::set_zones`]);
+    /// off by default.
+    pub zones: bool,
 }
 
 impl Default for ExportOptions {
@@ -54,6 +57,7 @@ impl Default for ExportOptions {
             waits: false,
             held_road: false,
             wait_arrows: true,
+            zones: false,
         }
     }
 }
@@ -192,6 +196,7 @@ pub fn export_frames(
     renderer.set_waits(options.waits);
     renderer.set_held(options.held_road);
     renderer.set_blocking(options.wait_arrows);
+    renderer.set_zones(options.zones);
 
     let from = options.from.unwrap_or(first.time);
     let to = options.to.unwrap_or(last.time);

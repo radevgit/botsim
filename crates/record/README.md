@@ -22,7 +22,13 @@ are referred to by their position in the lists.
 
 **Layout** (`"type": "layout"`): `version`; `maps`; `nodes` (id, map, x, y);
 `edges` (id, start, end, length, map_transition, and the curves per robot type
-where there are any); `geometry` (static shapes); `robots` (id and type).
+where there are any); `geometry` (static shapes); `robots` (id and type); `areas`
+(Z1, optional: each area of the scenario with `name`, `keep_clear`, `factor` and its
+`nodes`, each with id, map, x and y; the field is left out when there are no areas).
+A kept-clear area is one an idle robot is sent away from (W1); `factor` is the cost
+factor of its edges (A1), 1.0 for none. A recording made before Z1 has no `areas`, so
+its viewer and exporter show no zones. The format version stays 1: the field is
+optional, like `geometry` and `robots`.
 
 **Snapshot** (`"type": "snapshot"`):
 
@@ -39,6 +45,16 @@ where there are any); `geometry` (static shapes); `robots` (id and type).
 `waiting` is `{"waiting_for": <robot or null>, "reason": ...}` with the reason
 `Release`, `Zone`, `Lift`, `Door` or `SafetyStop`. It is written only while a
 robot waits for others, not during its own stop.
+
+`status` has the values `Idle`, `Charging`, `Driving`, `Turning`, `Acting`,
+`WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`, `Held` and
+`Obstructed`. `Charging` (V4) is written instead of `Idle` for a robot that is idle
+and charging (its `charging` flag is true); the simulator's own status stays `Idle`.
+An idle robot that is not charging, also one waiting near a charger, is `Idle`. The
+`charging` flag itself is written as before. Recordings made before V4 have no
+`Charging` value; they read unchanged, and an older reader does not know `Charging`,
+so a recording with it is for the current viewer and exporter. The format version
+stays 1.
 
 Readers accept older recordings without the optional fields, and refuse another
 format version.

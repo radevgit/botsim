@@ -2,8 +2,8 @@ mod common;
 
 use botsim_model::graph::Graph;
 use botsim_model::waiting::WaitReason;
-use botsim_record::{ShapeRecord, SnapshotLine, StatusRecord};
-use botsim_sim::observer::{Observer, Snapshot};
+use botsim_record::{RobotRecord, ShapeRecord, SnapshotLine, StatusRecord};
+use botsim_sim::observer::{Observer, RobotStatus, Snapshot};
 use botsim_sim::waiting::Wait;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -50,6 +50,55 @@ fn a_snapshot_line_copies_the_snapshot() {
         .collect();
     assert!(statuses.contains(&StatusRecord::Driving));
     assert!(statuses.contains(&StatusRecord::WaitingForRelease));
+}
+
+/// The first snapshot of the run with its one robot set to `status` and `charging`.
+fn with_robot(status: RobotStatus, charging: bool) -> SnapshotLine {
+    let mut snap = run()[0].clone();
+    snap.robots[0].status = status;
+    snap.robots[0].charging = charging;
+    SnapshotLine::from(&snap)
+}
+
+#[test]
+fn a_charging_idle_robot_is_written_as_charging() {
+    // V4 (a): an idle robot that takes charge on a charger
+    let line = with_robot(RobotStatus::Idle, true);
+    assert_eq!(line.robots[0].status, StatusRecord::Charging);
+    assert!(
+        line.robots[0].charging,
+        "the charging flag is written as before"
+    );
+}
+
+#[test]
+fn an_idle_robot_that_is_not_charging_is_written_as_idle() {
+    // V4 (b): an idle robot, also one waiting near a charger
+    let line = with_robot(RobotStatus::Idle, false);
+    assert_eq!(line.robots[0].status, StatusRecord::Idle);
+    assert!(!line.robots[0].charging);
+}
+
+#[test]
+fn a_robot_that_is_not_idle_keeps_its_status_even_with_the_charging_flag() {
+    let line = with_robot(RobotStatus::Driving, true);
+    assert_eq!(line.robots[0].status, StatusRecord::Driving);
+}
+
+#[test]
+fn a_format_1_robot_line_without_charging_loads_unchanged() {
+    // V4 (c): a robot line as the recordings made before V4 write it (no `charging`)
+    let text = r#"{"id":"ACME/R-1","map":0,"x":1.5,"y":2.0,"heading":0.0,
+        "shape":{"circle":[0.0,0.0,0.4]},"status":"Idle","speed":0.0,"order":"",
+        "last_node":null,"released":{"nodes":[],"edges":[]},
+        "planned":{"nodes":[],"edges":[]},"waiting":null}"#;
+    let robot: RobotRecord = serde_json::from_str(&text.replace('\n', "")).unwrap();
+    assert_eq!(robot.status, StatusRecord::Idle);
+    assert!(!robot.charging);
+    assert_eq!(robot.charge, None);
+    let text = text.replace("\"Idle\"", "\"Driving\"");
+    let robot: RobotRecord = serde_json::from_str(&text.replace('\n', "")).unwrap();
+    assert_eq!(robot.status, StatusRecord::Driving);
 }
 
 #[test]

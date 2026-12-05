@@ -100,6 +100,7 @@ fn layout() -> LayoutLine {
         edges: vec![],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     }
 }
 

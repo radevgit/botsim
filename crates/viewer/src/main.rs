@@ -15,7 +15,7 @@ use botsim_export::{
     Renderer, View, digital_text, jobs_done_by_snapshot, palette, recorded_index, sample_on_roads,
 };
 use botsim_record::{
-    LayoutLine, Recording, SnapshotLine, WaitReasonRecord, read_recording_partial,
+    LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, read_recording_partial,
 };
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, centre_on_node,
@@ -164,6 +164,8 @@ struct ViewerApp {
     /// The red blocking arrows are on (off at the start). With the waits overlay on they
     /// are not drawn.
     show_blocking: bool,
+    /// The areas of the scenario are drawn as light discs (Z1; off at the start, key Z).
+    show_zones: bool,
     /// Some snapshot of the recording has a wait (older recordings have none).
     has_waits: bool,
     /// Zoomed in: how many times closer than the whole floor, and the world point in
@@ -215,6 +217,7 @@ impl ViewerApp {
             show_waits: false,
             show_held: false,
             show_blocking: false,
+            show_zones: false,
             has_waits: recording
                 .snapshots
                 .iter()
@@ -559,6 +562,10 @@ impl eframe::App for ViewerApp {
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::B)) {
                 self.show_blocking = !self.show_blocking;
             }
+            // Z: the areas of the scenario on / off
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Z)) {
+                self.show_zones = !self.show_zones;
+            }
         }
         self.playback.advance(dt);
         if self.playback.is_playing() {
@@ -632,6 +639,11 @@ impl eframe::App for ViewerApp {
                          With Waits on, the coloured waits arrows are drawn instead, and this \
                          box does nothing.",
                     );
+                ui.checkbox(&mut self.show_zones, "Zones").on_hover_text(
+                    "Z: the areas of the scenario as light discs round their nodes: \
+                     keep-clear areas blue, areas whose edges cost more amber. A name \
+                     is written over each area when the font is available.",
+                );
                 if self.show_waits {
                     if self.has_waits {
                         // the legend
@@ -808,11 +820,35 @@ impl eframe::App for ViewerApp {
                                     .iter()
                                     .filter(|r| r.status == status)
                                     .count();
-                                let [r, g, b] = status_colour(status);
-                                ui.colored_label(
-                                    egui::Color32::from_rgb(r, g, b),
-                                    format!("■ {status:?}"),
-                                );
+                                if status == StatusRecord::Charging {
+                                    // V4: the robot's own look, a grey square with an orange border
+                                    let [br, bg, bb] = palette::CHARGING_BORDER;
+                                    let [fr, fg, fb] = palette::status(StatusRecord::Idle);
+                                    ui.horizontal(|ui| {
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            egui::vec2(12.0, 12.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        let painter = ui.painter();
+                                        painter.rect_filled(
+                                            rect,
+                                            0.0,
+                                            egui::Color32::from_rgb(br, bg, bb),
+                                        );
+                                        painter.rect_filled(
+                                            rect.shrink(2.5),
+                                            0.0,
+                                            egui::Color32::from_rgb(fr, fg, fb),
+                                        );
+                                        ui.label("Charging");
+                                    });
+                                } else {
+                                    let [r, g, b] = status_colour(status);
+                                    ui.colored_label(
+                                        egui::Color32::from_rgb(r, g, b),
+                                        format!("■ {status:?}"),
+                                    );
+                                }
                                 ui.label(format!("{n}"));
                                 ui.end_row();
                             }
@@ -973,6 +1009,7 @@ impl eframe::App for ViewerApp {
             renderer.set_waits(self.show_waits);
             renderer.set_held(self.show_held);
             renderer.set_blocking(self.show_blocking);
+            renderer.set_zones(self.show_zones);
             let wanted = (
                 time,
                 view,

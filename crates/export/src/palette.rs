@@ -37,10 +37,23 @@ pub const DEADLOCK: Rgb = [0xB9, 0x1C, 0x1C];
 /// The ring around each robot of an overlap (collision).
 pub const OVERLAP: Rgb = [0xC0, 0x26, 0xD3];
 
-/// The fill colour of a robot in a status.
+/// The border of a robot that is charging (V4): yellow-orange, steady.
+pub const CHARGING_BORDER: Rgb = [0xF5, 0x9E, 0x0B];
+
+/// The light fill of an area that is kept clear (Z1), and of its name.
+pub const ZONE_KEEP_CLEAR: Rgb = [0x7D, 0xB4, 0xF0];
+pub const ZONE_KEEP_CLEAR_TEXT: Rgb = [0x1F, 0x4E, 0x8C];
+/// The light fill of an area whose edges cost more (Z1, factor above 1), and of its name.
+pub const ZONE_ROUTE_COST: Rgb = [0xF4, 0xC4, 0x6A];
+pub const ZONE_ROUTE_COST_TEXT: Rgb = [0x8A, 0x5A, 0x10];
+/// The opacity of an area's fill (Z1): light and translucent, the floor shows through.
+pub const ZONE_ALPHA: u8 = 90;
+
+/// The fill colour of a robot in a status. A charging robot has the fill of an idle one
+/// (grey) and the [`CHARGING_BORDER`] instead of the darker edge of its fill.
 pub fn status(s: StatusRecord) -> Rgb {
     match s {
-        StatusRecord::Idle => [0x9A, 0xA0, 0xA6],
+        StatusRecord::Idle | StatusRecord::Charging => [0x9A, 0xA0, 0xA6],
         StatusRecord::Driving => [0x2E, 0x9E, 0x57],
         StatusRecord::Turning => [0x1B, 0x9A, 0xAA],
         StatusRecord::Acting => [0x3B, 0x6F, 0xD4],

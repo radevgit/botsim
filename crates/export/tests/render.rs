@@ -53,6 +53,7 @@ fn corridor() -> LayoutLine {
         ],
         geometry: Vec::new(),
         robots: vec![],
+        areas: Vec::new(),
     }
     .with_geometry(&geometry)
     .unwrap()
@@ -270,6 +271,7 @@ fn a_one_way_edge_has_an_arrowhead_and_a_two_way_pair_has_none() {
         edges: vec![edge("N1-N2", 0, 1)],
         geometry: vec![],
         robots: vec![],
+        areas: Vec::new(),
     };
     let r = Renderer::new(&one_way, 0, W, H).unwrap();
     let a = r.empty_frame();

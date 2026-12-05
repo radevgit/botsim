@@ -54,7 +54,7 @@ use std::process::ExitCode;
 use botsim::scenario::{Policy, Scenario};
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
-use botsim_record::{GeometryFile, LayoutLine, LayoutRobot, Recorder};
+use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, Recorder};
 use botsim_replay::{Compare, Outcome, Rules, VERSION};
 use serde::Serialize;
 
@@ -265,6 +265,14 @@ fn run(options: &Options) -> Result<String, String> {
                 }
                 None => None,
             };
+            // the areas of the scenario, for a viewer to draw (Z1); checked before the file is
+            // created, like the geometry
+            let areas = scenario
+                .areas
+                .iter()
+                .zip(world.route_areas())
+                .map(|(spec, area)| AreaRecord::new(&spec.name, area, world.graph()))
+                .collect::<Result<Vec<_>, String>>()?;
             let out =
                 File::create(file).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
             let (recorder, handle) = match geometry {
@@ -283,7 +291,7 @@ fn run(options: &Options) -> Result<String, String> {
                     })
                 })
                 .collect();
-            let recorder = recorder.with_robots(robots);
+            let recorder = recorder.with_robots(robots).with_areas(areas);
             world
                 .set_observer_at(Box::new(recorder), options.record_interval)
                 .map_err(|e| e.to_string())?;

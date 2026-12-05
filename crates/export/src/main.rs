@@ -13,7 +13,8 @@
 //! A movie file beside the recording, `<name>.movie.toml` for `<name>.jsonl`, sets
 //! what is drawn: `held_road = true` draws the held road, `digital_clock = true` draws the
 //! clock as digits `hh:mm:ss`, `wait_arrows = false` leaves out the red arrows from a waiting
-//! robot to its blocker (on by default). No file, or no key, draws
+//! robot to its blocker (on by default), and `zones = true` draws the areas of the scenario
+//! as light discs (off by default). No file, or no key, draws
 //! as without it; a file that cannot be read, is not TOML, or has an unknown key or
 //! a value of the wrong type stops the export with exit code 1 (see
 //! [`botsim_export::movie_file`]). The viewer does not read it.
@@ -130,6 +131,7 @@ fn run(args: &Args) -> Result<String, String> {
         held_road: settings.held_road,
         digital_clock: settings.digital_clock,
         wait_arrows: settings.wait_arrows,
+        zones: settings.zones,
         ..args.options.clone()
     };
     let file = File::open(&args.recording)

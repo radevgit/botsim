@@ -69,7 +69,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 - The view is fitted once to the floor and stays the same in all frames.
 - Errors go to stderr with exit code 1; a wrong command line gives exit code 2.
 
-### The movie file: the held road, the digital clock and the arrows
+### The movie file: the held road, the digital clock, the arrows and the zones
 
 Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
 `.jsonl` replaced) sets what the frames show. Its keys:
@@ -78,7 +78,16 @@ Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name wi
 held_road = true      # draw the held road under the robots (default false)
 digital_clock = true  # the clock as digits hh:mm:ss, e.g. 00:31:05 (default false: words)
 wait_arrows = false   # no red arrows from a waiting robot to its blocker (default true)
+zones = true          # the areas of the scenario as light discs (default false)
 ```
+
+- `zones = true` draws each area of the scenario (Z1, from the layout line of the
+  recording) on this floor as a light translucent disc round each of its nodes, under
+  the robots. A kept-clear area is light blue; an area whose edges cost more (factor
+  above 1) is light amber; a kept-clear area with a factor is blue. An area with neither
+  is not drawn. The name of the area is written in small text over the middle of its
+  nodes when the font is available. A recording without `areas` (made before Z1) shows
+  no zones, even with the key on.
 
 - No file, or no key: the frames as without it. The recording needs reservations for
   the held road: a recording made without a watcher has none, and shows none.
@@ -88,10 +97,10 @@ wait_arrows = false   # no red arrows from a waiting robot to its blocker (defau
   and rings of the waits are drawn as they are, whatever this key says: `--waits` puts
   them in place of the red arrows, so with both set the key changes nothing.
 - A file that cannot be read, is not TOML, has a key other than `held_road`,
-  `digital_clock` and `wait_arrows`, or has a value that is not `true` or `false` stops
-  the export with exit code 1 and a message that names the file. Nothing is drawn. The
-  message for a wrong key lists the three keys; for a wrong value it says which key must
-  be `true` or `false`, and what it was.
+  `digital_clock`, `wait_arrows` and `zones`, or has a value that is not `true` or
+  `false` stops the export with exit code 1 and a message that names the file. Nothing
+  is drawn. The message for a wrong key lists the four keys; for a wrong value it says
+  which key must be `true` or `false`, and what it was.
 - `digital_clock = true` puts the clock of the frames in seven-segment digits
   (`hh:mm:ss`, whole seconds, the hour field grows beyond 99 hours) in the bottom right
   corner, and the name `botsim` in the bottom left corner. Both are in the bottom strip
@@ -110,7 +119,9 @@ What a frame shows: static geometry (walls, racks, shelves, stations), the track
 graph (one-way edges have an arrowhead; a curved edge is drawn as its curve, and if
 robot types follow different curves on an edge, all of them are drawn dimmed), the
 held road if the movie file asks for it (each robot's held nodes and edges in its own
-colour, under the robots), the robots (body and heading, coloured by status), red rings
+colour, under the robots), the robots (body and heading, coloured by status; a charging
+robot, status `Charging` (V4), has the grey of an idle one and a steady yellow-orange
+border, a little thicker, with no blinking), red rings
 around robots in a deadlock, magenta rings around robots that overlap (in a big hall
 the roads, nodes and arrowheads are drawn at least 2, 6 and 7 pixels big, so they stay
 visible), a red arrow from each waiting robot to the robot that blocks it (unless
