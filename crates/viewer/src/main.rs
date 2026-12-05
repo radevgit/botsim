@@ -688,7 +688,7 @@ impl eframe::App for ViewerApp {
             });
             // the time line: a stacked histogram of the statuses over time (colours as in the
             // table at the right) that is also the scrubber: click or drag to jump there
-            let bar_width = (ui.available_width() - 100.0).max(50.0);
+            let bar_width = ui.available_width().max(50.0);
             ui.horizontal(|ui| {
                 let now = self.playback.time();
                 let (start, end) = (self.playback.start(), self.playback.end());

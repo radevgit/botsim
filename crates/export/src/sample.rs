@@ -33,6 +33,12 @@ pub fn sample(snapshots: &[SnapshotLine], t: f64) -> Option<SnapshotLine> {
 /// (status `Turning` or `Acting`), whose route does not fit the layout, or whose end is
 /// on its route only after a way round far longer than the straight line (its plan
 /// changed) is interpolated as in [`sample`].
+///
+/// A robot that acts at the start of a step (status `Acting`) stays at its action node
+/// for the first [`ACT_HOLD`] of the step, then drives on with the end record's status
+/// and speed. The hold is an assumption: the recording does not say when an action
+/// ends. A start record with no route follows the road from its last node (see
+/// [`along_road`]).
 pub fn sample_on_roads(
     layout: &LayoutLine,
     snapshots: &[SnapshotLine],
@@ -70,6 +76,10 @@ fn sample_with(
                 continue;
             }
             if let (Some(layout), Some(start)) = (layout, a.robots.get(i)) {
+                if start.status == StatusRecord::Acting {
+                    hold_then_drive(layout, start, target, u, robot);
+                    continue;
+                }
                 if let Some((x, y, heading)) = along_road(layout, start, target, u) {
                     robot.x = x;
                     robot.y = y;
@@ -88,8 +98,52 @@ fn sample_with(
 /// How far (metres) a snapshot position may be from its route and still count as on it.
 const ON_ROUTE: f64 = 0.25;
 
+/// The share of a step that starts with an `Acting` robot during which it stays at its
+/// action node. The recording does not say when the action ends, so this half of the
+/// step is an assumption.
+const ACT_HOLD: f64 = 0.5;
+
+/// A robot that acts at the start of a step stays at its action node, status `Acting`
+/// and speed of the start, for the first [`ACT_HOLD`] of the step. Then it drives on
+/// along its road (see [`along_road`], or the straight line) with the end record's
+/// status and speed. The hold length is an assumption: the recording does not say when
+/// the action ends.
+fn hold_then_drive(
+    layout: &LayoutLine,
+    start: &RobotRecord,
+    target: &RobotRecord,
+    u: f64,
+    robot: &mut RobotRecord,
+) {
+    if u < ACT_HOLD {
+        robot.x = start.x;
+        robot.y = start.y;
+        robot.heading = start.heading;
+        robot.status = StatusRecord::Acting;
+        robot.speed = start.speed;
+        return;
+    }
+    let v = (u - ACT_HOLD) / (1.0 - ACT_HOLD);
+    robot.status = target.status;
+    robot.speed = target.speed;
+    match along_road(layout, start, target, v) {
+        Some((x, y, heading)) => {
+            robot.x = x;
+            robot.y = y;
+            robot.heading = heading;
+        }
+        None => {
+            robot.x = start.x + (target.x - start.x) * v;
+            robot.y = start.y + (target.y - start.y) * v;
+            robot.heading = turn(start.heading, target.heading, v);
+        }
+    }
+}
+
 /// The pose at fraction `u` of the way from `start` to `end` along the route of
-/// `start`; `None` if the robot does not move along that route between the two.
+/// `start` (or, if `start` has no route, along the road from its last node to the first
+/// node of the route of `end`); `None` if the robot does not move along that route
+/// between the two.
 fn along_road(
     layout: &LayoutLine,
     start: &RobotRecord,
@@ -99,7 +153,13 @@ fn along_road(
     if turns_in_place(start) || turns_in_place(end) {
         return None;
     }
-    let route = Route::of(layout, start)?;
+    // A start with no route at all follows the road between its nodes; a route that does
+    // not fit the layout gives the chord.
+    let route = match Route::of(layout, start) {
+        Some(route) => route,
+        None if no_route(start) => Route::between(layout, start, end)?,
+        None => return None,
+    };
     let (s0, d0) = route.project([start.x, start.y]);
     let (s1, d1) = route.project([end.x, end.y]);
     if d0 > ON_ROUTE || d1 > ON_ROUTE || s1 <= s0 {
@@ -117,7 +177,14 @@ fn along_road(
 }
 
 fn turns_in_place(robot: &RobotRecord) -> bool {
-    matches!(robot.status, StatusRecord::Turning | StatusRecord::Acting)
+    matches!(robot.status, StatusRecord::Turning)
+}
+
+/// Whether the record holds no route at all: no released or planned nodes or edges.
+fn no_route(robot: &RobotRecord) -> bool {
+    [&robot.released, &robot.planned]
+        .iter()
+        .all(|r| r.nodes.is_empty() && r.edges.is_empty())
 }
 
 /// A route as one polyline, with the distance along it at each point.
@@ -136,6 +203,31 @@ impl Route {
         let mut pts: Vec<[f64; 2]> = Vec::new();
         append_plan(layout, &robot.released, letter, &mut pts)?;
         append_plan(layout, &robot.planned, letter, &mut pts)?;
+        Route::from_points(pts)
+    }
+
+    /// The road for a `start` record that has no route: from its last node to the first
+    /// node of the route of `end` (its released edges, else its planned ones, else its
+    /// last node), over the layout edges by the shortest way. `None` if there is no such
+    /// road.
+    fn between(layout: &LayoutLine, start: &RobotRecord, end: &RobotRecord) -> Option<Route> {
+        let letter = series_letter(&start.id)?;
+        let from = start.last_node?;
+        let to = end
+            .released
+            .nodes
+            .first()
+            .or(end.planned.nodes.first())
+            .copied()
+            .or(end.last_node)?;
+        let (nodes, edges) = shortest_path(layout, from, to)?;
+        let mut pts: Vec<[f64; 2]> = Vec::new();
+        append_plan(layout, &RouteRecord { nodes, edges }, letter, &mut pts)?;
+        Route::from_points(pts)
+    }
+
+    /// The route along the points `pts`, `None` if there are fewer than two.
+    fn from_points(pts: Vec<[f64; 2]>) -> Option<Route> {
         if pts.len() < 2 {
             return None;
         }
@@ -231,6 +323,68 @@ fn append_plan(
         }
     }
     Some(())
+}
+
+/// The shortest road from node `from` to node `to` over the layout edges (not the map
+/// transitions), each driven from its start node to its end node, as the node reached
+/// after each edge and the edges (the form of a [`RouteRecord`]). Edge length is its
+/// `length`, or the straight distance of its nodes when that is zero. `None` if the
+/// nodes are unknown, equal or no such road joins them.
+fn shortest_path(layout: &LayoutLine, from: usize, to: usize) -> Option<(Vec<usize>, Vec<usize>)> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
+    let n = layout.nodes.len();
+    if from >= n || to >= n || from == to {
+        return None;
+    }
+    let mut adj: Vec<Vec<(usize, usize, u64)>> = vec![Vec::new(); n];
+    for (k, e) in layout.edges.iter().enumerate() {
+        if e.map_transition || e.start >= n || e.end >= n || e.start == e.end {
+            continue;
+        }
+        let (a, b) = (&layout.nodes[e.start], &layout.nodes[e.end]);
+        let len = if e.length > 0.0 {
+            e.length
+        } else {
+            (b.x - a.x).hypot(b.y - a.y)
+        };
+        let cost = (len * 1000.0).round() as u64;
+        // one-way: an edge is driven from its start to its end only
+        adj[e.start].push((e.end, k, cost));
+    }
+    let mut dist = vec![u64::MAX; n];
+    let mut via: Vec<Option<usize>> = vec![None; n];
+    dist[from] = 0;
+    let mut heap = BinaryHeap::new();
+    heap.push(Reverse((0u64, from)));
+    while let Some(Reverse((d, u))) = heap.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for &(v, k, cost) in &adj[u] {
+            let nd = d + cost;
+            if nd < dist[v] {
+                dist[v] = nd;
+                via[v] = Some(k);
+                heap.push(Reverse((nd, v)));
+            }
+        }
+    }
+    if dist[to] == u64::MAX {
+        return None;
+    }
+    let (mut nodes, mut edges) = (Vec::new(), Vec::new());
+    let mut at = to;
+    while at != from {
+        let k = via[at]?;
+        nodes.push(at);
+        edges.push(k);
+        at = layout.edges[k].start;
+    }
+    nodes.reverse();
+    edges.reverse();
+    Some((nodes, edges))
 }
 
 /// The curve of `edge` for robots of series `letter` (the first letter of the series
@@ -521,6 +675,32 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_on_the_spot_turns_the_short_way_round() {
+        // from 170 to -170 degrees the short way is through 180 degrees, not back through 0
+        let a = robot(
+            "ACME/Y-001",
+            on_bow(10.0).0,
+            on_bow(10.0).1,
+            170f64.to_radians(),
+            StatusRecord::Turning,
+        );
+        let b = robot(
+            "ACME/Y-001",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            (-170f64).to_radians(),
+            StatusRecord::Turning,
+        );
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        let s = sample_on_roads(&bow_layout(), &snaps, 1.5).unwrap();
+        assert!(
+            (s.robots[0].heading.abs() - PI).abs() < 1e-9,
+            "{}",
+            s.robots[0].heading
+        );
+    }
+
+    #[test]
     fn a_route_that_does_not_fit_the_layout_gets_the_chord_without_a_panic() {
         let mut a = robot(
             "ACME/Y-001",
@@ -549,10 +729,133 @@ mod tests {
         };
         let snaps = snaps_of(a.clone());
         assert_eq!(sample_on_roads(&l, &snaps, 1.5), sample(&snaps, 1.5));
-        // an empty plan
+        // an empty plan: the start has no route, so the robot follows the road between its
+        // last node (0) and the end's first node (1), the bow, not the chord. This case's
+        // expectation changed for step (b) of the viewer step (approved by the user); the
+        // two cases above still give the chord.
         a.planned = RouteRecord::default();
         let snaps = snaps_of(a);
+        let s = sample_on_roads(&l, &snaps, 1.5).unwrap();
+        let (ex, ey) = on_bow(30.0);
+        assert!((s.robots[0].x - ex).abs() < 1e-6 && (s.robots[0].y - ey).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_start_with_no_road_between_its_nodes_gets_the_chord_without_a_panic() {
+        // With no plan, the robot follows the road between its last node and the end's
+        // first node. This layout has no edges, so there is no road path and the chord
+        // is used.
+        let mut l = bow_layout();
+        l.edges.clear();
+        let mut a = robot(
+            "ACME/Y-001",
+            on_bow(10.0).0,
+            on_bow(10.0).1,
+            0.0,
+            StatusRecord::Driving,
+        );
+        a.planned = RouteRecord::default();
+        let mut b = robot(
+            "ACME/Y-001",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            0.0,
+            StatusRecord::Driving,
+        );
+        b.last_node = Some(1);
+        b.planned = RouteRecord::default();
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
         assert_eq!(sample_on_roads(&l, &snaps, 1.5), sample(&snaps, 1.5));
+    }
+
+    /// Nodes 0 (0, 0), 1 (10, 0) and 2 (10, 2), with one-way edges 0 -> 1, 1 -> 2 and 2 -> 0.
+    fn one_way_triangle_layout() -> LayoutLine {
+        let mut l = straight_layout();
+        l.nodes = vec![
+            NodeRecord {
+                id: "N0".into(),
+                map: 0,
+                x: 0.0,
+                y: 0.0,
+            },
+            NodeRecord {
+                id: "N1".into(),
+                map: 0,
+                x: 10.0,
+                y: 0.0,
+            },
+            NodeRecord {
+                id: "N2".into(),
+                map: 0,
+                x: 10.0,
+                y: 2.0,
+            },
+        ];
+        let edge = |k: usize, start: usize, end: usize| EdgeRecord {
+            id: format!("E{k}"),
+            start,
+            end,
+            length: 0.0,
+            map_transition: false,
+            paths: vec![],
+        };
+        l.edges = vec![edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 0)];
+        l
+    }
+
+    #[test]
+    fn a_route_without_a_plan_follows_one_way_edges_in_their_direction() {
+        // From node 1 to node 0 the edge 0 -> 1 cannot be driven backwards. The road is
+        // 1 -> 2 -> 0, about 12.2 m long, so half way (u = 0.5) is 6.1 m along: on the
+        // edge 2 -> 0, at (10 - 10 f, 2 - 2 f) with f = 4.1 / sqrt(104).
+        let l = one_way_triangle_layout();
+        let mut a = robot("ACME/Y-001", 10.0, 0.0, 0.0, StatusRecord::Driving);
+        a.last_node = Some(1);
+        a.planned = RouteRecord::default();
+        let mut b = robot("ACME/Y-001", 0.0, 0.0, 0.0, StatusRecord::Driving);
+        b.last_node = Some(0);
+        b.planned = RouteRecord::default();
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        let s = sample_on_roads(&l, &snaps, 1.5).unwrap();
+        let half = 0.5 * (2.0 + 104f64.sqrt());
+        let f = (half - 2.0) / 104f64.sqrt();
+        let (ex, ey) = (10.0 - 10.0 * f, 2.0 - 2.0 * f);
+        let r = &s.robots[0];
+        assert!(
+            (r.x - ex).abs() < 1e-6 && (r.y - ey).abs() < 1e-6,
+            "at ({}, {})",
+            r.x,
+            r.y
+        );
+    }
+
+    #[test]
+    fn a_one_way_edge_is_not_driven_backwards() {
+        // Only the edge 0 -> 1 of the bow exists: there is no road from node 1 back to
+        // node 0, so the robot gets the chord, and nothing panics.
+        let mut a = robot(
+            "ACME/Y-001",
+            on_bow(90.0).0,
+            on_bow(90.0).1,
+            0.0,
+            StatusRecord::Driving,
+        );
+        a.last_node = Some(1);
+        a.planned = RouteRecord::default();
+        let mut b = robot(
+            "ACME/Y-001",
+            on_bow(0.0).0,
+            on_bow(0.0).1,
+            0.0,
+            StatusRecord::Driving,
+        );
+        b.last_node = Some(0);
+        b.planned = RouteRecord::default();
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        assert_eq!(
+            sample_on_roads(&bow_layout(), &snaps, 1.5),
+            sample(&snaps, 1.5)
+        );
     }
 
     #[test]
@@ -602,5 +905,98 @@ mod tests {
     #[test]
     fn no_snapshots_no_sample_on_roads() {
         assert_eq!(sample_on_roads(&bow_layout(), &[], 1.0), None);
+    }
+
+    #[test]
+    fn a_road_is_followed_from_an_acting_start() {
+        // Acting is not a turn on the spot: the start is at the node and the robot
+        // drives on from it along the bow
+        let a = robot(
+            "ACME/Y-001",
+            on_bow(10.0).0,
+            on_bow(10.0).1,
+            0.0,
+            StatusRecord::Acting,
+        );
+        let b = robot(
+            "ACME/Y-001",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            1.0,
+            StatusRecord::Driving,
+        );
+        let (x, y, _) = along_road(&bow_layout(), &a, &b, 0.5).expect("the bow is followed");
+        let (ex, ey) = on_bow(30.0);
+        assert!((x - ex).abs() < 1e-6 && (y - ey).abs() < 1e-6, "{x} {y}");
+    }
+
+    #[test]
+    fn a_start_without_a_route_follows_the_road_to_the_end_route() {
+        // the start record has no route: the road from its last node (0) to the first
+        // node of the end's route (1) is followed, not the chord
+        let mut a = robot(
+            "ACME/Y-001",
+            on_bow(10.0).0,
+            on_bow(10.0).1,
+            0.0,
+            StatusRecord::Driving,
+        );
+        a.released = RouteRecord::default();
+        a.planned = RouteRecord::default();
+        let b = robot(
+            "ACME/Y-001",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            1.0,
+            StatusRecord::Driving,
+        );
+        let (x, y, _) = along_road(&bow_layout(), &a, &b, 0.5).expect("the bow is followed");
+        let (ex, ey) = on_bow(30.0);
+        assert!((x - ex).abs() < 1e-6 && (y - ey).abs() < 1e-6, "{x} {y}");
+    }
+
+    #[test]
+    fn an_acting_robot_holds_at_its_node_until_halfway_then_drives_with_the_end_state() {
+        // The sim does not record when an action ends, so the hold until the middle of the
+        // step is an assumption: the robot is at its node, Acting and not moving, for the
+        // first half; then it drives the bow with the end record's status and speed.
+        let mut a = robot(
+            "ACME/Y-001",
+            on_bow(0.0).0,
+            on_bow(0.0).1,
+            90f64.to_radians(),
+            StatusRecord::Acting,
+        );
+        a.speed = 0.0;
+        let b = robot(
+            "ACME/Y-001",
+            on_bow(90.0).0,
+            on_bow(90.0).1,
+            180f64.to_radians(),
+            StatusRecord::Driving,
+        );
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        let l = bow_layout();
+
+        let held = sample_on_roads(&l, &snaps, 1.25).unwrap().robots[0].clone();
+        assert_eq!(held.status, StatusRecord::Acting);
+        assert_eq!(held.speed, 0.0);
+        assert!(
+            (held.x - 10.0).abs() < 1e-9 && held.y.abs() < 1e-9,
+            "{} {}",
+            held.x,
+            held.y
+        );
+
+        let driving = sample_on_roads(&l, &snaps, 1.75).unwrap().robots[0].clone();
+        assert_eq!(driving.status, StatusRecord::Driving);
+        assert_eq!(driving.speed, 1.0);
+        let (ex, ey) = on_bow(45.0);
+        assert!(
+            (driving.x - ex).abs() < 1e-6 && (driving.y - ey).abs() < 1e-6,
+            "{} {}",
+            driving.x,
+            driving.y
+        );
     }
 }
