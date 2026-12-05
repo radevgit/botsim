@@ -6,12 +6,15 @@
 //! - `held_road = true` or `false`: draw the held road (see [`Renderer::set_held`]).
 //! - `digital_clock = true` or `false`: draw the clock as seven-segment digits,
 //!   `hh:mm:ss`, instead of the words (see [`Renderer::with_digital_clock`]).
+//! - `wait_arrows = true` or `false`: draw the red arrows from a waiting robot to its
+//!   blocker (see [`Renderer::set_blocking`]); on by default.
 //!
-//! No file, or no key, means the defaults (off). A file that cannot be read or is not
-//! TOML, a key that is not known, or a value of the wrong type is an error: the export
-//! draws nothing and says why.
+//! No file, or no key, means the defaults (`held_road` and `digital_clock` off, `wait_arrows`
+//! on). A file that cannot be read or is not TOML, a key that is not known, or a value of
+//! the wrong type is an error: the export draws nothing and says why.
 //!
 //! [`Renderer::set_held`]: crate::Renderer::set_held
+//! [`Renderer::set_blocking`]: crate::Renderer::set_blocking
 //! [`Renderer::with_digital_clock`]: crate::Renderer::with_digital_clock
 
 use std::ffi::OsString;
@@ -21,12 +24,24 @@ use std::path::{Path, PathBuf};
 pub const SUFFIX: &str = ".movie.toml";
 
 /// The settings a movie file gives; the defaults for those it does not give.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MovieSettings {
     /// Draw the held road of the robots (the reservations of the recording).
     pub held_road: bool,
     /// Draw the clock as seven-segment digits instead of the words.
     pub digital_clock: bool,
+    /// Draw the red arrows from a waiting robot to its blocker.
+    pub wait_arrows: bool,
+}
+
+impl Default for MovieSettings {
+    fn default() -> Self {
+        MovieSettings {
+            held_road: false,
+            digital_clock: false,
+            wait_arrows: true,
+        }
+    }
 }
 
 /// The movie file of `recording`: its name with `.jsonl` replaced by `.movie.toml`.
@@ -65,6 +80,13 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
         match (key.as_str(), value) {
             ("held_road", toml::Value::Boolean(on)) => settings.held_road = *on,
             ("digital_clock", toml::Value::Boolean(on)) => settings.digital_clock = *on,
+            ("wait_arrows", toml::Value::Boolean(on)) => settings.wait_arrows = *on,
+            ("wait_arrows", other) => {
+                return Err(format!(
+                    "wait_arrows must be true or false, not {}",
+                    describe(other)
+                ));
+            }
             ("held_road", other) => {
                 return Err(format!(
                     "held_road must be true or false, not {}",
@@ -79,7 +101,7 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
             }
             (unknown, _) => {
                 return Err(format!(
-                    "unknown key '{unknown}' (the keys are held_road and digital_clock)"
+                    "unknown key '{unknown}' (the keys are held_road, digital_clock and wait_arrows)"
                 ));
             }
         }

@@ -222,11 +222,12 @@ impl Clock {
     }
 
     /// The size of the labels of the figures in an image of this height: the name's size,
-    /// or smaller where the font's line would be taller than the digits.
+    /// or smaller where the font's line would be taller than the plate of the clock.
     fn label_size(&self, image_height: u32) -> f32 {
         let wanted = (image_height as f32 * BRAND_SIZE).max(6.0);
         let line = self.font.as_scaled(PxScale::from(1.0)).height();
-        let fitting = digit_height(image_height) / line.max(f32::MIN_POSITIVE);
+        let plate = digit_height(image_height) + 2.0 * image_height as f32 * STRIP_PAD;
+        let fitting = plate / line.max(f32::MIN_POSITIVE);
         wanted.min(fitting).max(1.0)
     }
 
@@ -318,13 +319,13 @@ enum Part {
     Digits(String),
 }
 
-/// The parts of the figures, in order: `jobs done 3132 median charge 48 %`. A median that is
-/// not there shows as two dashes.
+/// The parts of the figures, in order: `jobs 3132 charge 48 %`. A median that is not there
+/// shows as two dashes.
 fn figure_parts(figures: &Figures) -> Vec<Part> {
     vec![
-        Part::Label("jobs done"),
+        Part::Label("jobs"),
         Part::Digits(figures.jobs_done.to_string()),
-        Part::Label("median charge"),
+        Part::Label("charge"),
         Part::Digits(
             figures
                 .median_charge
@@ -585,11 +586,15 @@ pub(crate) fn overlaps(a: Plate, b: Plate) -> bool {
     a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
 }
 
-/// The height of the digits of the clock in an image of this height, pixels: the text size of
-/// the words clock (at least one pixel).
+/// The height of the digits of the clock and of the figures in an image of this height,
+/// pixels (at least one pixel): 1.3 times the height of the capitals of the labels (about
+/// 0.73 of the name's text size).
 fn digit_height(image_height: u32) -> f32 {
-    (image_height as f32 * TEXT_SIZE).max(1.0)
+    (image_height as f32 * DIGIT_SHARE).max(1.0)
 }
+
+/// The digits' height as a share of the image height (see [`digit_height`]).
+const DIGIT_SHARE: f32 = 1.3 * 0.73 * BRAND_SIZE;
 
 /// The bottom strip of the digital layout, shares of the image height. The plain fit of the
 /// map leaves 5 % of the height below the content; the clock and the name stay in that

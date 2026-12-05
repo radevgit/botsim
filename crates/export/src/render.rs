@@ -70,6 +70,8 @@ pub struct Renderer {
     show_waits: bool,
     /// Draw the held road (see [`Renderer::set_held`]).
     show_held: bool,
+    /// Draw the red blocking arrows (see [`Renderer::set_blocking`]). On at first.
+    show_blocking: bool,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
     /// metres inside the right wall of the building.
     brand_right: f32,
@@ -134,6 +136,7 @@ impl Renderer {
             show_brand: false,
             show_waits: false,
             show_held: false,
+            show_blocking: true,
             brand_right,
             clock_left,
         })
@@ -251,6 +254,14 @@ impl Renderer {
         self.show_held = on;
     }
 
+    /// The red blocking arrows: when on (the default), every [`Renderer::frame`] shows an
+    /// arrow from each waiting robot to the robot that blocks it (the snapshot's blocking
+    /// pairs). Off, no such arrow is drawn. Not used with the waits overlay (see
+    /// [`Renderer::set_waits`]), which replaces these arrows and draws its own.
+    pub fn set_blocking(&mut self, on: bool) {
+        self.show_blocking = on;
+    }
+
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
         let words = self.show_clock && !self.digital_clock;
@@ -366,7 +377,7 @@ impl Renderer {
                     }
                 }
             }
-        } else {
+        } else if self.show_blocking {
             for &[waiter, blocker] in &snapshot.blocking {
                 if let (Some(w), Some(b)) = (robot_on_floor(waiter), robot_on_floor(blocker)) {
                     draw_blocking(&mut pixmap, &self.view, w, b, palette::BLOCKING);

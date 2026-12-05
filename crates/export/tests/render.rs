@@ -299,6 +299,30 @@ fn facing() -> Vec<RobotRecord> {
 }
 
 #[test]
+fn the_blocking_arrows_are_on_by_default_and_off_leave_no_arrow_pixels() {
+    let layout = corridor();
+    let on = Renderer::new(&layout, 0, W, H).unwrap();
+    let mut explicit_on = Renderer::new(&layout, 0, W, H).unwrap();
+    explicit_on.set_blocking(true);
+    let mut off = Renderer::new(&layout, 0, W, H).unwrap();
+    off.set_blocking(false);
+    let view = *on.view();
+    // two robots facing each other, the first one waiting for the second
+    let mut with_pair = snapshot(facing());
+    with_pair.blocking = vec![[0, 1]];
+    let without_pair = snapshot(facing());
+    let arrow_drawn = on.frame(&with_pair);
+    // the default frame is the same as the explicit on
+    assert_eq!(explicit_on.frame(&with_pair).data(), arrow_drawn.data());
+    // the arrow is there by default, and is at the midpoint between the robots
+    assert_eq!(at(&arrow_drawn, &view, 7.0, 0.0), palette::BLOCKING);
+    // off: the frame has no arrow at all, the same picture as no blocking pair
+    let no_arrow = off.frame(&with_pair);
+    assert_eq!(no_arrow.data(), on.frame(&without_pair).data());
+    assert_ne!(at(&no_arrow, &view, 7.0, 0.0), palette::BLOCKING);
+}
+
+#[test]
 fn a_blocking_arrow_runs_from_the_waiter_to_the_blocker() {
     let layout = corridor();
     let r = Renderer::new(&layout, 0, W, H).unwrap();

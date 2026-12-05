@@ -29,9 +29,38 @@ fn the_digital_clock_key_is_read_and_off_by_default() {
         })
     );
     assert!(!MovieSettings::default().digital_clock);
-    // the unknown-key message names both keys
+    // the unknown-key message names all three keys
     let error = parse("clock = true\n").unwrap_err();
-    assert!(error.contains("held_road and digital_clock"), "{error}");
+    assert!(
+        error.contains("held_road, digital_clock and wait_arrows"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_wait_arrows_key_is_read_and_on_by_default() {
+    let parse = movie_file::parse;
+    assert_eq!(
+        parse("wait_arrows = false\n"),
+        Ok(MovieSettings {
+            wait_arrows: false,
+            ..Default::default()
+        })
+    );
+    assert_eq!(
+        parse("wait_arrows = true\n"),
+        Ok(MovieSettings {
+            wait_arrows: true,
+            ..Default::default()
+        })
+    );
+    // no key: the arrows are drawn, as before the key existed
+    assert!(MovieSettings::default().wait_arrows);
+    assert_eq!(parse(""), Ok(MovieSettings::default()));
+    assert_eq!(
+        parse("wait_arrows = 0\n"),
+        Err("wait_arrows must be true or false, not an integer".to_string())
+    );
 }
 
 #[test]

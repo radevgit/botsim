@@ -341,6 +341,33 @@ fn the_clock_in_an_image_is_in_the_bottom_right_corner() {
     assert!((y + h - (360.0 - margin)).abs() < 1e-3, "{y} {h}");
 }
 
+#[test]
+fn every_digit_of_the_clock_is_inside_its_plate_at_the_right_edge() {
+    // the clock is not cut off at the right (or bottom) edge of the picture
+    for (w, h) in [(1920u32, 1080u32), (640, 360)] {
+        let (digital, (x, y)) = digital_in_image(86_399.0, w, h);
+        let (pw, ph) = digital.plate_size();
+        assert!(
+            x + pw <= w as f32 && y + ph <= h as f32,
+            "{w}x{h}: {x} {y} {pw} {ph}"
+        );
+        for shape in digital.shapes(x, y) {
+            for [px, py] in shape.corners {
+                assert!(
+                    px >= x && px <= x + pw,
+                    "{w}x{h}: corner x {px} outside {x}..{}",
+                    x + pw
+                );
+                assert!(
+                    py >= y && py <= y + ph,
+                    "{w}x{h}: corner y {py} outside {y}..{}",
+                    y + ph
+                );
+            }
+        }
+    }
+}
+
 /// Whether two plates `(x, y, width, height)` share any area.
 fn overlaps(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
     a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
