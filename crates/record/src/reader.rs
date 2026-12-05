@@ -5,7 +5,7 @@ use std::io::{self, BufRead};
 
 use serde::Deserialize;
 
-use crate::{FORMAT_VERSION, LayoutLine, SnapshotLine};
+use crate::{FORMAT_VERSION, LayoutLine, SnapshotLine, StatusRecord};
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -136,11 +136,26 @@ pub struct Recording {
     pub snapshots: Vec<SnapshotLine>,
 }
 
+/// A snapshot of a recording made before V4 writes `Idle` for a charging robot, and the
+/// robot carries the `charging` flag (V5). Such a robot is read as `Charging`, as a V4
+/// snapshot writes it. Other robots, and a robot already written as `Charging`, are not
+/// changed. This is the one place where the old flag is read.
+fn with_charging_status(snapshot: &mut SnapshotLine) {
+    for robot in &mut snapshot.robots {
+        if robot.status == StatusRecord::Idle && robot.charging {
+            robot.status = StatusRecord::Charging;
+        }
+    }
+}
+
 /// Read a whole recording.
 pub fn read_recording<R: BufRead>(input: R) -> Result<Recording, ReadError> {
     let reader = Reader::new(input)?;
     let layout = reader.layout.clone();
-    let snapshots = reader.collect::<Result<Vec<_>, _>>()?;
+    let mut snapshots = reader.collect::<Result<Vec<_>, _>>()?;
+    for snapshot in &mut snapshots {
+        with_charging_status(snapshot);
+    }
     Ok(Recording { layout, snapshots })
 }
 
@@ -154,7 +169,10 @@ pub fn read_recording_partial<R: BufRead>(input: R) -> Result<(Recording, bool),
     let mut snapshots = Vec::new();
     while let Some(text) = next_line(&mut reader.lines, &mut reader.line_no)? {
         match serde_json::from_str::<SnapshotLine>(&text) {
-            Ok(snapshot) => snapshots.push(snapshot),
+            Ok(mut snapshot) => {
+                with_charging_status(&mut snapshot);
+                snapshots.push(snapshot);
+            }
             Err(e) => {
                 let bad = ReadError::Line {
                     line: reader.line_no,

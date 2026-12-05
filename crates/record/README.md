@@ -52,9 +52,12 @@ robot waits for others, not during its own stop.
 and charging (its `charging` flag is true); the simulator's own status stays `Idle`.
 An idle robot that is not charging, also one waiting near a charger, is `Idle`. The
 `charging` flag itself is written as before. Recordings made before V4 have no
-`Charging` value; they read unchanged, and an older reader does not know `Charging`,
-so a recording with it is for the current viewer and exporter. The format version
-stays 1.
+`Charging` value, but their charging robots are `Idle` with the flag set. The readers
+(`read_recording`, `read_recording_partial`) read such a robot as `Charging` (V5), so
+the viewer and the exporter show it as charging; the file itself is not changed. Other
+robots, and robots already written as `Charging`, read unchanged. An older reader does
+not know `Charging`, so a recording with it is for the current viewer and exporter. The
+format version stays 1.
 
 Readers accept older recordings without the optional fields, and refuse another
 format version.

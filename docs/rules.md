@@ -760,6 +760,19 @@ how the controller uses them. Not enforced by the simulator yet.)
   `both_directions = true` each job is, with equal chance, that way or the reverse.
   Only the job generator changes; scenarios without the lists give the same jobs as
   before.
+- **Kinds of job with shares (J1).** `[[jobs.kinds]]` tables, each with `share` (in
+  percent; the shares add up to 100) and `from` and `to` (station ids, both or
+  neither; neither draws between the stations of `stations`, or of all the layout).
+  For each job the kind is drawn first, with the shares; then its pickup and drop
+  are drawn in its route: a pickup and a drop of the kind are two nodes that differ,
+  each pair equally likely (so a station with several nodes counts in proportion to
+  its nodes). Rack to rack is `from` and `to` with the same stations. The kinds draw
+  from their own random stream (`"job-kinds"`), so the seed fixes the sequence as
+  before. Scenarios without `[[jobs.kinds]]` give the same jobs as before. Not
+  combined with `nodes`, `pickup_stations` or `drop_stations`. Errors: shares not
+  adding up to 100 or negative, a kind with only `from` or only `to`, an unknown
+  station, a kind with no pickup and drop node that differ, two stations of a
+  between-stations kind that share a node.
 - **Stations (S60).** The LIF can list stations: logical places where a robot
   interacts with the environment (`stationId`, optional name and type, and the
   `interactionNodeIds` where the interaction takes place). They are read into

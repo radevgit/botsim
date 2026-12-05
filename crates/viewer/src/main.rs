@@ -18,10 +18,10 @@ use botsim_record::{
     LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, read_recording_partial,
 };
 use botsim_viewer::{
-    ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, busiest_edges, centre_on_node,
-    chargers_total, describe, find_node, fleet_figures, group_table, groups_from_json,
-    most_waited_nodes, node_info, parse_time, pick_node, pick_robot, point_at, read_station_kinds,
-    status_colour, status_series, usage_between, wait_starts,
+    ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, band_heights, busiest_edges,
+    centre_on_node, chargers_total, describe, find_node, fleet_figures, group_table,
+    groups_from_json, most_waited_nodes, node_info, parse_time, pick_node, pick_robot, point_at,
+    read_station_kinds, status_colour, status_series, usage_between, wait_starts,
 };
 use eframe::egui;
 
@@ -743,19 +743,22 @@ impl eframe::App for ViewerApp {
                     .unwrap_or(1)
                     .max(1) as f32;
                 let columns = rect.width().floor().max(1.0) as usize;
+                // whole pixels per band, at least 1 px for a status with a robot (V5)
+                let height = rect.height().round().max(0.0) as u32;
                 for c in 0..columns {
                     let t = start + span * (c as f64 + 0.5) / columns as f64;
                     let Some(p) = point_at(&self.statuses, t) else {
                         break;
                     };
                     let x0 = rect.left() + c as f32;
+                    let heights = band_heights(&p.counts, total as usize, height);
                     // the first status of ALL_STATUSES at the top, as in the table at the right
                     let mut y = rect.top();
                     for (k, &status) in ALL_STATUSES.iter().enumerate() {
-                        if p.counts[k] == 0 {
+                        if heights[k] == 0 {
                             continue;
                         }
-                        let h = rect.height() * p.counts[k] as f32 / total;
+                        let h = heights[k] as f32;
                         let [r, g, b] = status_colour(status);
                         painter.rect_filled(
                             egui::Rect::from_min_max(

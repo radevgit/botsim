@@ -66,6 +66,60 @@ pub fn status_series(recording: &Recording) -> Vec<StatusPoint> {
         .collect()
 }
 
+/// The pixel heights of the status bands of one column of the strip (V5).
+///
+/// The column is `height` pixels for `total` robots, as before: the bands together are
+/// `height × (robots in the column) / total`, rounded. Each status with a robot gets at
+/// least 1 pixel. The rounding is by largest remainder: each band first gets the whole
+/// pixels of its share (at least 1 if it has a robot); the pixels that are still left
+/// go to the bands with the largest fraction left over; if the minimum made the column
+/// too high, the extra pixels are taken from the largest band, one at a time.
+pub fn band_heights(counts: &[usize; N_STATUSES], total: usize, height: u32) -> [u32; N_STATUSES] {
+    let mut out = [0u32; N_STATUSES];
+    let sum: usize = counts.iter().sum();
+    if sum == 0 || total == 0 {
+        return out;
+    }
+    let with_robots = counts.iter().filter(|&&c| c > 0).count() as u32;
+    let target = ((height as f64) * (sum as f64) / (total as f64)).round() as u32;
+    let target = target.max(with_robots).min(height);
+    let scale = target as f64 / sum as f64;
+    let ideal = counts.map(|c| c as f64 * scale);
+    let mut base = ideal.map(|x| x.floor() as u32);
+    for k in 0..N_STATUSES {
+        if counts[k] > 0 && base[k] == 0 {
+            base[k] = 1;
+        }
+    }
+    let mut used: u32 = base.iter().sum();
+    // too high (the minimum): the extra from the largest band, a pixel at a time
+    while used > target {
+        let largest = (0..N_STATUSES)
+            .filter(|&k| base[k] > 1)
+            .max_by_key(|&k| (base[k], std::cmp::Reverse(k)));
+        let Some(k) = largest else {
+            break;
+        };
+        base[k] -= 1;
+        used -= 1;
+    }
+    // too low: the pixels left go to the largest fractions left over
+    if used < target {
+        let mut order: Vec<usize> = (0..N_STATUSES).filter(|&k| counts[k] > 0).collect();
+        order.sort_by(|&a, &b| {
+            let (ra, rb) = (ideal[a] - base[a] as f64, ideal[b] - base[b] as f64);
+            rb.partial_cmp(&ra)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.cmp(&b))
+        });
+        for &k in order.iter().cycle().take((target - used) as usize) {
+            base[k] += 1;
+        }
+    }
+    out.copy_from_slice(&base);
+    out
+}
+
 /// The point at `time`: the last one at or before it (the first if none is).
 pub fn point_at(series: &[StatusPoint], time: f64) -> Option<&StatusPoint> {
     let k = series.partition_point(|p| p.time <= time + 1e-9);

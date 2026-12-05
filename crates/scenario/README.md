@@ -71,6 +71,39 @@ Without this section no jobs are created and no controller runs.
 
 With none of the three, jobs go between all stations of the layout.
 
+**Kinds of job (J1).** `[[jobs.kinds]]` tables give kinds of job with their shares
+(in percent, adding up to 100). For each job the kind is drawn first, then its
+pickup and drop as the kind says. Use it with `stations` or without, not with
+`nodes`, `pickup_stations` or `drop_stations`.
+
+| Key | |
+|---|---|
+| `share` | the share of this kind in percent (>= 0) |
+| `from`, `to` | station ids: picked up at one of `from`, dropped at one of `to` (both, or neither) |
+| `name` | optional, for the messages |
+
+A kind with neither `from` nor `to` draws between the stations of `stations` (all of
+the layout if there are none), as the jobs without kinds do. A pickup and a drop are
+never the same node. Racks at both ends (rack to rack) is `from` and `to` with the same
+station ids. It is an error if a kind with `from` and `to` has no pickup node and drop
+node that differ, or if two stations of a kind without `from` and `to` share a node.
+
+```toml
+[jobs]
+rate_per_hour = 900.0
+stations = ["GOODS-IN-1", "RW00", "GOODS-OUT-1"]
+[[jobs.kinds]]
+name = "inbound"
+share = 35.0
+from = ["GOODS-IN-1"]
+to = ["RW00"]
+[[jobs.kinds]]
+name = "other"
+share = 65.0
+```
+
+Without `[[jobs.kinds]]` nothing changes: the jobs are the same as before.
+
 ### `[disturbances]`
 
 | Key | Default | |

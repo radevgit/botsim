@@ -68,7 +68,11 @@ The status table at the right lists every status, `Charging` (V4) directly after
 The time line at the bottom is a stacked histogram of the robot statuses over
 time (the colours of the table at the right, the first status at the top; `Charging` is
 a grey with an orange tint, after `Idle`) and is also
-the scrubber: click or drag on it to jump. The wheel zooms, dragging moves the picture,
+the scrubber: click or drag on it to jump. Each status with a robot at that moment is at
+least 1 pixel high (V5), so a few robots show; the column keeps its height, and the
+pixels of the minimum come from the largest band. A recording made before V4 shows its
+charging robots (idle, with the `charging` flag) as `Charging`, in the table, the strip
+and the picture. The wheel zooms, dragging moves the picture,
 and the **Show all** button (beside the zoom factor) shows the whole floor again. A
 click does not change the zoom.
 

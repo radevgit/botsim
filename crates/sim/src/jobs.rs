@@ -1,6 +1,7 @@
 //! Seeded transport jobs: from a pickup node to a drop node, created at a set
 //! rate between a list of job nodes, or from a list of pickup places to a list of
-//! drop places ([`JobGenerator::between_groups`]).
+//! drop places ([`JobGenerator::between_groups`]), or of several kinds of job with
+//! shares ([`JobGenerator::mixed`]).
 //!
 //! Random numbers come from our own small generator (SplitMix64), not a crate,
 //! so a seed gives the same jobs on every platform and in every future version.
@@ -69,6 +70,16 @@ pub enum JobError {
     EmptyGroup,
     /// A node is both a pickup and a drop place.
     SharedNode,
+    /// The job kinds are empty.
+    NoKinds,
+    /// A kind's share is not a finite number >= 0.
+    BadShare(f64),
+    /// The shares of the kinds do not add up to 100.
+    SharesNot100(f64),
+    /// A kind has no pickup node and drop node that differ.
+    NoPair,
+    /// Two places of a kind that draws between places share a node.
+    PlacesShareNode,
 }
 
 impl fmt::Display for JobError {
@@ -88,6 +99,20 @@ impl fmt::Display for JobError {
             JobError::SharedNode => {
                 write!(f, "a node cannot be both a pickup and a drop place")
             }
+            JobError::NoKinds => write!(f, "the job kinds need at least one kind"),
+            JobError::BadShare(s) => {
+                write!(f, "a kind's share must be a finite number >= 0, got {s}")
+            }
+            JobError::SharesNot100(t) => {
+                write!(
+                    f,
+                    "the shares of the kinds must add up to 100, they add up to {t}"
+                )
+            }
+            JobError::NoPair => write!(f, "a kind has no pickup node and drop node that differ"),
+            JobError::PlacesShareNode => {
+                write!(f, "two places of a kind between places share a node")
+            }
         }
     }
 }
@@ -104,6 +129,9 @@ pub struct JobGenerator {
     /// Jobs go from `places` to these, and with `true` also the other way round;
     /// `None`: between any two of `places`.
     drops: Option<(Vec<Vec<NodeIdx>>, bool)>,
+    /// With [`JobGenerator::mixed`]: the kinds of job, each with the upper end of its
+    /// share as a fraction (the last one is 1); `None` otherwise.
+    mix: Option<Vec<(f64, Drawn)>>,
     /// Probability of a new job in one step.
     p_step: f64,
     next_id: u64,
@@ -148,6 +176,7 @@ impl JobGenerator {
             rng: Rng::stream(seed, "jobs"),
             places: unique,
             drops: None,
+            mix: None,
             p_step: per_step(rate_per_hour, dt)?,
             next_id: 1,
         })
@@ -183,6 +212,56 @@ impl JobGenerator {
             rng: Rng::stream(seed, "jobs"),
             places: pickups,
             drops: Some((drops, both_directions)),
+            mix: None,
+            p_step: per_step(rate_per_hour, dt)?,
+            next_id: 1,
+        })
+    }
+
+    /// Jobs of several kinds, each with its share in percent (J1). The shares must add
+    /// up to 100. For each job the kind is drawn first, with the shares; then its
+    /// pickup and drop as the kind says. A pickup and a drop are never the same node.
+    /// The kinds draw from their own random stream ("job-kinds"); a generator without
+    /// kinds is unchanged.
+    ///
+    /// A [`KindRoute::FromTo`] kind draws one pair among all the pairs of a node of a
+    /// pickup place and a node of a drop place (the places differ, the nodes differ),
+    /// each pair equally likely. So a station with several nodes counts in proportion
+    /// to its nodes.
+    pub fn mixed(
+        seed: u64,
+        kinds: &[JobKind],
+        rate_per_hour: f64,
+        dt: f64,
+    ) -> Result<JobGenerator, JobError> {
+        if kinds.is_empty() {
+            return Err(JobError::NoKinds);
+        }
+        let mut total = 0.0;
+        for k in kinds {
+            if !(k.share.is_finite() && k.share >= 0.0) {
+                return Err(JobError::BadShare(k.share));
+            }
+            total += k.share;
+        }
+        if (total - 100.0).abs() > 1e-6 {
+            return Err(JobError::SharesNot100(total));
+        }
+        let mut mix = Vec::with_capacity(kinds.len());
+        let mut upto = 0.0;
+        for k in kinds {
+            upto += k.share / 100.0;
+            mix.push((upto, prepare(&k.route)?));
+        }
+        // the last one is exactly 1, so that every draw falls in a kind
+        if let Some(last) = mix.last_mut() {
+            last.0 = 1.0;
+        }
+        Ok(JobGenerator {
+            rng: Rng::stream(seed, "job-kinds"),
+            places: Vec::new(),
+            drops: None,
+            mix: Some(mix),
             p_step: per_step(rate_per_hour, dt)?,
             next_id: 1,
         })
@@ -193,6 +272,17 @@ impl JobGenerator {
     pub fn step(&mut self, now: Millis) -> Option<Job> {
         if self.rng.next_f64() >= self.p_step {
             return None;
+        }
+        if let Some(mix) = &self.mix {
+            let (pickup, drop) = draw_kind(&mut self.rng, mix)?;
+            let job = Job {
+                id: self.next_id,
+                pickup,
+                drop,
+                created: now,
+            };
+            self.next_id += 1;
+            return Some(job);
         }
         let (from, to) = match &self.drops {
             // between any two places
@@ -239,6 +329,111 @@ fn unique_places(places: &[Vec<NodeIdx>]) -> Vec<Vec<NodeIdx>> {
         }
     }
     unique
+}
+
+/// The route of the jobs of one kind (see [`JobGenerator::mixed`]).
+#[derive(Debug, Clone)]
+pub enum KindRoute {
+    /// Between any two of these places, as [`JobGenerator::between_places`].
+    Between(Vec<Vec<NodeIdx>>),
+    /// From one of the `pickups` to one of the `drops`.
+    FromTo {
+        pickups: Vec<Vec<NodeIdx>>,
+        drops: Vec<Vec<NodeIdx>>,
+    },
+}
+
+/// One kind of job: its share in percent and its route.
+#[derive(Debug, Clone)]
+pub struct JobKind {
+    pub share: f64,
+    pub route: KindRoute,
+}
+
+/// A route as the generator draws it.
+#[derive(Debug, Clone)]
+enum Drawn {
+    Between(Vec<Vec<NodeIdx>>),
+    Pairs(Vec<(NodeIdx, NodeIdx)>),
+}
+
+/// A route checked and made ready to draw from.
+fn prepare(route: &KindRoute) -> Result<Drawn, JobError> {
+    match route {
+        KindRoute::Between(places) => {
+            let unique = unique_places(places);
+            if unique.len() < 2 {
+                return Err(JobError::TooFewNodes);
+            }
+            // the places must not share a node: then a pickup and a drop always differ
+            let mut nodes: Vec<NodeIdx> = unique.iter().flatten().copied().collect();
+            let count = nodes.len();
+            nodes.sort_unstable();
+            nodes.dedup();
+            if nodes.len() != count {
+                return Err(JobError::PlacesShareNode);
+            }
+            Ok(Drawn::Between(unique))
+        }
+        KindRoute::FromTo { pickups, drops } => {
+            let (pickups, drops) = (unique_places(pickups), unique_places(drops));
+            if pickups.is_empty() || drops.is_empty() {
+                return Err(JobError::EmptyGroup);
+            }
+            let mut pairs = Vec::new();
+            for p in &pickups {
+                for d in &drops {
+                    if p == d {
+                        continue;
+                    }
+                    for &a in p {
+                        for &b in d {
+                            if a != b {
+                                pairs.push((a, b));
+                            }
+                        }
+                    }
+                }
+            }
+            pairs.sort_unstable();
+            pairs.dedup();
+            if pairs.is_empty() {
+                return Err(JobError::NoPair);
+            }
+            Ok(Drawn::Pairs(pairs))
+        }
+    }
+}
+
+/// The pickup and drop nodes of one job: first the kind (by the shares), then the route.
+fn draw_kind(rng: &mut Rng, mix: &[(f64, Drawn)]) -> Option<(NodeIdx, NodeIdx)> {
+    let u = rng.next_f64();
+    let (_, drawn) = mix.iter().find(|(upto, _)| u < *upto).or(mix.last())?;
+    match drawn {
+        Drawn::Between(places) => {
+            let n = places.len();
+            let from = rng.below(n);
+            let mut to = rng.below(n - 1);
+            if to >= from {
+                to += 1; // skip the pickup: drop is uniform over the others
+            }
+            let pickup = node_of(rng, places.get(from)?);
+            let drop = node_of(rng, places.get(to)?);
+            Some((pickup, drop))
+        }
+        Drawn::Pairs(pairs) => {
+            let i = rng.below(pairs.len());
+            pairs.get(i).copied()
+        }
+    }
+}
+
+/// The node of a place: the only one, or one drawn at random.
+fn node_of(rng: &mut Rng, place: &[NodeIdx]) -> NodeIdx {
+    match place {
+        [only] => *only,
+        _ => place[rng.below(place.len())],
+    }
 }
 
 /// The probability of a new job in one step of `dt` seconds.

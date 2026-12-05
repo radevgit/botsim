@@ -67,6 +67,10 @@
 //! # pickup_stations = ["P1"]      # or: jobs from these stations to the drop
 //! # drop_stations = ["D1", "D2"]  # stations (both lists, no nodes / stations)
 //! # both_directions = true        # and also back, with equal chance
+//! # [[jobs.kinds]]                # kinds of job with shares (J1), with `stations`
+//! # share = 35.0                  # in percent; the shares add up to 100
+//! # from = ["GOODS-IN-1"]         # picked up at one of these, dropped at one of `to`
+//! # to = ["RW00"]                 # (both, or neither: neither draws between `stations`)
 //! ```
 //!
 //! ```toml
@@ -98,7 +102,7 @@ use botsim_sim::actions::ActionTimes;
 use botsim_sim::battery::{Battery, BatterySpec};
 use botsim_sim::disturbances::{Disturbances, StopSpec, check_duration_variation};
 use botsim_sim::door::DoorSpec;
-use botsim_sim::jobs::{JobGenerator, Rng};
+use botsim_sim::jobs::{JobGenerator, JobKind, KindRoute, Rng};
 use botsim_sim::lift::{LiftSpec, LiftStop};
 use botsim_sim::world::World;
 use botsim_sim::zone_requests::ZoneRequestTiming;
@@ -449,6 +453,27 @@ pub struct JobsConfig {
     /// chance. Default `false`.
     #[serde(default)]
     pub both_directions: bool,
+    /// Kinds of job with their shares (J1): a job is first of one kind (drawn with the
+    /// shares, which add up to 100), then from its pickup to its drop as the kind says.
+    /// Use with `stations` or without (see [`JobKindConfig`]), not with `nodes`,
+    /// `pickup_stations` or `drop_stations`. Empty: the jobs as before.
+    #[serde(default)]
+    pub kinds: Vec<JobKindConfig>,
+}
+
+/// One kind of job in `[[jobs.kinds]]`: `share` in percent, `from` and `to` the station
+/// ids where its jobs are picked up and dropped (both, or neither: neither draws between
+/// the stations of `stations`, as the jobs without kinds). `name` is for the messages.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobKindConfig {
+    #[serde(default)]
+    pub name: String,
+    pub share: f64,
+    #[serde(default)]
+    pub from: Option<Vec<String>>,
+    #[serde(default)]
+    pub to: Option<Vec<String>>,
 }
 
 /// The `start_heading` of a robot group: an angle in radians for all robots, or
@@ -725,6 +750,45 @@ impl Scenario {
                     "[jobs] both_directions needs pickup_stations and drop_stations".into(),
                 );
             }
+            if !j.kinds.is_empty() {
+                if !j.nodes.is_empty()
+                    || !j.pickup_stations.is_empty()
+                    || !j.drop_stations.is_empty()
+                {
+                    return invalid(
+                        "[jobs] kinds go with stations, not with nodes, pickup_stations or drop_stations"
+                            .into(),
+                    );
+                }
+                let label = |i: usize, k: &JobKindConfig| {
+                    if k.name.is_empty() {
+                        format!("kind {}", i + 1)
+                    } else {
+                        format!("kind \"{}\"", k.name)
+                    }
+                };
+                for (i, k) in j.kinds.iter().enumerate() {
+                    if !(k.share.is_finite() && k.share >= 0.0) {
+                        return invalid(format!(
+                            "[jobs] {} share must be a finite number >= 0, got {}",
+                            label(i, k),
+                            k.share
+                        ));
+                    }
+                    if k.from.is_some() != k.to.is_some() {
+                        return invalid(format!(
+                            "[jobs] {} needs both from and to, or neither",
+                            label(i, k)
+                        ));
+                    }
+                }
+                let total: f64 = j.kinds.iter().map(|k| k.share).sum();
+                if (total - 100.0).abs() > 1e-6 {
+                    return invalid(format!(
+                        "[jobs] the kinds' shares must add up to 100, they add up to {total}"
+                    ));
+                }
+            }
         }
         if self.robots.is_empty() {
             return invalid("at least one [[robot]] group is needed".into());
@@ -755,6 +819,63 @@ impl Scenario {
         Ok(())
     }
 
+    /// The generator of the `[[jobs.kinds]]` of the `[jobs]` section: each kind with its
+    /// share, from its stations to its stations (or, without `from` and `to`, between
+    /// the stations of `stations`, or of all the layout, as the jobs without kinds).
+    fn job_kinds_generator(
+        &self,
+        graph: &Graph,
+        j: &JobsConfig,
+    ) -> Result<JobGenerator, ScenarioError> {
+        let places_of = |ids: &[String]| -> Result<Vec<Vec<_>>, ScenarioError> {
+            ids.iter()
+                .map(|id| {
+                    graph
+                        .station_idx(id)
+                        .map(|s| graph.stations[s].interaction_nodes.clone())
+                        .ok_or_else(|| {
+                            ScenarioError::Invalid(format!(
+                                "[jobs] station \"{id}\" is not in the layout"
+                            ))
+                        })
+                })
+                .collect()
+        };
+        let mut kinds = Vec::with_capacity(j.kinds.len());
+        for (i, k) in j.kinds.iter().enumerate() {
+            let route = match (&k.from, &k.to) {
+                (Some(from), Some(to)) => KindRoute::FromTo {
+                    pickups: places_of(from)?,
+                    drops: places_of(to)?,
+                },
+                (None, None) => {
+                    let places: Vec<Vec<_>> = if j.stations.is_empty() {
+                        graph
+                            .stations
+                            .iter()
+                            .map(|s| s.interaction_nodes.clone())
+                            .collect()
+                    } else {
+                        places_of(&j.stations)?
+                    };
+                    KindRoute::Between(places)
+                }
+                _ => {
+                    return Err(ScenarioError::Invalid(format!(
+                        "[jobs] kind {} needs both from and to, or neither",
+                        i + 1
+                    )));
+                }
+            };
+            kinds.push(JobKind {
+                share: k.share,
+                route,
+            });
+        }
+        JobGenerator::mixed(self.seed, &kinds, j.rate_per_hour, self.time_step)
+            .map_err(|e| ScenarioError::Invalid(format!("[jobs] {e}")))
+    }
+
     /// The job generator for this scenario's `[jobs]` section (seeded with the
     /// scenario seed), or `None` without that section.
     pub fn job_generator(&self, graph: &Graph) -> Result<Option<JobGenerator>, ScenarioError> {
@@ -762,6 +883,9 @@ impl Scenario {
             return Ok(None);
         };
         let too_few = |e: botsim_sim::jobs::JobError| ScenarioError::Invalid(format!("[jobs] {e}"));
+        if !j.kinds.is_empty() {
+            return self.job_kinds_generator(graph, j).map(Some);
+        }
         if !j.pickup_stations.is_empty() {
             let places = |ids: &[String]| -> Result<Vec<Vec<_>>, ScenarioError> {
                 ids.iter()

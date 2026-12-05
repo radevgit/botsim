@@ -12,7 +12,9 @@ mod usage;
 
 pub use fleet::{CHARGE_LOW, FleetFigures, chargers_total, fleet_figures, wait_starts};
 pub use info::{RobotInfo, describe};
-pub use jams::{ALL_STATUSES, N_STATUSES, StatusPoint, point_at, status_colour, status_series};
+pub use jams::{
+    ALL_STATUSES, N_STATUSES, StatusPoint, band_heights, point_at, status_colour, status_series,
+};
 pub use lif::{read_station_kinds, station_kinds};
 pub use node::{NodeInfo, centre_on_node, find_node, node_info, node_number};
 pub use playback::{Playback, SPEEDS};
