@@ -11,8 +11,7 @@ fleet logic before you connect real robots.
 
 ![Robots in a simulated warehouse](docs/img/warehouse.gif)
 
-Videos: [warehouse simulation](https://www.youtube.com/watch?v=wbVRCgwhrG8),
-[a longer run on a more complex warehouse, 6:40](https://www.youtube.com/watch?v=WVp4MgZwQKg)
+Video: [a run on a more complex warehouse, 6:40](https://www.youtube.com/watch?v=WVp4MgZwQKg)
 
 ```text
 12 h run, 90 robots, mixed fleet
