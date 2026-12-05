@@ -202,6 +202,12 @@ pub trait Control {
     /// busy places; `None`: use the plain lengths of its type.
     fn route_cost(&self, robot: usize) -> Option<Vec<f64>>;
 
+    /// The cost of every edge for a route of `robot` now that does not need the areas
+    /// (A1; the job and parking trips pay them, a charging trip does not): as
+    /// [`route_cost`](Control::route_cost), with the factors of the areas; `None`: use
+    /// the plain area costs of its type.
+    fn area_route_cost(&self, robot: usize) -> Option<Vec<f64>>;
+
     /// Give a robot without a task this one.
     fn give(&mut self, robot: usize, task: Task) -> Answer;
 

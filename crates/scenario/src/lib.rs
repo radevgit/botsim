@@ -88,6 +88,7 @@ use std::fmt;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
+use botsim_model::area::Area;
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
@@ -142,6 +143,10 @@ pub struct Scenario {
     /// Without this section no jobs are created and no controller runs.
     #[serde(default)]
     pub jobs: Option<JobsConfig>,
+    /// The `[[area]]` sections: areas whose edges cost more for the trips that do not need
+    /// them (A1, see [`AreaSpec`]). None: the plain routes.
+    #[serde(default, rename = "area")]
+    pub areas: Vec<AreaSpec>,
     /// Seconds a cycle of robots waiting for each other must last to count as a
     /// deadlock; default 30 (S35).
     #[serde(default)]
@@ -346,6 +351,57 @@ fn default_charge_low() -> f64 {
 
 fn one_door() -> Vec<String> {
     vec!["front".to_string()]
+}
+
+/// An `[[area]]` section (A1): the edges that start or end at one of the `nodes` cost
+/// `factor` times as much in a route of a robot that is not charging (a job leg whose
+/// pickup or drop is in the area pays nothing for that leg, and a charging trip pays
+/// nothing). The factor is at least 1.0; 1.0 is no change. A node id that the layout
+/// does not have is an error: nothing is loaded.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AreaSpec {
+    /// The name, for the error messages.
+    pub name: String,
+    /// The layout's node ids of the area.
+    pub nodes: Vec<String>,
+    /// The factor of the cost of an edge in the area; default 1.0.
+    #[serde(default = "no_change")]
+    pub factor: f64,
+}
+
+fn no_change() -> f64 {
+    1.0
+}
+
+impl AreaSpec {
+    /// The area with its nodes found in `graph`.
+    fn resolve(&self, graph: &Graph) -> Result<Area, ScenarioError> {
+        let invalid =
+            |what: String| ScenarioError::Invalid(format!("area '{}': {what}", self.name));
+        if self.nodes.is_empty() {
+            return Err(invalid("it has no nodes".into()));
+        }
+        if !(self.factor.is_finite() && self.factor >= 1.0) {
+            return Err(invalid(format!(
+                "the factor must be 1.0 or more, not {}",
+                self.factor
+            )));
+        }
+        let nodes = self
+            .nodes
+            .iter()
+            .map(|id| {
+                graph
+                    .node_idx(id)
+                    .ok_or_else(|| invalid(format!("the layout has no node '{id}'")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Area {
+            nodes,
+            factor: self.factor,
+        })
+    }
 }
 
 /// The `[jobs]` section: random transport jobs between the listed nodes or
@@ -783,6 +839,12 @@ impl Scenario {
         }
     }
 
+    /// The `[[area]]` sections with their nodes found in `graph` (A1); an error names the
+    /// area and what is wrong with it.
+    pub fn route_areas(&self, graph: &Graph) -> Result<Vec<Area>, ScenarioError> {
+        self.areas.iter().map(|spec| spec.resolve(graph)).collect()
+    }
+
     /// Build the world: read the layout and the factsheets (paths relative to
     /// `base_dir`, normally the scenario file's folder) and place all robots.
     pub fn build_world(&self, base_dir: &Path) -> Result<World, ScenarioError> {
@@ -811,6 +873,7 @@ impl Scenario {
             // the controller sends the zone set to the robots and enables it (S62)
             world.set_site_zones(z);
         }
+        world.set_route_areas(self.route_areas(world.graph())?);
         world.set_safety_stop(self.safety_stop);
         world.set_pass_through(self.drive_through_nodes);
         if let Some(d) = self.message_delay {

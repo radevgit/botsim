@@ -15,7 +15,7 @@ use common::{graph, graph_with_stations};
 
 /// The route from `from` to `to` as edge ids, for a robot of the test type.
 fn route_ids(g: &Graph, from: &str, to: &str) -> Option<Vec<String>> {
-    let types = TypeRouting::new(g, Kinematics::Omnidirectional, "ACME", "X1");
+    let types = TypeRouting::new(g, Kinematics::Omnidirectional, "ACME", "X1", &[]);
     let path = plan_path(
         g,
         &types.mover(),
@@ -96,7 +96,7 @@ fn a_station_that_is_not_a_charger_has_no_penalty() {
 #[test]
 fn the_penalty_is_on_the_edges_into_the_bow_only() {
     let g = bow_and_bypass("charger");
-    let types = TypeRouting::new(&g, Kinematics::Omnidirectional, "ACME", "X1");
+    let types = TypeRouting::new(&g, Kinematics::Omnidirectional, "ACME", "X1", &[]);
     let edge = |id: &str| g.edges.iter().position(|e| e.id == id).unwrap();
     // the search cost has the penalty on the edge into the bow, the distance does not
     assert_eq!(

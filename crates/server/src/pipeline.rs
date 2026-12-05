@@ -344,7 +344,7 @@ fn carry_on_robot<P: TrafficPolicy>(
     }
 
     // ask the policy how far the route may be released now
-    let Some((route, _)) = writes.tasks.get(i) else {
+    let Some((route, notes)) = writes.tasks.get(i) else {
         return;
     };
     let plan = &route.route;
@@ -370,17 +370,24 @@ fn carry_on_robot<P: TrafficPolicy>(
     let mut other = None;
     if let Some(wish) = answer.reroute {
         let kind = &reads.site.types[robot.type_idx];
+        let pays = pays_areas(kind, notes.purpose, &notes.job);
+        let base = if pays {
+            &kind.area_cost
+        } else {
+            &kind.route_cost
+        };
         let loaded = loaded_cost(
-            &kind.route_cost,
+            base,
             &reads.site.graph,
             &*writes.policy,
             reads.weights,
             reads.node_wait,
             i,
         );
-        let mover = match &loaded {
-            Some(c) => kind.mover_with(c),
-            None => kind.mover(),
+        let mover = match (&loaded, pays) {
+            (Some(c), _) => kind.mover_with(c),
+            (None, true) => kind.mover_area(),
+            (None, false) => kind.mover(),
         };
         other = reroute(
             &reads.site.graph,
@@ -788,10 +795,16 @@ impl<P: TrafficPolicy> Orders<'_, P> {
         let robot = &self.reads.fixed[i];
         if let Some(wish) = answer.reroute {
             let kind = &self.reads.site.types[robot.type_idx];
-            let loaded = self.route_cost(i);
-            let mover = match &loaded {
-                Some(c) => kind.mover_with(c),
-                None => kind.mover(),
+            let pays = pays_areas(kind, purpose, &job);
+            let loaded = if pays {
+                self.area_route_cost(i)
+            } else {
+                self.route_cost(i)
+            };
+            let mover = match (&loaded, pays) {
+                (Some(c), _) => kind.mover_with(c),
+                (None, true) => kind.mover_area(),
+                (None, false) => kind.mover(),
             };
             if let Some(other) = reroute(
                 &self.reads.site.graph,
@@ -875,6 +888,18 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
         let kind = &self.reads.site.types[self.reads.fixed.get(robot)?.type_idx];
         loaded_cost(
             &kind.route_cost,
+            &self.reads.site.graph,
+            &*self.writes.policy,
+            self.reads.weights,
+            self.reads.node_wait,
+            robot,
+        )
+    }
+
+    fn area_route_cost(&self, robot: usize) -> Option<Vec<f64>> {
+        let kind = &self.reads.site.types[self.reads.fixed.get(robot)?.type_idx];
+        loaded_cost(
+            &kind.area_cost,
             &self.reads.site.graph,
             &*self.writes.policy,
             self.reads.weights,
@@ -1223,6 +1248,17 @@ fn refusal(graph: &Graph, state: &State, order: &OrderNotes) -> Option<ErrorType
 /// The route cost of every edge for `robot`, with the penalties of
 /// [`load::loaded_cost`]: this says to the router which edges and nodes the policy
 /// gives to other robots. `None` if both weights are 0.
+/// Whether a trip of this purpose pays the route areas (A1): a parking trip does, a
+/// charging trip does not, and a job does unless its pickup or drop is in an area (then
+/// its routes pay nothing, as a re-route of it is not split by leg here).
+fn pays_areas(kind: &botsim_router::types::TypeRouting, purpose: Purpose, job: &Job) -> bool {
+    match purpose {
+        Purpose::Job => !(kind.in_area(job.pickup) || kind.in_area(job.drop)),
+        Purpose::Park => true,
+        Purpose::Charge => false,
+    }
+}
+
 fn loaded_cost<P: TrafficPolicy>(
     cost: &[f64],
     graph: &Graph,
@@ -1404,7 +1440,7 @@ mod tests {
     fn a_bow_asked_to_be_avoided_is_taken_round_by_the_other_way() {
         // R2 (a), the planner's part: the robot takes A E D F at once when B is blocked
         let g = graph(true, true);
-        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1");
+        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
         let lifts = LiftDesk::new(&g, &[]);
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
@@ -1423,7 +1459,7 @@ mod tests {
     fn a_bow_asked_to_be_avoided_with_no_other_way_keeps_the_route() {
         // R2 (b): no way round B: the planner finds none, and the route is kept
         let g = graph(false, true);
-        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1");
+        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
         let lifts = LiftDesk::new(&g, &[]);
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);

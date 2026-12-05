@@ -31,7 +31,7 @@ use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_router::lift::route_through_waiting;
-use botsim_router::route::{Arrival, distances_to};
+use botsim_router::route::{Arrival, Mover, distances_to};
 
 use crate::{
     Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, Purpose, Robot, Site, Task, Work,
@@ -270,7 +270,7 @@ impl BaselineDispatcher {
             control.charge_here(i, trip);
             return true;
         }
-        let Some(edges) = route(site, robot, i, node, charger, control) else {
+        let Some(edges) = route(site, robot, i, node, charger, false, control) else {
             return false;
         };
         let job = Job {
@@ -514,7 +514,7 @@ impl BaselineDispatcher {
                 break;
             };
             let (i, node) = waiting[k];
-            let Some(edges) = route(site, &robots[i], i, node, place, control) else {
+            let Some(edges) = route(site, &robots[i], i, node, place, true, control) else {
                 no_route.push((i, place));
                 continue;
             };
@@ -704,20 +704,28 @@ impl Dispatcher for BaselineDispatcher {
     }
 }
 
-/// The route of a trip of the free robot `i` from the node it stands on to `to`.
+/// The route of a trip of the free robot `i` from the node it stands on to `to`; `area`:
+/// the trip does not need the route areas (A1) and pays their factors (a parking trip);
+/// a charging trip does not.
 fn route(
     site: &Site,
     robot: &Robot,
     i: usize,
     from: NodeIdx,
     to: NodeIdx,
+    area: bool,
     control: &dyn Control,
 ) -> Option<Vec<EdgeIdx>> {
     let kind = &site.types[robot.type_idx];
-    let loaded = control.route_cost(i);
-    let mover = match &loaded {
-        Some(c) => kind.mover_with(c),
-        None => kind.mover(),
+    let loaded = if area {
+        control.area_route_cost(i)
+    } else {
+        control.route_cost(i)
+    };
+    let mover = match (&loaded, area) {
+        (Some(c), _) => kind.mover_with(c),
+        (None, true) => kind.mover_area(),
+        (None, false) => kind.mover(),
     };
     route_through_waiting(site.graph, &mover, site.rides, heading(robot), from, to)
 }
@@ -733,23 +741,39 @@ fn job_task(
 ) -> Option<Task> {
     let kind = &site.types[robot.type_idx];
     let loaded = control.route_cost(c.robot);
-    let mover = match &loaded {
+    let plain = match &loaded {
         Some(cost) => kind.mover_with(cost),
         None => kind.mover(),
     };
+    let loaded_area = control.area_route_cost(c.robot);
+    let with_areas = match &loaded_area {
+        Some(cost) => kind.mover_with(cost),
+        None => kind.mover_area(),
+    };
+    // the route areas (A1): a leg whose pickup or drop is in an area pays nothing for
+    // that leg, so the leg to the pickup pays nothing if the pickup is in one, and the leg
+    // from the pickup to the drop if either is
+    let pickup_in_area = kind.in_area(job.pickup);
+    let drop_in_area = kind.in_area(job.drop);
     // the robot's heading matters if it cannot turn on the spot (S73): on a trip,
     // the way it will arrive at the last released node
     let arrival = match c.arrival {
         Some(e) => Arrival::Edge(e),
         None => heading(robot),
     };
-    let path = |from, arrival, to| {
-        route_through_waiting(site.graph, &mover, site.rides, arrival, from, to)
+    let path = |from, arrival, to, mover: &Mover| {
+        route_through_waiting(site.graph, mover, site.rides, arrival, from, to)
     };
-    let mut edges = path(c.from, arrival, job.pickup)?;
+    let to_pickup = if pickup_in_area { &plain } else { &with_areas };
+    let to_drop = if pickup_in_area || drop_in_area {
+        &plain
+    } else {
+        &with_areas
+    };
+    let mut edges = path(c.from, arrival, job.pickup, to_pickup)?;
     let pickup_at = edges.len();
     let then = edges.last().map_or(arrival, |&e| Arrival::Edge(e));
-    edges.extend(path(job.pickup, then, job.drop)?);
+    edges.extend(path(job.pickup, then, job.drop, to_drop)?);
     Some(Task {
         job,
         purpose: Purpose::Job,

@@ -133,6 +133,9 @@ pub struct Script {
     pub held: HashMap<NodeIdx, usize>,
     /// A route cost per robot; none: the plain lengths.
     pub costs: HashMap<usize, Vec<f64>>,
+    /// The cost per robot of a trip that does not need the areas; none: `costs`, as with no
+    /// areas the two are the same.
+    pub area_costs: HashMap<usize, Vec<f64>>,
     /// Robots that refuse their tasks.
     pub refuse: HashSet<usize>,
     /// Robots for which every task is answered with `Invalid`.
@@ -189,6 +192,13 @@ impl Control for Script {
         self.costs.get(&robot).cloned()
     }
 
+    fn area_route_cost(&self, robot: usize) -> Option<Vec<f64>> {
+        self.area_costs
+            .get(&robot)
+            .or_else(|| self.costs.get(&robot))
+            .cloned()
+    }
+
     fn give(&mut self, robot: usize, task: Task) -> Answer {
         let answer = self.answer(robot, &task);
         self.given.push((robot, task));
@@ -223,7 +233,17 @@ impl Rig {
 
     /// A rig whose robot type drives with `kinematics` (turn rules apply to some).
     pub fn with_kinematics(graph: Graph, robots: usize, kinematics: Kinematics) -> Rig {
-        let types = vec![TypeRouting::new(&graph, kinematics, "ACME", "X1")];
+        Rig::with_areas(graph, robots, kinematics, &[])
+    }
+
+    /// A rig with the route areas `areas` (A1) for its robot type.
+    pub fn with_areas(
+        graph: Graph,
+        robots: usize,
+        kinematics: Kinematics,
+        areas: &[botsim_model::area::Area],
+    ) -> Rig {
+        let types = vec![TypeRouting::new(&graph, kinematics, "ACME", "X1", areas)];
         let mut dispatcher = BaselineDispatcher::new();
         dispatcher.start(&graph, robots);
         let script = Script {

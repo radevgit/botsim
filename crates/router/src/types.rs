@@ -1,6 +1,7 @@
 //! What each robot type may drive, prepared once for the searches.
 
-use botsim_model::graph::{EdgeIdx, Graph};
+use botsim_model::area::Area;
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::spec::Kinematics;
 
 use crate::route::{Mover, Turns, in_edges, travel_lengths};
@@ -34,6 +35,40 @@ pub fn charger_bows(graph: &Graph) -> Vec<bool> {
     bows
 }
 
+/// The cost of a trip that does not need the areas (A1) for each edge, and which nodes are
+/// in an area: each edge's `route_cost` times the factor of every area its start or its
+/// end is in. A node the graph does not have is in no area.
+fn area_costs(graph: &Graph, route_cost: &[f64], areas: &[Area]) -> (Vec<f64>, Vec<bool>) {
+    let mut in_area = vec![false; graph.nodes.len()];
+    let mut factor = vec![1.0; graph.edges.len()];
+    for area in areas {
+        let mut member = vec![false; graph.nodes.len()];
+        for &n in &area.nodes {
+            if let Some(m) = member.get_mut(n) {
+                *m = true;
+            }
+        }
+        for (n, &m) in member.iter().enumerate() {
+            if m {
+                in_area[n] = true;
+            }
+        }
+        for (e, edge) in graph.edges.iter().enumerate() {
+            let touches = member.get(edge.start).copied().unwrap_or(false)
+                || member.get(edge.end).copied().unwrap_or(false);
+            if touches {
+                factor[e] *= area.factor;
+            }
+        }
+    }
+    let area_cost = route_cost
+        .iter()
+        .zip(&factor)
+        .map(|(&c, &f)| c * f)
+        .collect();
+    (area_cost, in_area)
+}
+
 /// What a robot type may drive (S55): the layout lists the types that may use
 /// each node and edge.
 #[derive(Debug)]
@@ -51,24 +86,32 @@ pub struct TypeRouting {
     /// [`CHARGER_BOW_PENALTY`] on each edge into a charger interaction node. It is
     /// the base of the load-aware cost (the dispatcher's distances use `cost`).
     pub route_cost: Vec<f64>,
+    /// The cost of a trip that does not need the areas (A1): `route_cost` times the
+    /// factor of each area that the edge starts or ends in (the factors of several areas
+    /// multiply). The same as `route_cost` where no area touches the edge.
+    pub area_cost: Vec<f64>,
+    /// `in_area[n]`: node `n` is in one of the areas.
+    pub in_area: Vec<bool>,
     /// The allowed edges into each node.
     pub into: Vec<Vec<EdgeIdx>>,
 }
 
 impl TypeRouting {
-    /// For the robot type `manufacturer` / `series` with `kinematics` on `graph`.
+    /// For the robot type `manufacturer` / `series` with `kinematics` on `graph`, and
+    /// the layout's `areas` (A1; none: the plain costs).
     pub fn new(
         graph: &Graph,
         kinematics: Kinematics,
         manufacturer: &str,
         series: &str,
+        areas: &[Area],
     ) -> TypeRouting {
         let ok: Vec<bool> = (0..graph.edges.len())
             .map(|e| graph.edge_allows(e, manufacturer, series))
             .collect();
         let cost = travel_lengths(graph, manufacturer, series);
         let bows = charger_bows(graph);
-        let route_cost = cost
+        let route_cost: Vec<f64> = cost
             .iter()
             .enumerate()
             .map(|(e, &c)| {
@@ -79,13 +122,31 @@ impl TypeRouting {
                 if into_bow { c + CHARGER_BOW_PENALTY } else { c }
             })
             .collect();
+        let (area_cost, in_area) = area_costs(graph, &route_cost, areas);
         TypeRouting {
             omnidirectional: kinematics == Kinematics::Omnidirectional,
             into: in_edges(graph, &ok),
             turns: Turns::for_type(graph, kinematics, manufacturer, series),
             cost,
             route_cost,
+            area_cost,
+            in_area,
             ok,
+        }
+    }
+
+    /// Whether the node is in one of the areas (A1).
+    pub fn in_area(&self, node: NodeIdx) -> bool {
+        self.in_area.get(node).copied().unwrap_or(false)
+    }
+
+    /// Like [`mover`](Self::mover), with the cost of a trip that does not need the areas
+    /// ([`area_cost`](Self::area_cost)).
+    pub fn mover_area(&self) -> Mover<'_> {
+        Mover {
+            ok: &self.ok,
+            cost: &self.area_cost,
+            turns: self.turns.as_ref(),
         }
     }
 

@@ -93,6 +93,7 @@ use std::sync::Arc;
 use botsim_link::device::{FromLift, ToDoor, ToLift};
 use botsim_link::message::{FromRobot, Millis, ToRobot};
 use botsim_link::zone_set::ZoneSet;
+use botsim_model::area::Area;
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
 use botsim_model::reservation::Reservation;
@@ -130,6 +131,9 @@ pub struct Config {
     pub zone_set: Option<Arc<ZoneSet>>,
     pub lifts: Vec<Lift>,
     pub doors: Vec<Door>,
+    /// The areas that routes avoid for trips that do not need them (A1; see
+    /// [`Area`]): none means the plain routes.
+    pub areas: Vec<Area>,
     /// The time the controller starts at: the first cycle counts the time from
     /// it.
     pub start: Millis,

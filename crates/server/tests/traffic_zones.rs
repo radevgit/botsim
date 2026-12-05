@@ -154,6 +154,7 @@ fn site(layout: &Lif, zones: &[Rect]) -> (Controller<TrafficAdapter>, Graph) {
         zone_set: Some(Arc::new(link)),
         lifts: Vec::new(),
         doors: Vec::new(),
+        areas: Vec::new(),
         start: Millis(0),
     };
     let adapter = TrafficAdapter::new(layout, &[robot_type()], &MapOptions::default()).unwrap();

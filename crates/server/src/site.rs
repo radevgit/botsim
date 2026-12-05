@@ -75,7 +75,9 @@ impl Site {
         let types = type_names
             .iter()
             .zip(&kinds)
-            .map(|(t, &kinematics)| TypeRouting::new(graph, kinematics, &t.manufacturer, &t.series))
+            .map(|(t, &kinematics)| {
+                TypeRouting::new(graph, kinematics, &t.manufacturer, &t.series, &config.areas)
+            })
             .collect();
         let zones = zones_of(config);
         let site = Site {

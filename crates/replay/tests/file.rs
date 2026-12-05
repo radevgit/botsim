@@ -123,6 +123,7 @@ fn full(rules: Rules) -> Setup {
                 id: "D".into(),
                 edges: vec![1],
             }],
+            areas: Vec::new(),
             start: Millis(1_000),
             graph,
         },

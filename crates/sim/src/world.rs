@@ -54,6 +54,7 @@ use botsim_link::device::{
 };
 use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::state::ZoneRequest;
+use botsim_model::area::Area;
 use botsim_model::collision::{Body, gap, overlap, place};
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::protocol::PROTOCOL_VERSION;
@@ -236,6 +237,9 @@ pub struct World {
     /// The observer gets a snapshot every this many steps.
     observer_every: u64,
     zones: Option<Zones>,
+    /// The areas that routes avoid for trips that do not need them (A1, see
+    /// [`World::set_route_areas`]); the controller reads them, the robots do not.
+    route_areas: Vec<Area>,
     /// Lifts: peripherals with their own command port.
     lifts: Vec<Lift>,
     /// The layout edges that are lift rides (between two stops of one lift).
@@ -310,6 +314,7 @@ impl World {
             observer: None,
             observer_every: 1,
             zones: None,
+            route_areas: Vec::new(),
             lifts: Vec::new(),
             rides: HashSet::new(),
             doors: Vec::new(),
@@ -1158,6 +1163,19 @@ impl World {
 
     pub fn zones(&self) -> Option<&Zones> {
         self.zones.as_ref()
+    }
+
+    /// The areas that routes avoid for trips that do not need them (A1): the edges that
+    /// start or end in an area cost its factor more, for a robot that is not charging
+    /// (see `botsim_router::types::TypeRouting`). Set from the scenario's `[[area]]`
+    /// sections, which are checked against the layout first; none: the plain routes.
+    pub fn set_route_areas(&mut self, areas: Vec<Area>) {
+        self.route_areas = areas;
+    }
+
+    /// The areas of the routes (see [`World::set_route_areas`]).
+    pub fn route_areas(&self) -> &[Area] {
+        &self.route_areas
     }
 
     /// The controller tells the observer what it has reserved; the next

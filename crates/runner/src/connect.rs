@@ -102,6 +102,7 @@ pub(crate) fn config_with(
                 edges: d.edges,
             })
             .collect(),
+        areas: world.route_areas().to_vec(),
         start: Millis(world.now_ms()),
     }
 }

@@ -99,6 +99,18 @@ With none of the three, jobs go between all stations of the layout.
 | `travel_seconds_per_floor`, `door_open_seconds`, `door_close_seconds` | |
 | `door_hold_seconds` | optional: the door closes by itself after this long open |
 
+### `[[area]]`: routes avoid an area for trips that do not need it (A1)
+
+| Key | |
+|---|---|
+| `name` | for the error messages |
+| `nodes` | the layout's node ids of the area (at least one) |
+| `factor` | optional, default `1.0`: at least 1.0 (not `nan`); the cost of an edge that starts or ends in the area is multiplied by it for jobs, parking trips and their re-routes (not charging trips; see `docs/rules.md`) |
+
+A node the layout does not have, a factor below 1.0 or not a number, no nodes, or an
+unknown key is an error that names the area: nothing is loaded. Without `[[area]]`
+sections the routes are the plain ones.
+
 ## What it does not do
 
 It runs nothing and chooses no controller. Many controller settings above are

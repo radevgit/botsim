@@ -373,11 +373,18 @@ pub(crate) fn write(e: &mut Encoder, setup: &Setup) -> Result<(), Error> {
         zone_set,
         lifts,
         doors,
+        areas,
         start,
     } = config;
     if graph_of(lif)? != *graph {
         return Err(Error::Setup(
             "the layout text does not give the graph the controller has".into(),
+        ));
+    }
+    // (the file has no place for the route areas yet: a run with them is not recorded)
+    if !areas.is_empty() {
+        return Err(Error::Setup(
+            "a replay file cannot hold route areas (the scenario's [[area]] sections)".into(),
         ));
     }
     e.text(lif);
@@ -619,6 +626,7 @@ pub(crate) fn read(d: &mut Decoder) -> Result<Setup, Error> {
             zone_set,
             lifts,
             doors,
+            areas: Vec::new(),
             start,
         },
         rules,

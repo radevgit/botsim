@@ -56,6 +56,7 @@ fn config() -> Config {
         zone_set: None,
         lifts: Vec::new(),
         doors: Vec::new(),
+        areas: Vec::new(),
         start: Millis(0),
     }
 }

@@ -21,4 +21,4 @@ files and uses no network. `botsim-dispatcher` and `botsim-server` use it.
 | `route` | cheapest routes (Dijkstra), with blocked nodes, forbidden edges and the turns a robot type cannot make; the lengths from every node to one target |
 | `lift` | a route through the waiting node of every lift entrance it uses |
 | `load` | the cost of every edge with penalties for held edges and nodes, and for places where robots wait |
-| `types` | what a robot type may drive (`TypeRouting`): its edges, their lengths and the turns it cannot make; `route_cost` adds `CHARGER_BOW_PENALTY` (10 m, R1) on each edge into a charger interaction node, which is what the planner uses |
+| `types` | what a robot type may drive (`TypeRouting`): its edges, their lengths and the turns it cannot make; `route_cost` adds `CHARGER_BOW_PENALTY` (10 m, R1) on each edge into a charger interaction node, which is what the planner uses; `area_cost` is `route_cost` times the factor of each route area the edge starts or ends in (A1), used by `mover_area` for trips that do not need the areas; `in_area` tells which nodes are in one |

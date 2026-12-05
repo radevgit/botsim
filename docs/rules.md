@@ -898,6 +898,21 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   (`TypeRouting::route_cost`, the base of the load-aware cost); the dispatcher's
   distances keep the plain length. A layout without charger stations has no bows, so
   its routes do not change. Other stations (parking, waiting) are not penalised.
+- **Route areas (A1; the scenario's `[[area]]` sections, `botsim-scenario`,
+  `botsim-router`).** An area is a list of layout nodes, with a factor of at least 1.0
+  (default 1.0: no change). For a robot type, an edge that starts or ends in an area costs
+  its route cost times the factor (the factors of several areas multiply). It is a cost,
+  not a wall: with no other way the robot goes through. The costs are used by:
+  a **job** (the legs to the pickup and to the drop), a **parking trip** and the
+  **re-route** of a job or a parking trip after a refusal. A **charging trip** uses the
+  plain costs (its charger bow penalty still applies). A job leg uses the plain costs when
+  a job node is in an area: the leg to the pickup when the pickup is in an area, the leg
+  from the pickup to the drop when the pickup or the drop is. A re-route of a job
+  is not split by leg: it uses the
+  plain costs if its pickup or drop is in an area. A robot standing in an area pays on the
+  edges it drives out of it (their start is in the area). There is no cap on the extra cost
+  and no check for a detour being long: a route may go a long way round. A replay file
+  cannot hold areas: recording a run with them is an error. The viewer is not changed.
   Applies to every traffic and baseline policy that plans with the router.
 - **Re-route behind a standing robot (R1, fix B; constants in `botsim-server`
   `standing`).** Under the traffic rules only (`TrafficAdapter`, when a release is

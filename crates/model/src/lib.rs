@@ -7,6 +7,7 @@
 //! Depends on no other botsim crate.
 
 pub mod angle;
+pub mod area;
 pub mod checksum;
 pub mod collision;
 pub mod errors;
