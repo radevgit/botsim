@@ -234,6 +234,10 @@ pub struct Traffic {
     failed_give: BTreeMap<usize, Failed>,
     /// By robot: what it has been asked to keep clear of for rings.
     asked: BTreeMap<usize, Asked>,
+    /// By robot cut back by `cut_behind`: the robot ahead, the node it was cut to and
+    /// what it had released then. Nothing changed since, so the same cut is not made
+    /// again: it would only send the robot back to the same place.
+    cut_at: BTreeMap<usize, (usize, usize, usize)>,
     /// What the tests do with the attempts that would be skipped.
     #[cfg(test)]
     retry: Retry,
@@ -287,6 +291,7 @@ impl Hash for Traffic {
             failed_take,
             failed_give,
             asked,
+            cut_at,
             // (of the tests)
             #[cfg(test)]
                 retry: _,
@@ -310,6 +315,7 @@ impl Hash for Traffic {
         failed_take.hash(h);
         failed_give.hash(h);
         asked.hash(h);
+        cut_at.hash(h);
     }
 }
 
@@ -344,6 +350,7 @@ impl Traffic {
             failed_take: BTreeMap::new(),
             failed_give: BTreeMap::new(),
             asked: BTreeMap::new(),
+            cut_at: BTreeMap::new(),
             #[cfg(test)]
             retry: Retry::default(),
             #[cfg(test)]
@@ -1138,6 +1145,12 @@ impl Traffic {
             if released > node {
                 continue;
             }
+            // the same cut as the last one, with nothing released since: not again
+            let now = (front, node, released);
+            if self.cut_at.get(&behind) == Some(&now) {
+                continue;
+            }
+            self.cut_at.insert(behind, now);
             let read = self.watched.change();
             // the uncut route stays wanted, so that take_more can take the rest again
             if let Some(uncut) = read.routes.get(behind).cloned() {
