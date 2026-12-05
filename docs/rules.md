@@ -940,6 +940,14 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   waiting robots is asked to keep clear of its next node, the ask also keeps the way the
   module refused it, so the next re-route does not come back to that way. Test
   `a_ring_wish_keeps_the_refused_way_after_the_next_node`.
+- **Refused change cuts back the robots behind (traffic module, `change`, (ii)):** when a
+  changed route is refused, the robots behind the changing one that refused it, and that
+  have nothing released beyond the node where they wait for it, are cut back to that node,
+  and the change is tried once more. Their wanted route stays, so they take it again after
+  the robot ahead. The cut is off with `whole_stretches` (no robot is cut back then, so the
+  change stays refused). Tests `a_front_robot_refused_by_one_behind_it_gets_its_way_after_the_cut`,
+  `a_robot_behind_released_past_the_shared_node_is_not_cut` and
+  `with_whole_stretches_no_robot_is_cut_back`.
 - **Turns (S73):** for a type that cannot make every turn (a three-wheel robot,
   or a differential robot where the layout bars some rotation, §2) the route is
   searched over edges: an edge may follow another only if `Graph::can_follow` says the

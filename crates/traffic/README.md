@@ -34,6 +34,10 @@ when asked, looks for another way. The crate depends only on
   it without one; no shorter part is tried). If it cannot, nothing changes: the route, the
   part taken, the wanted route, the orders and what is released stay as they were, and
   nothing of the attempt is kept.
+- A `change` that is refused is tried once more after the robots behind the changing one
+  that refused it are cut back to the node where they wait for it, if nothing is released
+  to them beyond that node (their wanted route stays). Only then does the change fail. With
+  `whole_stretches` on the cut is off: no robot is cut back, and the change fails as before.
 - It asks for **another way** after a new or changed route of which nothing beyond what the
   robot holds can be taken (until one is), while a robot waits for one whose route ends
   there, and when the robot is on a ring of waiting robots (then: keep clear of its next

@@ -158,6 +158,9 @@ struct Fleet {
     new_orders: usize,
     /// How many nodes longer than usual its random routes may be.
     longer: usize,
+    /// The robots the module cut back and that have not been asked to take more since:
+    /// their next ask takes their part again.
+    cut_back: BTreeSet<usize>,
 }
 
 impl Fleet {
@@ -255,12 +258,14 @@ impl Fleet {
         match what {
             0 => {
                 let route = random_change(random, nodes, self, r);
+                let before = held(traffic, self.routes.len());
                 match traffic.change(r, route.clone()) {
                     Ok(()) | Err(NotAdded::Reroute(_)) => {
                         self.routes[r] = taken(traffic, r, route);
                     }
                     Err(other) => panic!("{other}"),
                 }
+                learn_cuts(traffic, &before, r, self, None);
             }
             1 => {
                 assert!(traffic.cut_short(r));
@@ -276,6 +281,73 @@ impl Fleet {
 fn taken(traffic: &Traffic, robot: usize, mut route: Route) -> Route {
     route.cut(traffic.route_end(robot).expect("a robot of the module"));
     route
+}
+
+/// What the module holds before a change: where each route ends, and the orders.
+struct Held {
+    ends: Vec<Option<usize>>,
+    orders: BTreeSet<Before>,
+}
+
+fn held(traffic: &Traffic, robots: usize) -> Held {
+    Held {
+        ends: (0..robots).map(|r| traffic.route_end(r)).collect(),
+        orders: traffic.graph().orders(),
+    }
+}
+
+/// Rule (ii) of a change: when a robot's new route is refused, the robots behind it
+/// that refused it are cut back to the first node where an order from it holds them,
+/// if nothing is released to them beyond that node. The model learns the cut from the
+/// module, and checks it against that rule before it takes it into the fleet (and into
+/// `kept`, the orders that stay, if given). Nothing else may change a route end of
+/// another robot. Returns the robots cut.
+fn learn_cuts(
+    traffic: &Traffic,
+    before: &Held,
+    robot: usize,
+    fleet: &mut Fleet,
+    mut kept: Option<&mut BTreeSet<Before>>,
+) -> Vec<usize> {
+    let mut cut = Vec::new();
+    for (b, was) in before.ends.iter().enumerate() {
+        let (Some(was), Some(now)) = (*was, traffic.route_end(b)) else {
+            continue;
+        };
+        if b == robot || now == was {
+            continue;
+        }
+        assert!(now < was, "robot {b} cut to {now} from {was}");
+        // the first node where an order from `robot` holds `b` back, before the cut and
+        // after `robot`'s own route is cut short to what is released to it (as the
+        // change does first)
+        let shared = before
+            .orders
+            .iter()
+            .filter(|o| o.first.robot == robot && o.then.robot == b)
+            .filter(|o| o.first.piece <= 2 * fleet.released[robot])
+            .filter(|o| !fleet.has_left(o.first))
+            .map(|o| o.then.piece.div_ceil(2))
+            .filter(|&n| n < was)
+            .min();
+        assert_eq!(
+            shared,
+            Some(now),
+            "robot {b} cut where {robot} does not hold it back"
+        );
+        assert!(
+            fleet.released[b] <= now,
+            "robot {b} cut past what is released to it"
+        );
+        fleet.routes[b].cut(now);
+        fleet.cut_back.insert(b);
+        if let Some(kept) = kept.as_deref_mut() {
+            let beyond = |p: Pass| p.robot == b && p.piece > 2 * now;
+            kept.retain(|o| !beyond(o.first) && !beyond(o.then));
+        }
+        cut.push(b);
+    }
+    cut
 }
 
 /// Can the events of all robots be put in a line that keeps their own sequence and
@@ -604,7 +676,7 @@ fn judge(
     seed: u64,
     s: State,
     robot: usize,
-    kept: BTreeSet<Before>,
+    mut kept: BTreeSet<Before>,
     place: impl FnOnce(&mut Traffic) -> Result<(), NotAdded>,
     seen: &mut Seen,
     refused_end: Option<usize>,
@@ -615,8 +687,8 @@ fn judge(
         mut fleet,
         ..
     } = s;
-    let old: Vec<Before> = kept.iter().copied().collect();
-    let whole = choices(&spots, &fleet, robot, &kept);
+    let mut old: Vec<Before> = kept.iter().copied().collect();
+    let mut whole = choices(&spots, &fleet, robot, &kept);
     if whole.groups.len() > MOST_GROUPS {
         seen.left_out += 1;
         return;
@@ -632,9 +704,19 @@ fn judge(
         usize::from((0..fleet.routes.len()).any(|r| !traffic.graph().waits_for_ever(r).is_empty()));
     let lasts: Vec<usize> = (0..fleet.routes.len()).map(|r| fleet.last(r)).collect();
     assert!(free_of_cycles(&lasts, &old), "seed {seed}: cycle before");
-    let valid_whole = valid(&fleet, &old, &whole.groups);
+    let mut valid_whole = valid(&fleet, &old, &whole.groups);
 
-    match place(&mut traffic) {
+    let before = held(&traffic, fleet.routes.len());
+    let answer = place(&mut traffic);
+    // a refused route may have cut robots behind it back: the whole route is judged
+    // again on the fleet as the module now has it
+    if !learn_cuts(&traffic, &before, robot, &mut fleet, Some(&mut kept)).is_empty() {
+        old = kept.iter().copied().collect();
+        whole = choices(&spots, &fleet, robot, &kept);
+        valid_whole = valid(&fleet, &old, &whole.groups);
+    }
+
+    match answer {
         Ok(()) => {
             let part = taken(&traffic, robot, fleet.routes[robot].clone());
             let cut = part.pieces().len() < fleet.routes[robot].pieces().len();
@@ -941,8 +1023,10 @@ fn further_case(
     };
     assert!(taken_to >= end && taken_to <= target, "seed {seed}");
     if taken_to < target {
+        // a robot the module cut back takes its part again on its next ask (rule (ii)):
+        // until then it may take less than the model allows
         assert!(
-            valid_there.is_empty(),
+            fleet.cut_back.contains(&r) || valid_there.is_empty(),
             "seed {seed}: missed {valid_there:?}"
         );
         if taken_to == end {
@@ -1099,10 +1183,12 @@ fn releases_between_changes(
                             Err(other) => panic!("seed {seed}: {other}"),
                         }
                     } else {
+                        let before = held(&traffic, robots);
                         match traffic.change(r, route.clone()) {
                             Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
                             Err(other) => panic!("seed {seed}: {other}"),
                         }
+                        learn_cuts(&traffic, &before, r, &mut fleet, None);
                     }
                 }
                 1 => {
@@ -1151,7 +1237,14 @@ fn releases_between_changes(
                         longest.cut(target);
                         further_case(seed, &traffic, &spots, &fleet, &longest, r, seen);
                     }
+                    let taken_before = traffic.route_end(r);
                     assert!(traffic.release(r, limit).is_some());
+                    // the relaxation of further_case lasts until the robot has its full
+                    // allowed part, or a release took nothing more
+                    let now_end = traffic.route_end(r);
+                    if now_end == Some(target) || now_end == taken_before {
+                        fleet.cut_back.remove(&r);
+                    }
                     fleet.routes[r] = taken(&traffic, r, offered[r].clone());
                     check_given(seed, &traffic, &spots, &fleet, r, from);
                 }
@@ -1472,10 +1565,12 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                 0 => {
                     let route = random_change(&mut random, &nodes, &fleet, r);
                     let longer = route.pieces().len() > offered[r].pieces().len();
+                    let before = held(&pair.skips, robots);
                     match pair.ask(seed, seen, |t| t.change(r, route.clone())) {
                         Ok(()) | Err(NotAdded::Reroute(_)) => offered[r] = route,
                         Err(other) => panic!("seed {seed}: {other}"),
                     }
+                    learn_cuts(&pair.skips, &before, r, &mut fleet, None);
                     seen.changed += 1;
                     seen.extended += usize::from(longer);
                 }
@@ -1574,10 +1669,12 @@ fn skipping_against_always(setting: &Setting, seed: u64, seen: &mut Compared) {
                         if answer.reroute.is_some() && random.below(4) == 0 {
                             fleet.routes[robot] = taken(&pair.skips, robot, offered[robot].clone());
                             let route = random_change(&mut random, &nodes, &fleet, robot);
+                            let before = held(&pair.skips, fleet.routes.len());
                             match pair.ask(seed, seen, |t| t.change(robot, route.clone())) {
                                 Ok(()) | Err(NotAdded::Reroute(_)) => offered[robot] = route,
                                 Err(other) => panic!("seed {seed}: {other}"),
                             }
+                            learn_cuts(&pair.skips, &before, robot, &mut fleet, None);
                             seen.changed += 1;
                         }
                     }

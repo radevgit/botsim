@@ -1095,7 +1095,64 @@ impl Traffic {
     /// changed route is taken. A caller that can keep the old route instead asks
     /// [`change_whole`](Traffic::change_whole).
     pub fn change(&mut self, robot: usize, route: Route) -> Result<(), NotAdded> {
-        self.change_noting(robot, route, &mut Failed::default())
+        let again = route.clone();
+        let first = self.change_noting(robot, route, &mut Failed::default());
+        // (ii): refused by robots behind it that have nothing released at or beyond
+        // where they wait for it: they are cut back, and the change is tried once more
+        if matches!(first, Err(NotAdded::Reroute(_))) && self.cut_behind(robot) {
+            return self.change_noting(robot, again, &mut Failed::default());
+        }
+        first
+    }
+
+    /// (ii) The robots that refused the robot `front` (in its last attempt) and stand
+    /// behind it are cut back to the first node where an order holds them back for
+    /// it, if they have released nothing at or beyond that node: what they have not
+    /// been released to goes, and their wanted route stays, so they take it again
+    /// after `front`. A robot released past that node is left as it is. Only robots
+    /// behind the one changing are cut, and [`change`](Traffic::change) retries once,
+    /// so a cut cannot start another cut in the same call. With `whole_stretches` no
+    /// robot is cut: a cut could end a part inside a stretch. `true` if one was cut.
+    fn cut_behind(&mut self, front: usize) -> bool {
+        if self.claims.whole_stretches {
+            return false;
+        }
+        let mut cut = false;
+        for behind in self.refused_by(front) {
+            let Some(released) = self.watched.graph.released(behind) else {
+                continue;
+            };
+            let Some(end) = self.route_end(behind) else {
+                continue;
+            };
+            let shared = (0..end).find(|&n| {
+                self.watched
+                    .graph
+                    .holding_back(behind, n)
+                    .iter()
+                    .any(|order| order.first.robot == front)
+            });
+            let Some(node) = shared else {
+                continue;
+            };
+            if released > node {
+                continue;
+            }
+            let read = self.watched.change();
+            // the uncut route stays wanted, so that take_more can take the rest again
+            if let Some(uncut) = read.routes.get(behind).cloned() {
+                read.wanted.entry(behind).or_insert(uncut);
+            }
+            read.graph.end_at_node(behind, node);
+            if let Some(route) = read.routes.get_mut(behind) {
+                route.cut(node);
+            }
+            cut = true;
+        }
+        if cut {
+            self.changed();
+        }
+        cut
     }
 
     /// [`change`](Traffic::change), noting in `failed` what it looks at, for
@@ -2731,40 +2788,37 @@ mod tests {
         assert_eq!(t.new_order(0, route(&park)), Ok(()));
         assert_eq!(t.add(route(&b)), Ok(1));
         assert_eq!(t.add(route(c)), Ok(2));
-        assert!(t.change(0, route(&["P", "T"])).is_err());
+        // with the cut, robot 1 behind 0 at P is cut back and 0 gets its way to T
+        assert_eq!(t.change(0, route(&["P", "T"])), Ok(()));
         t
     }
 
     #[test]
     fn a_ring_through_a_wait_inside_a_part_is_found() {
         let mut t = ring_through_an_order();
-        // 1 has its whole route and stands before P, which 0 holds
-        assert_eq!(t.route_end(1), Some(2));
-        let ring = BTreeSet::from([0, 1]);
-        let all: BTreeMap<_, _> = (0..3).map(|robot| (robot, ring.clone())).collect();
-        assert_eq!(t.waiting_on_rings(), all);
-        // each on the ring is asked about its next node
-        assert_eq!(t.release(1, 1), released(0, Some(vec![node("P")])));
-        assert_eq!(t.release(0, 1), released(0, Some(vec![node("T")])));
-        // 2 only waits behind the ring
+        // with the cut, 1 is cut back to end before P, which 0 holds, so no ring is
+        // left: 0 got its way to T and nothing waits on a ring
+        assert_eq!(t.route_end(1), Some(1));
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
+        assert_eq!(t.release(1, 1), released(0, None));
+        // 0 is ordered to T: its way is free now
+        assert_eq!(t.release(0, 1), released(1, None));
         assert_eq!(t.release(2, 1), released(0, None));
     }
 
     #[test]
     fn what_a_ring_asked_for_stays_until_the_robot_moves() {
         let mut t = ring_through_an_order();
-        assert_eq!(t.release(0, 1), released(0, Some(vec![node("T")])));
-        // another way, over R: refused, and 0 is on the ring still
-        assert!(t.change(0, route(&["P", "R", "Z"])).is_err());
-        let both = Some(vec![node("R"), node("T")]);
-        assert_eq!(t.release(0, 1), released(0, both));
-        // it gets away to K
-        assert_eq!(t.change(0, route(&["P", "K"])), Ok(()));
+        // with the cut, 0 is released to T at once: there is no ring for it to ask about
         assert_eq!(t.release(0, 1), released(1, None));
-        // it still stands on P, so what it was asked is kept, in the order asked
-        assert_eq!(t.asked_here(0), [node("T"), node("R")]);
-        assert_eq!(t.progress(0, 1, 1), Ok(()));
+        // another way, over R: still refused, but with the cut 0 is on no ring, so
+        // nothing is asked of it
+        assert!(t.change(0, route(&["P", "R", "Z"])).is_err());
+        assert_eq!(t.release(0, 1), released(1, None));
         assert_eq!(t.asked_here(0), []);
+        // it has been released to T, so it cannot change to K any more: its route
+        // is what it was released for
+        assert_eq!(t.change(0, route(&["P", "K"])), Err(NotAdded::OtherRoute));
         assert_eq!(t.release(0, 1), released(1, None));
         assert!(!t.asked.contains_key(&0));
     }
@@ -2793,6 +2847,107 @@ mod tests {
             BTreeMap::from([(0, both.clone()), (1, both)])
         );
         t
+    }
+
+    /// Robot 0 stands on A and wants A-X; robot 1 waits behind it on A, its route
+    /// A-B-C not yet released beyond A. Robot 0's new route A-B-C is refused by robot
+    /// 1's order on B and C; robot 1 is cut back to A, and robot 0 gets its way.
+    fn front_and_behind_on_a() -> Traffic {
+        let routes: [&[&str]; 2] = [&["A", "X", "B", "C"], &["Y", "A", "B", "C"]];
+        let mut t = traffic(&routes, &empty_map());
+        assert_eq!(t.add(route(&["A"])), Ok(0));
+        assert_eq!(t.add(route(&["Y"])), Ok(1));
+        assert_eq!(t.new_order(0, route(&["A", "X"])), Ok(()));
+        assert_eq!(t.new_order(1, route(&["Y", "A", "B", "C"])), Ok(()));
+        assert_eq!(t.route_end(1), Some(3));
+        t
+    }
+
+    #[test]
+    fn a_front_robot_refused_by_one_behind_it_gets_its_way_after_the_cut() {
+        let mut t = front_and_behind_on_a();
+        assert_eq!(t.change(0, route(&["A", "B", "C"])), Ok(()));
+        assert_eq!(t.route_end(0), Some(2));
+        // robot 1 is cut back to the node it waits at, and keeps its wanted route
+        assert_eq!(t.route_end(1), Some(1));
+        assert!(!t.refused.contains_key(&0));
+    }
+
+    #[test]
+    fn a_repeated_ask_after_the_cut_is_answered_without_another_cut() {
+        let mut t = front_and_behind_on_a();
+        assert_eq!(t.change(0, route(&["A", "B", "C"])), Ok(()));
+        // robot 1 takes its way again, after robot 0, and asking again changes nothing
+        let _ = t.release(1, 3);
+        assert_eq!(t.change(0, route(&["A", "B", "C"])), Ok(()));
+        assert_eq!(t.route_end(0), Some(2));
+    }
+
+    #[test]
+    fn a_robot_behind_released_past_the_shared_node_is_not_cut() {
+        let mut t = front_and_behind_on_a();
+        // robot 0 gets past A (released to X), and robot 1 is released through C
+        assert!(t.progress(0, 1, 1).is_ok());
+        let _ = t.release(1, 3);
+        assert_eq!(t.graph().released(1), Some(3));
+        // as if robot 0's last attempt had been refused by robot 1: robot 1 has been
+        // released past the node where it waits for robot 0, so it is not cut
+        t.watched.note_refused_by(0, vec![1]);
+        assert!(!t.cut_behind(0));
+        assert_eq!(t.route_end(1), Some(3));
+    }
+
+    /// The same layout as [`front_and_behind_on_a`], with `whole_stretches` on: a cut
+    /// could end robot 1's part inside a stretch, so none is made, and the refused
+    /// change stays refused.
+    #[test]
+    fn with_whole_stretches_no_robot_is_cut_back() {
+        let routes: [&[&str]; 2] = [&["A", "X", "B", "C"], &["Y", "A", "B", "C"]];
+        let mut t = traffic(&routes, &empty_map());
+        t.set_claims(Claims {
+            horizon: None,
+            whole_stretches: true,
+        });
+        assert_eq!(t.add(route(&["A"])), Ok(0));
+        assert_eq!(t.add(route(&["Y"])), Ok(1));
+        assert_eq!(t.new_order(0, route(&["A", "X"])), Ok(()));
+        assert_eq!(t.new_order(1, route(&["Y", "A", "B", "C"])), Ok(()));
+        assert_eq!(t.route_end(1), Some(3));
+        assert!(matches!(
+            t.change(0, route(&["A", "B", "C"])),
+            Err(NotAdded::Reroute(_))
+        ));
+        // robot 1 keeps its whole route: it was not cut back
+        assert_eq!(t.route_end(1), Some(3));
+    }
+
+    /// A robot cut back takes its part again on its next ask, once the robot ahead has
+    /// moved on: robot 1 is cut back to Y, and its next release takes Y and A again.
+    /// It goes no further: robot 0 also ends at C, so the rest of robot 1's route is
+    /// refused ("avoid C"). Were the cut to leave the wanted route out, the robot would
+    /// stay at Y and the last assert would fail.
+    #[test]
+    fn a_cut_robot_takes_its_part_again_on_its_next_ask() {
+        let mut t = front_and_behind_on_a();
+        assert_eq!(t.change(0, route(&["A", "B", "C"])), Ok(()));
+        assert_eq!(t.route_end(1), Some(1));
+        assert!(t.progress(0, 1, 2).is_ok());
+        assert!(t.progress(0, 2, 2).is_ok());
+        let _ = t.release(1, 3);
+        assert_eq!(t.route_end(1), Some(2));
+    }
+
+    #[test]
+    fn after_the_cut_the_two_robots_never_hold_the_same_node() {
+        let mut t = front_and_behind_on_a();
+        assert_eq!(t.change(0, route(&["A", "B", "C"])), Ok(()));
+        // robot 0 stands on A, robot 1 on Y before it: robot 1 is not released onto A
+        // while robot 0 holds it, and robot 0 holds A, B and C
+        assert_eq!(t.release(0, 2).map(|r| r.through), Some(2));
+        assert_eq!(t.release(1, 1).map(|r| r.through), Some(0));
+        // robot 0 gets to B: A is free, and robot 1 is released onto it
+        assert!(t.progress(0, 1, 2).is_ok());
+        assert_eq!(t.release(1, 1).map(|r| r.through), Some(1));
     }
 
     #[test]
@@ -2898,32 +3053,34 @@ mod tests {
     fn a_kept_ring_answer_goes_with_a_new_robot_and_a_new_order() {
         let (c, way) = (["U", "R", "V", "X"], ["Q", "V", "Y"]);
         let mut t = ring_through_an_order_beside(&c, &way);
-        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        // with the cut there is no ring left for anything to wait on
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
         let mut ordered = t.clone();
-        // a new robot, which waits behind robot 2 at V
+        // a new robot, which waits behind robot 2 at V: still no ring
         assert_eq!(t.add(route(&way)), Ok(3));
-        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
         // the same by a new order of a robot that stood there before
         assert_eq!(ordered.add(route(&way[..1])), Ok(3));
-        assert_eq!(ordered.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        assert_eq!(ordered.waiting_on_rings(), BTreeMap::new());
         assert_eq!(ordered.new_order(3, route(&way)), Ok(()));
-        assert_eq!(ordered.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
+        assert_eq!(ordered.waiting_on_rings(), BTreeMap::new());
     }
 
     #[test]
     fn a_kept_ring_answer_goes_with_orders_turned_round() {
         let (c, way) = (["U", "R", "V", "X"], ["Q", "V", "Y"]);
         let mut t = ring_through_an_order_beside(&c, &way);
+        // with the cut, robot 3 waits behind 2 at V, on no ring
         assert_eq!(t.add(route(&way)), Ok(3));
-        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2, 3], &[0, 1]));
-        // turned round, robot 3 goes first at V and waits no more
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
+        // turned round, robot 3 goes first at V: still on no ring
         let mut by_hand = t.clone();
         let at_v = |robot, piece| Pass { robot, piece };
         assert_eq!(by_hand.reverse(at_v(2, 4), at_v(3, 2)), Ok(()));
-        assert_eq!(by_hand.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        assert_eq!(by_hand.waiting_on_rings(), BTreeMap::new());
         // the same when it asks for the node
         assert!(t.give_next(3));
-        assert_eq!(t.waiting_on_rings(), behind(&[0, 1, 2], &[0, 1]));
+        assert_eq!(t.waiting_on_rings(), BTreeMap::new());
     }
 
     #[test]

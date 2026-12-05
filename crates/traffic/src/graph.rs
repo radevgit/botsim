@@ -765,6 +765,13 @@ impl OrderGraph {
         true
     }
 
+    /// The robot's route ends at `node`, which lies at or beyond its last released
+    /// node: the passes beyond it go, with every order about them, as after
+    /// [`cut`](OrderGraph::cut). The caller keeps the robot's wanted route.
+    pub(crate) fn end_at_node(&mut self, robot: usize, node: usize) {
+        self.end_at(robot, node);
+    }
+
     /// The robot has confirmed that it stands on node `node` and will drive no
     /// further on this route, so what was released beyond is given back: its route
     /// ends there, as after [`cut`](OrderGraph::cut). This removes passes that will
