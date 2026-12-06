@@ -95,6 +95,21 @@ pub fn straight_lengths(graph: &Graph) -> Vec<f64> {
     graph.edges.iter().map(|e| e.length).collect()
 }
 
+/// The nodes a route to `target` may not enter: the `stalls` (P1: also not as the
+/// target), and the `transit` nodes (R3: where a robot with no task stands, and the
+/// waiting places) except `target`, where a route may end.
+pub fn blocked_for_target(
+    stalls: &std::collections::HashSet<NodeIdx>,
+    transit: &std::collections::HashSet<NodeIdx>,
+    target: NodeIdx,
+) -> std::collections::HashSet<NodeIdx> {
+    stalls
+        .iter()
+        .copied()
+        .chain(transit.iter().copied().filter(|&n| n != target))
+        .collect()
+}
+
 /// The shortest route for a robot of this kind from `from` to `to`, arriving at
 /// `from` the way `arrival` says; it may not enter a node in `blocked` or use an edge
 /// for which `forbidden` is true. Without turn rules it is

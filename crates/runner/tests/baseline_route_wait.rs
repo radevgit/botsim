@@ -1,7 +1,8 @@
 //! Route with load, waiting average: the upper lane A → U1 → U2 → B is a little
-//! shorter than the lower lane A → L → B, but a parked robot Z stands on U2, so the
-//! first robot R0 waits on U1 for ever. A robot R1 that gets its job a minute later
-//! takes the lower lane if the waiting average counts, else it queues behind R0.
+//! shorter than the lower lane A → L → B, but a robot Z stands idle on U2. No route
+//! passes a robot that stands idle (R3), so the first robot R0 takes the lower lane,
+//! and the wait average is not a choice here: a robot R1 that gets its job a minute
+//! later takes the lower lane too.
 
 use botsim::connect;
 use botsim_model::graph::Graph;
@@ -99,8 +100,10 @@ fn second_robot_takes_the_lower_lane(wait_weight: f64) -> bool {
 }
 
 #[test]
-fn without_a_wait_weight_the_second_robot_queues_in_the_shorter_lane() {
-    assert!(!second_robot_takes_the_lower_lane(0.0));
+fn without_a_wait_weight_the_second_robot_does_not_queue_behind_an_idle_robot() {
+    // R3: Z stands idle on U2, so no route passes it: R0 takes the lower lane at once,
+    // and R1 takes it too, with or without the wait weight
+    assert!(second_robot_takes_the_lower_lane(0.0));
 }
 
 #[test]

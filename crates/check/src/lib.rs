@@ -36,6 +36,7 @@ pub mod finding;
 pub mod input;
 pub mod long_edges;
 pub mod loops;
+pub mod place_conflict;
 pub mod places;
 pub mod reach;
 pub mod shelving;
@@ -171,7 +172,9 @@ pub fn run_layout(
 ) -> Report {
     // no scenario: no robot counts, so no loop capacity check
     let none = std::collections::HashMap::new();
-    let (findings, conflict_map) = run_checks(lif, fleet, geometry, &none, options);
+    let no_bays = std::collections::HashSet::new();
+    // no scenario: the safety stop has its default (on)
+    let (findings, conflict_map) = run_checks(lif, fleet, geometry, &none, &no_bays, true, options);
     Report::new(findings, conflict_map)
 }
 
@@ -181,11 +184,20 @@ fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<confli
     for (g, f) in inputs.scenario.robots.iter().zip(&inputs.fleet) {
         *robots.entry(f.type_name()).or_default() += g.start_nodes.len();
     }
+    // the waiting bays: the wait_nodes of the kept-clear areas
+    let waiting: std::collections::HashSet<String> = inputs
+        .scenario
+        .areas
+        .iter()
+        .flat_map(|a| a.wait_nodes.iter().cloned())
+        .collect();
     let (mut out, map) = run_checks(
         &inputs.lif,
         &inputs.fleet,
         inputs.geometry.as_ref(),
         &robots,
+        &waiting,
+        inputs.scenario.safety_stop,
         options,
     );
     out.extend(start::check(inputs));
@@ -205,6 +217,8 @@ fn run_checks(
     fleet: &[FleetType],
     geometry: Option<&botsim_record::GeometryFile>,
     robots: &std::collections::HashMap<String, usize>,
+    waiting: &std::collections::HashSet<String>,
+    safety_stop: bool,
     options: &Options,
 ) -> (Vec<Finding>, Option<conflict::ConflictMap>) {
     let fleet_types: Vec<String> = fleet.iter().map(|f| f.type_name()).collect();
@@ -239,7 +253,22 @@ fn run_checks(
     };
     if let Some(m) = &map {
         out.extend(conflict::findings(lif, m));
-        out.extend(exit_block::check(lif, &types, m));
+        out.extend(exit_block::check(lif, &types, m, waiting));
+        // the place check takes the map the simulator's release uses: with the
+        // protective field when the scenario has the safety stop (its default)
+        let mut place_options = options.map_options();
+        place_options.protective_field = safety_stop;
+        let place_map = if safety_stop {
+            conflict::compute(lif, &types, &place_options)
+        } else {
+            None
+        };
+        out.extend(place_conflict::check(
+            lif,
+            &types,
+            place_map.as_ref().unwrap_or(m),
+            waiting,
+        ));
     }
     out.extend(corners::check(lif, map.as_ref()));
     if let Some(g) = geometry {

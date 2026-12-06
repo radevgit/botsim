@@ -29,7 +29,7 @@
 //! | 16 | [`reservations`] | whether watched, rules | (its result) |
 
 use botsim_dispatcher::{
-    Answer, Control, Cycle, Dispatcher, KeepClear, Purpose, Site as DispatchSite, Task,
+    Answer, Blocked, Control, Cycle, Dispatcher, KeepClear, Purpose, Site as DispatchSite, Task,
 };
 use botsim_link::device::FromLift;
 use botsim_link::ids::{ActionId, OrderId};
@@ -44,7 +44,7 @@ use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::waiting::{HeldBack, WaitReason};
 use botsim_router::load::{self, Load};
-use botsim_router::route::{Arrival, Mover, plan_path};
+use botsim_router::route::{Arrival, Mover, blocked_for_target, plan_path};
 
 use crate::changes::Changes;
 use crate::controller::{Completed, Records, Rejected, WAIT_AVERAGE_SECONDS, Weights};
@@ -263,7 +263,7 @@ pub(crate) fn carry_on<P: TrafficPolicy>(
     reads: Reads,
     writes: &mut Writes<P>,
     dispatcher: &mut dyn Dispatcher,
-    closed: &[NodeIdx],
+    closed: &Blocked,
 ) {
     for (i, known) in reads.reports.known.iter().enumerate() {
         if known.new {
@@ -272,30 +272,51 @@ pub(crate) fn carry_on<P: TrafficPolicy>(
     }
 }
 
-/// The closed stalls now (P1): what the dispatcher names from the robots as they are
-/// (see [`Dispatcher::closed_stalls`]).
+/// The blocked nodes now (P1, R3): what the dispatcher names from the robots as they are
+/// (see [`Dispatcher::blocked_nodes`]).
 pub(crate) fn closed_now<P: TrafficPolicy>(
     reads: Reads,
     writes: &Writes<P>,
     dispatcher: &dyn Dispatcher,
-) -> Vec<NodeIdx> {
+) -> Blocked {
     let robots: Vec<botsim_dispatcher::Robot> = (0..reads.reports.known.len())
         .map(|i| dispatch_view(i, reads, writes))
         .collect();
-    dispatcher.closed_stalls(&robots)
+    dispatcher.blocked_nodes(&robots, &waiting_now(reads))
 }
 
-/// The nodes a new route of the robot that stands on `own` must not pass: the nodes the
-/// policy asks to avoid, and the closed stalls of the other robots (P1).
+/// The waiting places of the keep-clear areas (W1), for the dispatcher's blocked nodes.
+fn waiting_now(reads: Reads) -> Vec<NodeIdx> {
+    reads
+        .site
+        .keep_clear
+        .as_ref()
+        .map_or_else(Vec::new, |k| k.waiting.concat())
+}
+
+/// The nodes a new route of the robot that stands on `own` must not pass, as (stalls,
+/// transit): the nodes the policy asks to avoid and the closed stalls of the other robots
+/// (P1), and the transit nodes of the other robots (R3).
 fn avoid_set(
     wish: &std::collections::HashSet<NodeIdx>,
-    closed: &[NodeIdx],
+    closed: &Blocked,
     own: Option<NodeIdx>,
-) -> std::collections::HashSet<NodeIdx> {
-    wish.iter()
+) -> (
+    std::collections::HashSet<NodeIdx>,
+    std::collections::HashSet<NodeIdx>,
+) {
+    let stalls = wish
+        .iter()
         .copied()
-        .chain(closed.iter().copied().filter(|&n| Some(n) != own))
-        .collect()
+        .chain(closed.stalls.iter().copied().filter(|&n| Some(n) != own))
+        .collect();
+    let transit = closed
+        .transit
+        .iter()
+        .copied()
+        .filter(|&n| Some(n) != own)
+        .collect();
+    (stalls, transit)
 }
 
 /// Release more of the route, or finish the job, for robot `i`.
@@ -305,7 +326,7 @@ fn carry_on_robot<P: TrafficPolicy>(
     reads: Reads,
     writes: &mut Writes<P>,
     dispatcher: &mut dyn Dispatcher,
-    closed: &[NodeIdx],
+    closed: &Blocked,
 ) {
     let elapsed = reads.reports.pace[i].elapsed;
     let robot = &reads.fixed[i];
@@ -401,10 +422,16 @@ fn carry_on_robot<P: TrafficPolicy>(
     // policy asks for nothing: it was planned before the stall was occupied
     let mut other = None;
     let own = reads.reports.node[i];
-    let through_closed = plan
-        .nodes
-        .get(rt..)
-        .is_some_and(|ns| ns.iter().any(|&n| closed.contains(&n) && Some(n) != own));
+    // a robot with no task (R3) counts only where the route passes it, not where it
+    // stops (a route may end there)
+    let through_closed = plan.nodes.get(rt..).is_some_and(|ns| {
+        ns.iter().enumerate().any(|(k, &n)| {
+            let stops = plan.actions.get(rt + k).is_none_or(|a| !a.is_empty());
+            Some(n) != own
+                && (closed.stalls.contains(&n)
+                    || (closed.transit.contains(&n) && !stops && rt + k != plan.last()))
+        })
+    });
     if answer.reroute.is_some() || through_closed {
         let wish_avoid = answer.reroute.map(|w| w.avoid).unwrap_or_default();
         let kind = &reads.site.types[robot.type_idx];
@@ -427,10 +454,11 @@ fn carry_on_robot<P: TrafficPolicy>(
             (None, true) => kind.mover_area(),
             (None, false) => kind.mover(),
         };
-        let avoid = avoid_set(&wish_avoid, closed, own);
+        let (stalls, transit) = avoid_set(&wish_avoid, closed, own);
         other = reroute(
             &reads.site.graph,
-            &avoid,
+            &stalls,
+            &transit,
             writes.lifts,
             writes.doors,
             &mover,
@@ -661,7 +689,7 @@ pub(crate) fn dispatch<P: TrafficPolicy>(
         now: reads.clock,
         elapsed,
     };
-    let closed = dispatcher.closed_stalls(&robots);
+    let closed = dispatcher.blocked_nodes(&robots, &waiting_now(reads));
     let mut orders = Orders {
         reads,
         writes,
@@ -786,8 +814,8 @@ pub(crate) fn reservations<P: TrafficPolicy>(
 struct Orders<'a, P: TrafficPolicy> {
     reads: Reads<'a>,
     writes: Writes<'a, P>,
-    /// The closed stalls of this cycle (P1).
-    closed: Vec<NodeIdx>,
+    /// The blocked nodes of this cycle (P1, R3).
+    closed: Blocked,
 }
 
 impl<P: TrafficPolicy> Orders<'_, P> {
@@ -852,10 +880,12 @@ impl<P: TrafficPolicy> Orders<'_, P> {
                 (None, true) => kind.mover_area(),
                 (None, false) => kind.mover(),
             };
-            let avoid = avoid_set(&wish.avoid, &self.closed, self.reads.reports.node[i]);
+            let (stalls, transit) =
+                avoid_set(&wish.avoid, &self.closed, self.reads.reports.node[i]);
             if let Some(other) = reroute(
                 &self.reads.site.graph,
-                &avoid,
+                &stalls,
+                &transit,
                 self.writes.lifts,
                 self.writes.doors,
                 &mover,
@@ -1355,7 +1385,8 @@ fn loaded_cost<P: TrafficPolicy>(
 #[allow(clippy::too_many_arguments)]
 fn reroute(
     graph: &Graph,
-    blocked: &std::collections::HashSet<NodeIdx>,
+    stalls: &std::collections::HashSet<NodeIdx>,
+    transit: &std::collections::HashSet<NodeIdx>,
     lifts: &LiftDesk,
     doors: &DoorDesk,
     mover: &Mover,
@@ -1385,7 +1416,8 @@ fn reroute(
             continue; // not a place the job needs to stop at
         }
         let target = plan.nodes[j];
-        for e in plan_path(graph, mover, arrival, here, target, blocked, special)? {
+        let blocked = blocked_for_target(stalls, transit, target);
+        for e in plan_path(graph, mover, arrival, here, target, &blocked, special)? {
             edges.push(e);
             nodes.push(graph.edges[e].end);
             actions.push(Vec::new());
@@ -1496,8 +1528,19 @@ mod tests {
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
         let plan = route_abdf(&g);
-        let other = reroute(&g, &blocked, &lifts, &doors, &routing.mover(), 0, &plan, 0)
-            .expect("a way round B");
+        let none = std::collections::HashSet::new();
+        let other = reroute(
+            &g,
+            &blocked,
+            &none,
+            &lifts,
+            &doors,
+            &routing.mover(),
+            0,
+            &plan,
+            0,
+        )
+        .expect("a way round B");
         let ids: Vec<&str> = other
             .nodes
             .iter()
@@ -1515,6 +1558,20 @@ mod tests {
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
         let plan = route_abdf(&g);
-        assert!(reroute(&g, &blocked, &lifts, &doors, &routing.mover(), 0, &plan, 0).is_none());
+        let none = std::collections::HashSet::new();
+        assert!(
+            reroute(
+                &g,
+                &blocked,
+                &none,
+                &lifts,
+                &doors,
+                &routing.mover(),
+                0,
+                &plan,
+                0
+            )
+            .is_none()
+        );
     }
 }

@@ -34,8 +34,8 @@ use botsim_router::lift::{route_through_waiting, route_through_waiting_avoiding}
 use botsim_router::route::{Arrival, Mover, distances_to, distances_to_any};
 
 use crate::{
-    Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot, Site,
-    Task, TypeEnergy, Work,
+    Answer, Blocked, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot,
+    Site, Task, TypeEnergy, Work,
 };
 
 /// What the dispatcher remembers of a robot.
@@ -87,9 +87,9 @@ pub struct BaselineDispatcher {
     parking_nodes: Vec<NodeIdx>,
     /// Parking place → the robot that is on its way there.
     parking_targets: BTreeMap<NodeIdx, usize>,
-    /// The closed stalls of this cycle (P1): the stall nodes that a robot with no task
-    /// stands on; no other route passes them. Set by `dispatch`.
-    closed: Vec<NodeIdx>,
+    /// The blocked nodes of this cycle (P1, R3): the stall nodes and the transit nodes
+    /// where a robot with no task stands; no other route passes them. Set by `dispatch`.
+    closed: Blocked,
     /// Trips to a parking place started so far (also the id of the stand-in jobs).
     park_trips: usize,
     /// How often a robot without a job got no parking place.
@@ -481,7 +481,21 @@ impl BaselineDispatcher {
         };
         let answer = control.give(i, task);
         self.settle(i, Purpose::Charge, answer);
+        if answer == Answer::Taken {
+            self.left_idle(Some(node));
+        }
         answer != Answer::Invalid
+    }
+
+    /// A robot that has been given a task (taken) no longer stands idle: its node stops
+    /// being a transit block (R3) for the rest of this dispatch. A refused or invalid
+    /// task leaves the robot as it was.
+    fn left_idle(&mut self, node: Option<NodeIdx>) {
+        if let Some(n) = node
+            && let Some(p) = self.closed.transit.iter().position(|&t| t == n)
+        {
+            self.closed.transit.remove(p);
+        }
     }
 
     /// Note what became of a task given to robot `i`.
@@ -684,6 +698,9 @@ impl BaselineDispatcher {
                     }
                 }
                 self.settle(c.robot, Purpose::Job, answer);
+                if answer == Answer::Taken {
+                    self.left_idle(robots[c.robot].node);
+                }
             }
         }
         self.pending = waiting;
@@ -887,6 +904,9 @@ impl BaselineDispatcher {
             };
             let answer = control.give(i, task);
             self.settle(i, Purpose::Park, answer);
+            if answer == Answer::Taken {
+                self.left_idle(Some(node));
+            }
             if zone && matches!(answer, Answer::Taken) {
                 self.waited.insert(i);
                 self.keep_clear_trips += 1;
@@ -957,17 +977,35 @@ impl Dispatcher for BaselineDispatcher {
         }
     }
 
-    fn closed_stalls(&self, robots: &[Robot]) -> Vec<NodeIdx> {
-        robots
+    /// The blocked nodes (P1, R3). A robot with no task (`Work::None`) stands still until
+    /// it is given one, so the node it stands on is blocked for every other route: a
+    /// stall (parking place or charger) as well as the transit nodes of the layout (lanes,
+    /// bays). The waiting places are blocked as transit too. A route may end on a transit
+    /// node, not on a stall.
+    fn blocked_nodes(&self, robots: &[Robot], waiting: &[NodeIdx]) -> Blocked {
+        let idle: Vec<NodeIdx> = robots
             .iter()
             .filter(|r| r.work == Work::None)
             .filter_map(|r| r.node)
+            .collect();
+        let stalls: Vec<NodeIdx> = idle
+            .iter()
+            .copied()
             .filter(|n| self.parking_nodes.contains(n) || self.charger_nodes.contains(n))
-            .collect()
+            .collect();
+        let transit = idle
+            .iter()
+            .copied()
+            .filter(|n| !stalls.contains(n))
+            .chain(waiting.iter().copied())
+            .collect();
+        Blocked { stalls, transit }
     }
 
     fn dispatch(&mut self, site: &Site, robots: &[Robot], cycle: Cycle, control: &mut dyn Control) {
-        self.closed = self.closed_stalls(robots);
+        let keep = control.keep_clear();
+        let waiting: Vec<NodeIdx> = keep.as_ref().map_or_else(Vec::new, |k| k.waiting.concat());
+        self.closed = self.blocked_nodes(robots, &waiting);
         // free robots with the node they stand on
         let mut free: Vec<(usize, NodeIdx)> = (0..robots.len().min(self.robots.len()))
             .filter(|&i| robots[i].work == Work::None)
@@ -987,7 +1025,6 @@ impl Dispatcher for BaselineDispatcher {
         }
 
         // the keep-clear areas (W1), and the free robots in them, before the charge step
-        let keep = control.keep_clear();
         let in_area: Vec<(usize, NodeIdx, usize)> = match &keep {
             Some(keep) => free
                 .iter()
@@ -1149,7 +1186,7 @@ fn route(
     to: NodeIdx,
     area: bool,
     control: &dyn Control,
-    closed: &[NodeIdx],
+    closed: &Blocked,
 ) -> Option<Vec<EdgeIdx>> {
     let kind = &site.types[robot.type_idx];
     let loaded = if area {
@@ -1162,7 +1199,7 @@ fn route(
         (None, true) => kind.mover_area(),
         (None, false) => kind.mover(),
     };
-    let blocked = closed_for(robot, closed);
+    let (stalls, transit) = closed_for(robot, closed);
     route_through_waiting_avoiding(
         site.graph,
         &mover,
@@ -1170,18 +1207,27 @@ fn route(
         heading(robot),
         from,
         to,
-        &blocked,
+        &stalls,
+        &transit,
     )
 }
 
-/// The closed stalls a route of `robot` must not enter: all of them but the one it
-/// stands on (P1).
-fn closed_for(robot: &Robot, closed: &[NodeIdx]) -> HashSet<NodeIdx> {
-    closed
+/// The blocked nodes a route of `robot` must not enter, as (stalls, transit): all of
+/// them but the one it stands on (P1, R3).
+fn closed_for(robot: &Robot, closed: &Blocked) -> (HashSet<NodeIdx>, HashSet<NodeIdx>) {
+    let stalls = closed
+        .stalls
         .iter()
         .copied()
         .filter(|&n| Some(n) != robot.node)
-        .collect()
+        .collect();
+    let transit = closed
+        .transit
+        .iter()
+        .copied()
+        .filter(|&n| Some(n) != robot.node)
+        .collect();
+    (stalls, transit)
 }
 
 /// The task of `job` for candidate `c`: to the pickup, then to the drop; `None` if
@@ -1192,7 +1238,7 @@ fn job_task(
     c: &Candidate,
     job: Job,
     control: &dyn Control,
-    closed: &[NodeIdx],
+    closed: &Blocked,
 ) -> Option<Task> {
     let kind = &site.types[robot.type_idx];
     let loaded = control.route_cost(c.robot);
@@ -1216,9 +1262,11 @@ fn job_task(
         Some(e) => Arrival::Edge(e),
         None => heading(robot),
     };
-    let blocked = closed_for(robot, closed);
+    let (stalls, transit) = closed_for(robot, closed);
     let path = |from, arrival, to, mover: &Mover| {
-        route_through_waiting_avoiding(site.graph, mover, site.rides, arrival, from, to, &blocked)
+        route_through_waiting_avoiding(
+            site.graph, mover, site.rides, arrival, from, to, &stalls, &transit,
+        )
     };
     let to_pickup = if pickup_in_area { &plain } else { &with_areas };
     let to_drop = if pickup_in_area || drop_in_area {

@@ -3,7 +3,6 @@
 
 use botsim::connect;
 use botsim::connect::Connected as Controller;
-use botsim_baseline::baseline_policy::REROUTE_AFTER_SECONDS;
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
 use botsim_model::robot::RobotId;
@@ -100,8 +99,10 @@ fn run(w: &mut World, c: &mut Controller, jobs: Vec<Job>, seconds: f64) -> Vec<(
 }
 
 #[test]
-fn a_robot_held_up_by_an_idle_robot_goes_round_it_after_the_timeout() {
-    // R-1 on A must go to D by B and C; R-2 stands idle on B for ever
+fn a_route_goes_round_an_idle_robot_from_the_start() {
+    // R-1 on A must go to D by B and C; R-2 stands idle on B for ever. A route may not
+    // pass a robot that stands idle (R3), so R-1 is planned by C at once: no wait, no
+    // re-route
     let g = streets(false, true);
     let j = job(&g, 1, "A", "D");
     let mut w = world(g, &["A", "B"]);
@@ -109,10 +110,7 @@ fn a_robot_held_up_by_an_idle_robot_goes_round_it_after_the_timeout() {
     let done = run(&mut w, &mut c, vec![j], 120.0);
 
     assert_eq!(done.len(), 1, "the job is done");
-    assert_eq!(c.reroutes(), 1);
-    // it had to wait for the timeout first (the pick takes 5 s, the wait counts
-    // from the end of it)
-    assert!(done[0].1 > 5.0 + REROUTE_AFTER_SECONDS, "{done:?}");
+    assert_eq!(c.reroutes(), 0, "the route never passed B");
     // R-1 ended on D, R-2 never moved
     let p = w.pose(&id(1)).unwrap();
     assert_eq!((p.x, p.y), (15.0, 0.0));
@@ -135,8 +133,9 @@ fn a_short_wait_is_not_re_routed() {
 }
 
 #[test]
-fn without_another_way_the_robot_keeps_waiting() {
-    // no way round: the robot stays, nothing breaks, nothing is "re-routed"
+fn without_another_way_the_job_waits() {
+    // no way round: no route passes the idle robot (R3), so the job is not given out;
+    // nothing breaks, nothing is "re-routed"
     let g = streets(false, false);
     let j = job(&g, 1, "A", "D");
     let mut w = world(g, &["A", "B"]);
@@ -144,7 +143,7 @@ fn without_another_way_the_robot_keeps_waiting() {
     let done = run(&mut w, &mut c, vec![j], 90.0);
     assert!(done.is_empty());
     assert_eq!(c.reroutes(), 0);
-    assert_eq!(c.busy(), 1);
+    assert_eq!(c.busy(), 0);
     assert!(w.collisions().is_empty());
 }
 

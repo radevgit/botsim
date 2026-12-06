@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 
-use crate::route::{Arrival, Mover, plan_path};
+use crate::route::{Arrival, Mover, blocked_for_target, plan_path};
 
 /// The cheapest route from `from` to `to`, planned **through the waiting node** of
 /// every lift entrance it uses that has one: to the waiting node, from there to the
@@ -31,11 +31,13 @@ pub fn route_through_waiting(
     from: NodeIdx,
     to: NodeIdx,
 ) -> Option<Vec<EdgeIdx>> {
-    route_through_waiting_avoiding(graph, mover, rides, arrival, from, to, &HashSet::new())
+    let none = HashSet::new();
+    route_through_waiting_avoiding(graph, mover, rides, arrival, from, to, &none, &none)
 }
 
-/// [`route_through_waiting`] that does not enter a node in `blocked` (as
-/// [`plan_path`]): the way round a closed stall (P1).
+/// [`route_through_waiting`] that does not enter a node in `stalls` (P1), nor a node in
+/// `transit` (R3) unless it is the target of the leg (see [`blocked_for_target`]): the
+/// way round closed stalls and robots that stand idle.
 #[allow(clippy::too_many_arguments)]
 pub fn route_through_waiting_avoiding(
     graph: &Graph,
@@ -44,10 +46,12 @@ pub fn route_through_waiting_avoiding(
     arrival: Arrival,
     from: NodeIdx,
     to: NodeIdx,
-    blocked: &HashSet<NodeIdx>,
+    stalls: &HashSet<NodeIdx>,
+    transit: &HashSet<NodeIdx>,
 ) -> Option<Vec<EdgeIdx>> {
     let path_of = |a: NodeIdx, arrival: Arrival, b: NodeIdx| {
-        plan_path(graph, mover, arrival, a, b, blocked, |_| false)
+        let blocked = blocked_for_target(stalls, transit, b);
+        plan_path(graph, mover, arrival, a, b, &blocked, |_| false)
     };
     let path = path_of(from, arrival, to)?;
     let mut nodes = vec![from];
@@ -77,7 +81,8 @@ pub fn route_through_waiting_avoiding(
             Arrival::Edge(e),
             b,
             to,
-            blocked,
+            stalls,
+            transit,
         )?);
         return Some(edges);
     }

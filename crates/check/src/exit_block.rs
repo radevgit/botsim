@@ -28,6 +28,7 @@ use vdma_lif::{Layout, Lif};
 
 use crate::conflict::ConflictMap;
 use crate::finding::{Finding, Level};
+use crate::place_conflict;
 use crate::places::LayoutIndex;
 use crate::reach::{self, Analysis, TypeRef};
 
@@ -403,9 +404,19 @@ pub fn cases(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Case> {
     out
 }
 
-/// One warning per layout and pair of types: the places a waiting robot can block.
-pub fn check(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Finding> {
+/// One finding per layout and pair of types: the places a waiting robot can block. An
+/// error if one of the places is a waiting bay (`waiting`: the `wait_nodes` of the
+/// scenario) or a stall (a station of type parking or charger); otherwise a warning.
+pub fn check(
+    lif: &Lif,
+    types: &[TypeRef],
+    map: &ConflictMap,
+    waiting: &HashSet<String>,
+) -> Vec<Finding> {
     let all = cases(lif, types, map);
+    let labels: HashMap<String, String> = place_conflict::place_labels(lif, waiting)
+        .into_iter()
+        .collect();
     let mut pairs: Vec<(&str, &str)> = Vec::new();
     for c in &all {
         let pair = (c.type_place.as_str(), c.type_wait.as_str());
@@ -416,13 +427,19 @@ pub fn check(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Finding> {
     let mut out = Vec::new();
     for pair in pairs {
         for layout in lif.origins.iter().flat_map(|o| &o.layouts) {
-            report(layout, pair, &all, &mut out);
+            report(layout, pair, &all, &labels, &mut out);
         }
     }
     out
 }
 
-fn report(layout: &Layout, pair: (&str, &str), all: &[Case], out: &mut Vec<Finding>) {
+fn report(
+    layout: &Layout,
+    pair: (&str, &str),
+    all: &[Case],
+    labels: &HashMap<String, String>,
+    out: &mut Vec<Finding>,
+) {
     let here: HashSet<&str> = layout.nodes.iter().map(|n| n.node_id.as_str()).collect();
     let mine: Vec<(&Case, Vec<&str>)> = all
         .iter()
@@ -466,16 +483,30 @@ fn report(layout: &Layout, pair: (&str, &str), all: &[Case], out: &mut Vec<Findi
     } else {
         String::new()
     };
+    // every place by name: a waiting bay, a stall or a charger, or a plain node
+    let mut listed: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for (c, _) in &mine {
+        if seen.insert(c.place.as_str()) {
+            listed.push(match labels.get(&c.place) {
+                Some(label) => format!("{} ({label})", c.place),
+                None => c.place.clone(),
+            });
+        }
+    }
+    let stall = mine.iter().any(|(c, _)| labels.contains_key(&c.place));
+    let level = if stall { Level::Error } else { Level::Warning };
     let idx = LayoutIndex::new(layout);
     out.push(
         Finding::new(
-            Level::Warning,
+            level,
             CHECK,
             format!(
-                "{} place(s) whose only way out a waiting robot can block ({count} (place, node) case(s)): a robot of {} on the place and one of {} waiting for it, then neither can move; first: {name} blocked from {named}{more}, way out {} to {} ({} node(s))",
+                "{} place(s) whose only way out a waiting robot can block ({count} (place, node) case(s)): a robot of {} on the place and one of {} waiting for it, then neither can move; places: {}; first: {name} blocked from {named}{more}, way out {} to {} ({} node(s))",
                 mine.len(),
                 pair.0,
                 pair.1,
+                listed.join(", "),
                 first.way.first().map_or("", String::as_str),
                 first.way.last().map_or("", String::as_str),
                 first.way.len(),
@@ -576,13 +607,25 @@ mod tests {
         // far down the way: in it, but a robot there is not waiting for the place
         assert!(!blocker("N0051").expect("N0051").waiting);
 
-        let f = check(&lif, &types, &map);
+        let f = check(&lif, &types, &map, &HashSet::new());
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].level, Level::Warning);
         assert!(f[0].ids.contains(&"N0053".to_string()) && f[0].ids.contains(&"N0049".to_string()));
         assert!(!f[0].ids.contains(&"N0051".to_string()));
         assert!(f[0].places.iter().all(|p| p.kind == PlaceKind::Node));
         assert!(f[0].text.contains("station D001"), "{}", f[0].text);
+        assert!(f[0].text.contains("places: N0053;"), "{}", f[0].text);
+
+        // the same place as a waiting bay: an error, and the bay is named in the places
+        let bay: HashSet<String> = ["N0053".to_string()].into_iter().collect();
+        let f = check(&lif, &types, &map, &bay);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].level, Level::Error);
+        assert!(
+            f[0].text.contains("places: N0053 (waiting bay);"),
+            "{}",
+            f[0].text
+        );
     }
 
     #[test]

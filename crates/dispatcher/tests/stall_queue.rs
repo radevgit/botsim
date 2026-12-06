@@ -16,16 +16,24 @@ const W: NodeIdx = 0;
 const D: NodeIdx = 1;
 const A: NodeIdx = 2;
 const X: NodeIdx = 3;
+/// A branch off D, 5 m: nearer to X than W is, and off the way from W (R3: a robot
+/// standing on a route blocks it).
+const B: NodeIdx = 4;
 
 /// W – D – A – X, 10 m each, two-way, with a station of `kind` on X.
 fn road(kind: &str) -> Graph {
-    let nodes = [
+    road_with_branch(kind, false)
+}
+
+/// [`road`], with the branch B off D if `branch`.
+fn road_with_branch(kind: &str, branch: bool) -> Graph {
+    let mut nodes = vec![
         ("W", 0.0, 0.0),
         ("D", 10.0, 0.0),
         ("A", 20.0, 0.0),
         ("X", 30.0, 0.0),
     ];
-    let edges = [
+    let mut edges = vec![
         ("W", "D"),
         ("D", "W"),
         ("D", "A"),
@@ -33,6 +41,10 @@ fn road(kind: &str) -> Graph {
         ("A", "X"),
         ("X", "A"),
     ];
+    if branch {
+        nodes.push(("B", 10.0, 5.0));
+        edges.extend([("B", "D"), ("D", "B")]);
+    }
     let mut g = graph(&nodes, &edges);
     g.stations.push(GraphStation {
         id: "S".into(),
@@ -55,19 +67,21 @@ fn dock() -> Vec<Area> {
 
 #[test]
 fn the_robot_idle_off_a_stall_longest_gets_the_freed_stall_first() {
-    let g = road("parking");
+    // robot 1 sits on the branch B, not on the way of robot 0 (an idle robot on a route
+    // blocks it, R3), and is nearer to X (25 m) than robot 0 (30 m)
+    let g = road_with_branch("parking", true);
     let mut rig = Rig::with_kinematics(g.clone(), 2, Kinematics::Omnidirectional);
     // the stall is held while the robots wait for it
     rig.script.held.insert(X, 99);
-    // robot 0 at W is idle from the first dispatch; robot 1 at A is busy, then idle later
+    // robot 0 at W is idle from the first dispatch; robot 1 at B is busy, then idle later
     for _ in 0..3 {
-        rig.dispatch(&[at(W), busy(A)]);
+        rig.dispatch(&[at(W), busy(B)]);
     }
-    rig.dispatch(&[at(W), at(A)]);
+    rig.dispatch(&[at(W), at(B)]);
     assert!(rig.script.given.is_empty(), "the stall is held");
-    // the stall is free: robot 0 (idle longer, 30 m away) before robot 1 (10 m away)
+    // the stall is free: robot 0 (idle longer, 30 m away) before robot 1 (25 m away)
     rig.script.held.remove(&X);
-    rig.dispatch(&[at(W), at(A)]);
+    rig.dispatch(&[at(W), at(B)]);
     assert_eq!(rig.script.summary(&g), vec![(0, Purpose::Park, X)]);
 }
 

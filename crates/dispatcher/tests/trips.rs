@@ -166,7 +166,8 @@ fn a_low_robot_with_no_free_charger_gets_no_job_and_no_order_again_and_again() {
 #[test]
 fn a_zero_percent_robot_off_a_charger_holds_none_for_a_low_robot() {
     let mut rig = charging(&[("charger", E)], 2);
-    rig.dispatch(&[low(D, 0.0), low(A, 20.0)]);
+    // (off the way from A: an idle robot on the route would block it, R3)
+    rig.dispatch(&[low(X, 0.0), low(A, 20.0)]);
     assert_eq!(rig.script.summary(&rig.graph), [(1, Purpose::Charge, E)]);
 }
 
@@ -212,7 +213,9 @@ fn a_refused_charging_trip_counts_and_frees_the_charger() {
 fn a_charging_trip_the_controller_cannot_give_leaves_the_charger_free() {
     let mut rig = charging(&[("charger", E)], 2);
     rig.script.invalid.insert(0);
-    rig.dispatch(&[low(D, 20.0), low(A, 20.0)]);
+    // (the first robot is off the way from A, where an idle robot on the route would
+    // block the second, R3)
+    rig.dispatch(&[low(X, 20.0), low(A, 20.0)]);
     assert_eq!(
         rig.script.summary(&rig.graph),
         [(0, Purpose::Charge, E), (1, Purpose::Charge, E)]

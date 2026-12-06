@@ -214,6 +214,16 @@ pub struct KeepClear {
     pub waiting: Vec<Vec<NodeIdx>>,
 }
 
+/// The nodes no route of another robot may pass now. `stalls`: the parking places and
+/// chargers where a robot with no task stands (P1); no route passes them, not even as
+/// its target. `transit`: the nodes where a robot with no task stands, and the waiting
+/// places (R3); a route may only end there, not pass through.
+#[derive(Debug, Clone, Default)]
+pub struct Blocked {
+    pub stalls: Vec<NodeIdx>,
+    pub transit: Vec<NodeIdx>,
+}
+
 /// What a dispatcher may ask and decide, implemented by the controller that calls
 /// [`Dispatcher::dispatch`].
 ///
@@ -301,11 +311,10 @@ pub trait Dispatcher: Debug {
     /// Give tasks to the robots, one at a time, through `control`.
     fn dispatch(&mut self, site: &Site, robots: &[Robot], cycle: Cycle, control: &mut dyn Control);
 
-    /// The closed stalls now (P1): the nodes of parking places and chargers that a
-    /// robot with no task stands on (parked, or charging). No route of another robot
-    /// may pass them. By default none.
-    fn closed_stalls(&self, _robots: &[Robot]) -> Vec<NodeIdx> {
-        Vec::new()
+    /// The blocked nodes now (P1, R3): see [`Blocked`]. `waiting`: the waiting places of
+    /// the keep-clear areas. By default none.
+    fn blocked_nodes(&self, _robots: &[Robot], _waiting: &[NodeIdx]) -> Blocked {
+        Blocked::default()
     }
 
     /// The figures so far.
