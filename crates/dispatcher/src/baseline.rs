@@ -100,9 +100,13 @@ pub struct BaselineDispatcher {
     /// Cycles so far (counted at the start of `charge`); a refusal is kept for
     /// `REFUSAL_CYCLES` of them (I1).
     cycle_no: u64,
-    /// Robots that stand at a waiting place they were sent to (W1); the parking step
-    /// leaves them there until they get a task.
+    /// Robots that stand at a waiting place they were sent to (W1); they stay there until
+    /// they get a task or a parking place (the parking step takes them, see [`park`]).
     waited: BTreeSet<usize>,
+    /// Since when each robot has been idle off a parking place: set when the robot is
+    /// free and not on a stall, cleared when it stands on a stall or gets a job (the stall
+    /// queue, see [`BaselineDispatcher::send_to`]).
+    idle_since: BTreeMap<usize, Millis>,
     /// Robots in a keep-clear area that were counted as finding no waiting place; reset
     /// when they get a task (W1).
     no_waiting: BTreeSet<usize>,
@@ -491,9 +495,9 @@ impl BaselineDispatcher {
                     }
                 }
                 self.no_waiting.remove(&i);
-                if purpose != Purpose::Park {
-                    self.waited.remove(&i);
-                }
+                // a robot that takes any trip leaves its waiting place (a W1 trip sets it
+                // again, after this, in `send_to`)
+                self.waited.remove(&i);
             }
             Answer::Refused => self.given_up(i, purpose),
             // nothing happened: only take back the place it was to go to
@@ -702,12 +706,29 @@ impl BaselineDispatcher {
         if self.parking_nodes.is_empty() {
             return;
         }
+        // the stall queue: a robot that is free and not on a stall has been idle since the
+        // first step it was seen; a robot on a stall, or one that is neither free nor on
+        // its way to a parking place, starts again
+        let idle_ids: BTreeSet<usize> = idle.iter().map(|&(i, _)| i).collect();
+        self.idle_since.retain(|i, _| {
+            idle_ids.contains(i)
+                || robots
+                    .get(*i)
+                    .is_some_and(|r| matches!(r.work, Work::Parking { .. }))
+        });
+        for &(i, node) in idle {
+            if self.parking_nodes.contains(&node) {
+                self.idle_since.remove(&i);
+            } else {
+                self.idle_since.entry(i).or_insert(now);
+            }
+        }
+        // a robot at a waiting place (W1) may take a parking place too
         let waiting: Vec<(usize, NodeIdx)> = idle
             .iter()
             .filter(|&&(i, node)| {
                 !self.parking_nodes.contains(&node)
                     && !self.robots.get(i).is_some_and(|m| m.park_refused)
-                    && !self.waited.contains(&i)
             })
             .copied()
             .collect();
@@ -736,7 +757,7 @@ impl BaselineDispatcher {
         keep: &KeepClear,
         now: Millis,
         control: &mut dyn Control,
-    ) {
+    ) -> Vec<usize> {
         let low = self.charge_policy.map(|p| p.low);
         let mut by_area: Vec<Vec<(usize, NodeIdx)>> = vec![Vec::new(); keep.waiting.len()];
         for &(i, node, area) in in_area {
@@ -752,22 +773,33 @@ impl BaselineDispatcher {
                 list.push((i, node));
             }
         }
+        // the robots sent to a waiting place this step
+        let mut sent = Vec::new();
         for (area, list) in by_area.into_iter().enumerate() {
             if list.is_empty() {
                 continue;
             }
-            // a parking place is not a waiting place
+            // a parking place or a charger is not a waiting place (nor a closed stall, which
+            // is one of them)
             let places: Vec<NodeIdx> = keep.waiting[area]
                 .iter()
                 .copied()
-                .filter(|p| !self.parking_nodes.contains(p))
+                .filter(|p| !self.parking_nodes.contains(p) && !self.charger_nodes.contains(p))
                 .collect();
-            for i in self.send_to(site, robots, list, &places, now, control, true) {
+            let asked: Vec<usize> = list.iter().map(|&(i, _)| i).collect();
+            let left = self.send_to(site, robots, list, &places, now, control, true);
+            for i in asked {
+                if !left.contains(&i) {
+                    sent.push(i);
+                }
+            }
+            for i in left {
                 if self.no_waiting.insert(i) {
                     self.no_free_waiting += 1;
                 }
             }
         }
+        sent
     }
 
     /// Send the robots of `waiting` (each with the node it stands on) to the free `places`,
@@ -793,9 +825,17 @@ impl BaselineDispatcher {
         // (robot, place) pairs for which no route was found
         let mut no_route: Vec<(usize, NodeIdx)> = Vec::new();
         loop {
-            let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index, place)
+            // the key of a pair: the stall queue (A) for the parking trips (not W1) puts first
+            // the robot that has been idle off a stall longest, then the shortest route; the
+            // other trips take the shortest route alone
+            let mut best: Option<((i64, f64), usize, NodeIdx)> = None; // (key, index, place)
             for (k, &(i, node)) in waiting.iter().enumerate() {
                 let t = robots[i].type_idx;
+                let since = if zone {
+                    0
+                } else {
+                    self.idle_since.get(&i).map_or(i64::MAX, |m| m.0)
+                };
                 for &p in places {
                     if occupied.contains(&p)
                         || control.node_holder(p).is_some()
@@ -807,8 +847,8 @@ impl BaselineDispatcher {
                     let d = dist.entry((t, p)).or_insert_with(|| {
                         distances_to(site.graph, &site.types[t].into, &site.types[t].cost, p)
                     })[node];
-                    if d.is_finite() && best.is_none_or(|(b, _, _)| d < b) {
-                        best = Some((d, k, p));
+                    if d.is_finite() && best.is_none_or(|(b, _, _)| (since, d) < b) {
+                        best = Some(((since, d), k, p));
                     }
                 }
             }
@@ -983,8 +1023,8 @@ impl Dispatcher for BaselineDispatcher {
         self.assign_jobs(site, robots, &mut candidates, cycle, control);
 
         // W1: the robots in a keep-clear area that got no job go to a waiting place
-        if let Some(keep) = &keep {
-            self.clear_areas(
+        let sent: Vec<usize> = match &keep {
+            Some(keep) => self.clear_areas(
                 site,
                 robots,
                 &in_area,
@@ -992,13 +1032,15 @@ impl Dispatcher for BaselineDispatcher {
                 keep,
                 cycle.now,
                 control,
-            );
-        }
+            ),
+            None => Vec::new(),
+        };
 
-        // the free robots that got nothing go to a parking place (U13)
+        // the free robots that got nothing go to a parking place (U13); a robot sent to a
+        // waiting place this step has its trip already
         let idle: Vec<(usize, NodeIdx)> = candidates
             .iter()
-            .filter(|c| !c.parking)
+            .filter(|c| !c.parking && !sent.contains(&c.robot))
             .map(|c| (c.robot, c.from))
             .collect();
         self.park(site, robots, &idle, cycle.now, control);
@@ -1020,6 +1062,8 @@ impl Dispatcher for BaselineDispatcher {
 
     fn checksum(&self, mut hasher: &mut dyn Hasher) {
         let BaselineDispatcher {
+            // (the idle times are kept out of the checksum: they only order the trips)
+            idle_since: _,
             pending,
             robots,
             unserviceable,
