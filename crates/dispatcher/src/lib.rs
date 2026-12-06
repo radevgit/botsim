@@ -301,6 +301,13 @@ pub trait Dispatcher: Debug {
     /// Give tasks to the robots, one at a time, through `control`.
     fn dispatch(&mut self, site: &Site, robots: &[Robot], cycle: Cycle, control: &mut dyn Control);
 
+    /// The closed stalls now (P1): the nodes of parking places and chargers that a
+    /// robot with no task stands on (parked, or charging). No route of another robot
+    /// may pass them. By default none.
+    fn closed_stalls(&self, _robots: &[Robot]) -> Vec<NodeIdx> {
+        Vec::new()
+    }
+
     /// The figures so far.
     fn counts(&self) -> Counts;
 

@@ -295,6 +295,8 @@ fn run(options: &Options) -> Result<String, String> {
             world
                 .set_observer_at(Box::new(recorder), options.record_interval)
                 .map_err(|e| e.to_string())?;
+            // the recording starts at time 0, before the first step (P1, item 3)
+            world.observe_now();
             Some((file, handle))
         }
         None => None,

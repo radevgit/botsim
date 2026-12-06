@@ -31,9 +31,23 @@ pub fn route_through_waiting(
     from: NodeIdx,
     to: NodeIdx,
 ) -> Option<Vec<EdgeIdx>> {
-    let none = HashSet::new();
+    route_through_waiting_avoiding(graph, mover, rides, arrival, from, to, &HashSet::new())
+}
+
+/// [`route_through_waiting`] that does not enter a node in `blocked` (as
+/// [`plan_path`]): the way round a closed stall (P1).
+#[allow(clippy::too_many_arguments)]
+pub fn route_through_waiting_avoiding(
+    graph: &Graph,
+    mover: &Mover,
+    rides: &HashMap<EdgeIdx, Option<NodeIdx>>,
+    arrival: Arrival,
+    from: NodeIdx,
+    to: NodeIdx,
+    blocked: &HashSet<NodeIdx>,
+) -> Option<Vec<EdgeIdx>> {
     let path_of = |a: NodeIdx, arrival: Arrival, b: NodeIdx| {
-        plan_path(graph, mover, arrival, a, b, &none, |_| false)
+        plan_path(graph, mover, arrival, a, b, blocked, |_| false)
     };
     let path = path_of(from, arrival, to)?;
     let mut nodes = vec![from];
@@ -56,13 +70,14 @@ pub fn route_through_waiting(
         };
         let mut edges = before;
         edges.push(e);
-        edges.extend(route_through_waiting(
+        edges.extend(route_through_waiting_avoiding(
             graph,
             mover,
             rides,
             Arrival::Edge(e),
             b,
             to,
+            blocked,
         )?);
         return Some(edges);
     }

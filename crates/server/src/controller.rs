@@ -541,7 +541,8 @@ impl<P: TrafficPolicy> Controller<P> {
         pipeline::rules_cycle_start(&fleet, &mut self.policy); // 6
 
         let (reads, mut writes, dispatcher) = self.parts(now, &mut out);
-        pipeline::carry_on(reads, &mut writes, dispatcher); // 7
+        let closed = pipeline::closed_now(reads, &writes, dispatcher);
+        pipeline::carry_on(reads, &mut writes, dispatcher, &closed); // 7
 
         pipeline::stop_charging(
             now,

@@ -613,29 +613,41 @@ impl World {
     /// second call replaces the first observer. For big runs use
     /// [`World::set_observer_at`].
     pub fn set_observer(&mut self, observer: Box<dyn Observer>) {
-        // (the time step is a valid interval, so this cannot fail; if it did, no
-        // observer would be attached)
-        let _ = self.set_observer_at(observer, self.dt);
+        self.attach(observer, self.dt);
     }
 
     /// Like [`World::set_observer`], but the observer gets a snapshot only every
     /// `interval_seconds` of simulated time, like the frame rate of a game: 0.5
     /// is two snapshots per simulated second. The interval is rounded to whole
     /// steps and is at least one step. The first snapshot comes after the first
-    /// interval. What happens between two snapshots (a short overlap, a short
+    /// interval (see [`World::observe_now`] for a snapshot at time 0). What happens between two snapshots (a short overlap, a short
     /// stop) is not seen by the observer; the world still counts it.
     pub fn set_observer_at(
         &mut self,
-        mut observer: Box<dyn Observer>,
+        observer: Box<dyn Observer>,
         interval_seconds: f64,
     ) -> Result<(), WorldError> {
         if !(interval_seconds.is_finite() && interval_seconds > 0.0) {
             return Err(WorldError::BadObserverInterval(interval_seconds));
         }
+        self.attach(observer, interval_seconds);
+        Ok(())
+    }
+
+    /// Give the observer the snapshot of the current tick now, as an interval
+    /// snapshot would be given (tick 0 always is one). A recording calls it once before
+    /// the first step, so that it starts at time 0 (P1, item 3). Read-only, as the
+    /// other snapshots are.
+    pub fn observe_now(&mut self) {
+        self.notify_observer();
+    }
+
+    /// Give the observer the layout and make it the observer, with a snapshot every
+    /// `interval_seconds` (the interval already checked).
+    fn attach(&mut self, mut observer: Box<dyn Observer>, interval_seconds: f64) {
         observer.on_layout(&self.graph);
         self.observer = Some(observer);
         self.observer_every = ((interval_seconds / self.dt).round() as u64).max(1);
-        Ok(())
     }
 
     /// Is an observer attached? (A controller can skip preparing data for it.)

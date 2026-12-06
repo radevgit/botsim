@@ -263,12 +263,39 @@ pub(crate) fn carry_on<P: TrafficPolicy>(
     reads: Reads,
     writes: &mut Writes<P>,
     dispatcher: &mut dyn Dispatcher,
+    closed: &[NodeIdx],
 ) {
     for (i, known) in reads.reports.known.iter().enumerate() {
         if known.new {
-            carry_on_robot(i, &known.report.state, reads, writes, dispatcher);
+            carry_on_robot(i, &known.report.state, reads, writes, dispatcher, closed);
         }
     }
+}
+
+/// The closed stalls now (P1): what the dispatcher names from the robots as they are
+/// (see [`Dispatcher::closed_stalls`]).
+pub(crate) fn closed_now<P: TrafficPolicy>(
+    reads: Reads,
+    writes: &Writes<P>,
+    dispatcher: &dyn Dispatcher,
+) -> Vec<NodeIdx> {
+    let robots: Vec<botsim_dispatcher::Robot> = (0..reads.reports.known.len())
+        .map(|i| dispatch_view(i, reads, writes))
+        .collect();
+    dispatcher.closed_stalls(&robots)
+}
+
+/// The nodes a new route of the robot that stands on `own` must not pass: the nodes the
+/// policy asks to avoid, and the closed stalls of the other robots (P1).
+fn avoid_set(
+    wish: &std::collections::HashSet<NodeIdx>,
+    closed: &[NodeIdx],
+    own: Option<NodeIdx>,
+) -> std::collections::HashSet<NodeIdx> {
+    wish.iter()
+        .copied()
+        .chain(closed.iter().copied().filter(|&n| Some(n) != own))
+        .collect()
 }
 
 /// Release more of the route, or finish the job, for robot `i`.
@@ -278,6 +305,7 @@ fn carry_on_robot<P: TrafficPolicy>(
     reads: Reads,
     writes: &mut Writes<P>,
     dispatcher: &mut dyn Dispatcher,
+    closed: &[NodeIdx],
 ) {
     let elapsed = reads.reports.pace[i].elapsed;
     let robot = &reads.fixed[i];
@@ -368,9 +396,17 @@ fn carry_on_robot<P: TrafficPolicy>(
     let rt = answer.through.min(wanted).max(from);
     writes.doors.settle(i, rt);
 
-    // the policy may ask for another route beyond what is released (S53)
+    // the policy may ask for another route beyond what is released (S53); and a route
+    // that still runs through a closed stall (P1) is re-planned round it, even if the
+    // policy asks for nothing: it was planned before the stall was occupied
     let mut other = None;
-    if let Some(wish) = answer.reroute {
+    let own = reads.reports.node[i];
+    let through_closed = plan
+        .nodes
+        .get(rt..)
+        .is_some_and(|ns| ns.iter().any(|&n| closed.contains(&n) && Some(n) != own));
+    if answer.reroute.is_some() || through_closed {
+        let wish_avoid = answer.reroute.map(|w| w.avoid).unwrap_or_default();
         let kind = &reads.site.types[robot.type_idx];
         let pays = pays_areas(kind, notes.purpose, &notes.job);
         let base = if pays {
@@ -391,9 +427,10 @@ fn carry_on_robot<P: TrafficPolicy>(
             (None, true) => kind.mover_area(),
             (None, false) => kind.mover(),
         };
+        let avoid = avoid_set(&wish_avoid, closed, own);
         other = reroute(
             &reads.site.graph,
-            &wish.avoid,
+            &avoid,
             writes.lifts,
             writes.doors,
             &mover,
@@ -624,7 +661,12 @@ pub(crate) fn dispatch<P: TrafficPolicy>(
         now: reads.clock,
         elapsed,
     };
-    let mut orders = Orders { reads, writes };
+    let closed = dispatcher.closed_stalls(&robots);
+    let mut orders = Orders {
+        reads,
+        writes,
+        closed,
+    };
     dispatcher.dispatch(&site, &robots, cycle, &mut orders);
 }
 
@@ -744,6 +786,8 @@ pub(crate) fn reservations<P: TrafficPolicy>(
 struct Orders<'a, P: TrafficPolicy> {
     reads: Reads<'a>,
     writes: Writes<'a, P>,
+    /// The closed stalls of this cycle (P1).
+    closed: Vec<NodeIdx>,
 }
 
 impl<P: TrafficPolicy> Orders<'_, P> {
@@ -808,9 +852,10 @@ impl<P: TrafficPolicy> Orders<'_, P> {
                 (None, true) => kind.mover_area(),
                 (None, false) => kind.mover(),
             };
+            let avoid = avoid_set(&wish.avoid, &self.closed, self.reads.reports.node[i]);
             if let Some(other) = reroute(
                 &self.reads.site.graph,
-                &wish.avoid,
+                &avoid,
                 self.writes.lifts,
                 self.writes.doors,
                 &mover,

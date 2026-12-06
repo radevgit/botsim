@@ -30,7 +30,7 @@ use std::hash::{Hash, Hasher};
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
-use botsim_router::lift::route_through_waiting;
+use botsim_router::lift::{route_through_waiting, route_through_waiting_avoiding};
 use botsim_router::route::{Arrival, Mover, distances_to, distances_to_any};
 
 use crate::{
@@ -87,6 +87,9 @@ pub struct BaselineDispatcher {
     parking_nodes: Vec<NodeIdx>,
     /// Parking place → the robot that is on its way there.
     parking_targets: BTreeMap<NodeIdx, usize>,
+    /// The closed stalls of this cycle (P1): the stall nodes that a robot with no task
+    /// stands on; no other route passes them. Set by `dispatch`.
+    closed: Vec<NodeIdx>,
     /// Trips to a parking place started so far (also the id of the stand-in jobs).
     park_trips: usize,
     /// How often a robot without a job got no parking place.
@@ -454,7 +457,7 @@ impl BaselineDispatcher {
             control.charge_here(i, trip);
             return true;
         }
-        let Some(edges) = route(site, robot, i, node, charger, false, control) else {
+        let Some(edges) = route(site, robot, i, node, charger, false, control, &self.closed) else {
             return false;
         };
         let job = Job {
@@ -638,9 +641,10 @@ impl BaselineDispatcher {
             }
             order.sort_unstable();
             // the first robot in that order that has a route for the job
+            let closed = self.closed.clone();
             let chosen = order.iter().find_map(|&(_, i, k)| {
                 let c = candidates[k];
-                let task = job_task(site, &robots[i], &c, job, control)?;
+                let task = job_task(site, &robots[i], &c, job, control, &closed)?;
                 Some((k, task))
             });
             let Some((k, task)) = chosen else {
@@ -812,7 +816,16 @@ impl BaselineDispatcher {
                 break;
             };
             let (i, node) = waiting[k];
-            let Some(edges) = route(site, &robots[i], i, node, place, true, control) else {
+            let Some(edges) = route(
+                site,
+                &robots[i],
+                i,
+                node,
+                place,
+                true,
+                control,
+                &self.closed,
+            ) else {
                 no_route.push((i, place));
                 continue;
             };
@@ -904,7 +917,17 @@ impl Dispatcher for BaselineDispatcher {
         }
     }
 
+    fn closed_stalls(&self, robots: &[Robot]) -> Vec<NodeIdx> {
+        robots
+            .iter()
+            .filter(|r| r.work == Work::None)
+            .filter_map(|r| r.node)
+            .filter(|n| self.parking_nodes.contains(n) || self.charger_nodes.contains(n))
+            .collect()
+    }
+
     fn dispatch(&mut self, site: &Site, robots: &[Robot], cycle: Cycle, control: &mut dyn Control) {
+        self.closed = self.closed_stalls(robots);
         // free robots with the node they stand on
         let mut free: Vec<(usize, NodeIdx)> = (0..robots.len().min(self.robots.len()))
             .filter(|&i| robots[i].work == Work::None)
@@ -1008,6 +1031,7 @@ impl Dispatcher for BaselineDispatcher {
             charge_wait_seconds,
             parking_nodes: _,
             parking_targets,
+            closed: _,
             park_trips,
             no_free_parking,
             refusals,
@@ -1072,6 +1096,7 @@ impl Dispatcher for BaselineDispatcher {
 /// The route of a trip of the free robot `i` from the node it stands on to `to`; `area`:
 /// the trip does not need the route areas (A1) and pays their factors (a parking trip);
 /// a charging trip does not.
+#[allow(clippy::too_many_arguments)]
 fn route(
     site: &Site,
     robot: &Robot,
@@ -1080,6 +1105,7 @@ fn route(
     to: NodeIdx,
     area: bool,
     control: &dyn Control,
+    closed: &[NodeIdx],
 ) -> Option<Vec<EdgeIdx>> {
     let kind = &site.types[robot.type_idx];
     let loaded = if area {
@@ -1092,7 +1118,26 @@ fn route(
         (None, true) => kind.mover_area(),
         (None, false) => kind.mover(),
     };
-    route_through_waiting(site.graph, &mover, site.rides, heading(robot), from, to)
+    let blocked = closed_for(robot, closed);
+    route_through_waiting_avoiding(
+        site.graph,
+        &mover,
+        site.rides,
+        heading(robot),
+        from,
+        to,
+        &blocked,
+    )
+}
+
+/// The closed stalls a route of `robot` must not enter: all of them but the one it
+/// stands on (P1).
+fn closed_for(robot: &Robot, closed: &[NodeIdx]) -> HashSet<NodeIdx> {
+    closed
+        .iter()
+        .copied()
+        .filter(|&n| Some(n) != robot.node)
+        .collect()
 }
 
 /// The task of `job` for candidate `c`: to the pickup, then to the drop; `None` if
@@ -1103,6 +1148,7 @@ fn job_task(
     c: &Candidate,
     job: Job,
     control: &dyn Control,
+    closed: &[NodeIdx],
 ) -> Option<Task> {
     let kind = &site.types[robot.type_idx];
     let loaded = control.route_cost(c.robot);
@@ -1126,8 +1172,9 @@ fn job_task(
         Some(e) => Arrival::Edge(e),
         None => heading(robot),
     };
+    let blocked = closed_for(robot, closed);
     let path = |from, arrival, to, mover: &Mover| {
-        route_through_waiting(site.graph, mover, site.rides, arrival, from, to)
+        route_through_waiting_avoiding(site.graph, mover, site.rides, arrival, from, to, &blocked)
     };
     let to_pickup = if pickup_in_area { &plain } else { &with_areas };
     let to_drop = if pickup_in_area || drop_in_area {

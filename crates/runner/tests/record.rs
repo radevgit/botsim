@@ -40,8 +40,9 @@ fn record_writes_a_recording_and_leaves_the_summary_unchanged() {
 
     let rec = read_recording(BufReader::new(File::open(file).unwrap())).unwrap();
     assert_eq!(rec.layout.nodes.len(), 3);
-    // 1200 s, one snapshot per 0.1 s by default
-    assert_eq!(rec.snapshots.len(), 12000);
+    // 1200 s, one snapshot per 0.1 s by default, and the one at 0 s before the first step
+    assert_eq!(rec.snapshots.len(), 12001);
+    assert_eq!(rec.snapshots[0].time, 0.0);
     assert_eq!(rec.snapshots[0].robots.len(), 2);
     // the scenario is a deadlock: a recording must show it
     assert!(rec.snapshots.iter().any(|s| !s.deadlocks.is_empty()));
@@ -95,7 +96,8 @@ fn record_interval_sets_the_snapshot_rate_and_the_file_is_repeatable() {
         assert!(o.status.success());
     }
     let rec = read_recording(BufReader::new(File::open(&a).unwrap())).unwrap();
-    assert_eq!(rec.snapshots.len(), 600);
+    // 600 intervals of 2 s, plus the snapshot at 0 s
+    assert_eq!(rec.snapshots.len(), 601);
     assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
 }
 
@@ -118,7 +120,8 @@ fn geometry_goes_into_the_layout_line() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let rec = read_recording(BufReader::new(File::open(&file).unwrap())).unwrap();
     assert_eq!(rec.layout.geometry.len(), 9);
-    assert_eq!(rec.snapshots.len(), 240);
+    // 240 intervals of 5 s, plus the snapshot at 0 s
+    assert_eq!(rec.snapshots.len(), 241);
 }
 
 #[test]
