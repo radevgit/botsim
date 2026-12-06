@@ -10,8 +10,8 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use botsim_baseline::baseline_policy::BaselinePolicy;
-use botsim_dispatcher::ChargePolicy;
 use botsim_dispatcher::baseline::BaselineDispatcher;
+use botsim_dispatcher::{ChargePolicy, TypeEnergy};
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::{Kinematics, Shape};
@@ -77,6 +77,12 @@ pub enum Call {
     WaitWeight(f64),
     /// [`Controller::set_charging`]
     Charging(ChargePolicy),
+    /// [`Controller::set_energy`]: the reserve (percent), and the battery of each robot
+    /// type by manufacturer and series name.
+    Energy {
+        reserve: f64,
+        types: Vec<(String, String, TypeEnergy)>,
+    },
     /// [`TrafficPolicy::conflicts`]
     Conflicts(Vec<ConflictInput>),
     /// [`TrafficPolicy::node_conflicts`]
@@ -94,6 +100,7 @@ pub fn apply<P: TrafficPolicy>(controller: &mut Controller<P>, calls: &[Call]) {
             Call::Charging(policy) => {
                 controller.set_charging(*policy);
             }
+            Call::Energy { reserve, types } => controller.set_energy(*reserve, types),
             Call::Conflicts(list) => controller.policy_mut().conflicts(list),
             Call::NodeConflicts(list) => controller.policy_mut().node_conflicts(list),
             Call::NodeNodeConflicts(list) => controller.policy_mut().node_node_conflicts(list),
@@ -313,6 +320,18 @@ fn write_call(e: &mut Encoder, call: &Call) {
             e.float(low);
             e.float(high);
             e.float(critical);
+        }
+        Call::Energy { reserve, types } => {
+            e.byte(6);
+            e.float(*reserve);
+            e.list(types, |e, (manufacturer, series, energy)| {
+                e.text(manufacturer);
+                e.text(series);
+                e.float(energy.capacity_wh);
+                e.float(energy.drive_wh_per_m);
+                e.float(energy.work_w);
+                e.float(energy.work_seconds);
+            });
         }
         Call::Conflicts(list) => {
             e.byte(3);
@@ -577,6 +596,21 @@ fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
             high: d.float()?,
             critical: d.float()?,
         }),
+        6 => Call::Energy {
+            reserve: d.float()?,
+            types: d.list(|d| {
+                Ok((
+                    d.string()?,
+                    d.string()?,
+                    TypeEnergy {
+                        capacity_wh: d.float()?,
+                        drive_wh_per_m: d.float()?,
+                        work_w: d.float()?,
+                        work_seconds: d.float()?,
+                    },
+                ))
+            })?,
+        },
         3 => Call::Conflicts(d.list(|d| {
             Ok(ConflictInput {
                 type_a: d.string()?,

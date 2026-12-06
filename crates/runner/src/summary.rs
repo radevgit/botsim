@@ -10,7 +10,7 @@
 //!
 //! Not yet: deadlocks, controller time per step.
 
-use botsim_dispatcher::ChargePolicy;
+use botsim_dispatcher::{ChargePolicy, TypeEnergy};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_replay::{Call, Dispatch, Recorder, Rules, Setup, apply};
@@ -42,6 +42,11 @@ pub struct Summary {
     pub collisions: Vec<CollisionSummary>,
     pub deadlock_count: usize,
     pub deadlocks: Vec<DeadlockSummary>,
+    /// Standstills (I2): times a robot stood still (waiting for a robot, or in its own
+    /// stop) for at least the deadlock timeout. Counted apart from deadlocks; left out
+    /// when 0, so runs without any keep their summaries.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub standstill_count: usize,
     /// Random stops that started (0 without disturbances).
     pub random_stops: usize,
     /// Times a robot was stopped by its protective field (stops of one robot less
@@ -94,6 +99,14 @@ pub struct BatterySummary {
     /// Simulated seconds free robots below the low limit waited for a charger (all
     /// robots together).
     pub waiting_for_charger_seconds: f64,
+    /// Trips to a charger started because a robot's charge did not cover its next job
+    /// (the energy rule, I1b). Left out when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub energy_charge_trips: usize,
+    /// Jobs given to a robot whose charge did not cover them, after the energy rule's
+    /// fallback (20 min of waiting, or no charger reachable). Left out when 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub energy_fallback_jobs: usize,
 }
 
 /// Keep-clear areas (W1): idle robots sent out of them to waiting places.
@@ -284,6 +297,11 @@ impl StepClock {
 
 /// Round to a microsecond, so that sums like 0.05 × 1531 print as 76.55 and not
 /// 76.55000000000001.
+/// For `skip_serializing_if`: a count of 0 is left out.
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
 fn round_micro(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
 }
@@ -413,6 +431,7 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
             high: 80.0_f64.max(scenario.charge_low),
             critical: 10.0,
         }));
+        calls.extend(energy_call(scenario));
     }
     if scenario.conflict_reservation
         && let Some(path) = &scenario.source
@@ -423,6 +442,34 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
         calls.push(Call::NodeNodeConflicts(node_nodes));
     }
     calls
+}
+
+/// The energy rule's set-up call (I1b): the batteries of the robot types, read from the
+/// factsheets next to the scenario file. `None` (the old rules apply) if there are no
+/// batteries, if the scenario has no file (a scenario from text), or if the factsheets
+/// cannot be read; the build of the world reads the same files, so the last is not
+/// expected after a successful build.
+fn energy_call(scenario: &Scenario) -> Option<Call> {
+    let base = scenario.source.as_deref()?.parent()?;
+    let types = scenario.energy_types(base).ok()?;
+    if types.is_empty() {
+        return None;
+    }
+    Some(Call::Energy {
+        reserve: scenario.charge_reserve,
+        types: types
+            .into_iter()
+            .map(|t| {
+                let energy = TypeEnergy {
+                    capacity_wh: t.capacity_wh,
+                    drive_wh_per_m: t.drive_wh_per_m,
+                    work_w: t.work_w,
+                    work_seconds: t.work_seconds,
+                };
+                (t.manufacturer, t.series, energy)
+            })
+            .collect(),
+    })
 }
 
 /// `connected` with the scenario's set-up calls made on its controller.
@@ -569,6 +616,7 @@ fn run_controller<P: TrafficPolicy>(
         scenario: scenario.name.clone(),
         deadlock_count: deadlocks.len(),
         deadlocks,
+        standstill_count: world.standstill_count(),
         parking: controller
             .as_ref()
             .filter(|c| c.parking_places() > 0)
@@ -595,6 +643,8 @@ fn run_controller<P: TrafficPolicy>(
             waiting_for_charger_seconds: round_micro(
                 controller.as_ref().map_or(0.0, |c| c.charge_wait_seconds()),
             ),
+            energy_charge_trips: controller.as_ref().map_or(0, |c| c.energy_charge_trips()),
+            energy_fallback_jobs: controller.as_ref().map_or(0, |c| c.energy_fallback_jobs()),
         }),
         lifts: world
             .lifts()

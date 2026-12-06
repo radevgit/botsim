@@ -37,7 +37,7 @@ use togo::prelude::{circle_bounding_rect, orect_bounding_rect};
 use vda5050::factsheet::Factsheet;
 
 use crate::actions::ActionTimes;
-use crate::deadlock::{DEFAULT_TIMEOUT_SECONDS, DeadlockDetector};
+use crate::deadlock::{DEFAULT_TIMEOUT_SECONDS, DeadlockDetector, StandstillCounter};
 use crate::disturbances::{DisturbanceError, StopGenerator, StopSpec, check_duration_variation};
 use crate::door::{Door, DoorError, DoorSpec, DoorStatus};
 use crate::drive::Phase;
@@ -221,6 +221,8 @@ pub struct World {
     /// Robot index pairs that overlapped after the last step.
     touching: HashSet<(usize, usize)>,
     deadlocks: DeadlockDetector,
+    /// Standstills of robots, counted apart from deadlocks (I2).
+    standstills: StandstillCounter,
     /// Who waited, why and for whom after the last step.
     waits: Vec<Option<Wait>>,
     /// Steps waited so far, by (waiter, blocker, reason, place).
@@ -302,6 +304,7 @@ impl World {
             collisions: Vec::new(),
             touching: HashSet::new(),
             deadlocks: DeadlockDetector::new(DEFAULT_TIMEOUT_SECONDS, dt),
+            standstills: StandstillCounter::new(DEFAULT_TIMEOUT_SECONDS, dt),
             stops: None,
             stops_started: 0,
             safety_stops: 0,
@@ -389,6 +392,13 @@ impl World {
     /// 30 s). Call it before the run; it forgets deadlocks seen so far.
     pub fn set_deadlock_timeout(&mut self, seconds: f64) {
         self.deadlocks = DeadlockDetector::new(seconds, self.dt);
+        self.standstills = StandstillCounter::new(seconds, self.dt);
+    }
+
+    /// How many standstills (a robot stood still for the timeout) were counted so far
+    /// (I2); deadlocks are counted apart, see [`World::deadlocks`].
+    pub fn standstill_count(&self) -> usize {
+        self.standstills.count()
     }
 
     /// All deadlocks reported so far, oldest first.
@@ -1464,6 +1474,13 @@ impl World {
         let waits_for: Vec<Option<usize>> =
             waits.iter().map(|w| w.and_then(|w| w.blocker)).collect();
         self.deadlocks.observe(self.tick, &waits_for);
+        // a standstill: waiting for a robot, or in its own stop (I2)
+        let stopped: Vec<bool> = waits
+            .iter()
+            .enumerate()
+            .map(|(i, w)| w.is_some() || self.robots.get(i).is_some_and(|e| e.robot.is_held()))
+            .collect();
+        self.standstills.observe(&stopped);
         // add the waits up, but not those of a robot in its own stop (S170)
         self.waits = waits;
         for (i, now) in glances.iter().enumerate() {

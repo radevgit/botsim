@@ -1,7 +1,8 @@
 //! A low robot whose nearest charger cannot be reached from where it stands (a turn
 //! it cannot make) still gets a charge trip to the next charger. The distance table
 //! that ranks the chargers ignores turn rules, so the nearest one can be out of reach.
-//! When every charger it can reach refuses it, it takes jobs (option B) instead.
+//! When every charger it can reach refuses it, it waits and takes no job (I1: option B
+//! is dropped).
 
 use botsim_dispatcher::{ChargePolicy, Dispatcher, Purpose, Robot};
 use botsim_model::graph::{Graph, GraphStation, NodeIdx};
@@ -112,27 +113,21 @@ fn the_next_cycle_goes_on_with_the_chargers_not_yet_tried() {
     assert_eq!(rig.pending(), [1]);
 }
 
-/// Option B: every charger the robot can reach refuses it, so no charge trip can start,
-/// and it takes the job.
+/// I1 (option B dropped): every charger the robot can reach refuses it, so no charge
+/// trip can start, and it still takes no job; it waits.
 #[test]
-fn a_low_robot_with_every_charger_refused_takes_the_job() {
+fn a_low_robot_with_every_charger_refused_takes_no_job() {
     let g = turn_graph(1, false);
     let drop = g.node_idx("F").unwrap();
     let mut rig = Rig::with_kinematics(g, 1, Kinematics::ThreeWheel);
     assert_eq!(rig.dispatcher.set_charging(LIMITS), 1);
     rig.jobs(&[job(1, BAY, drop)]);
     rig.dispatch(&[low_south()]);
-    assert!(
-        rig.script
-            .summary(&rig.graph)
-            .contains(&(0, Purpose::Job, drop)),
-        "the refused robot takes the job: {:?}",
-        rig.script.summary(&rig.graph)
-    );
-    assert!(rig.pending().is_empty());
+    assert!(rig.script.summary(&rig.graph).is_empty());
+    assert_eq!(rig.pending(), [1], "the low robot takes no job");
 }
 
-/// Option B, with a reachable charger: the robot goes to charge first and takes no job.
+/// A low robot with a reachable charger goes to charge first and takes no job.
 #[test]
 fn a_low_robot_with_a_reachable_charger_goes_to_charge_first() {
     let g = turn_graph(1, true);

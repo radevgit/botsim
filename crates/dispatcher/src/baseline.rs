@@ -31,11 +31,11 @@ use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_router::lift::route_through_waiting;
-use botsim_router::route::{Arrival, Mover, distances_to};
+use botsim_router::route::{Arrival, Mover, distances_to, distances_to_any};
 
 use crate::{
     Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot, Site,
-    Task, Work,
+    Task, TypeEnergy, Work,
 };
 
 /// What the dispatcher remembers of a robot.
@@ -94,6 +94,9 @@ pub struct BaselineDispatcher {
     /// The chargers whose route a robot's wish was refused from, by robot; kept while
     /// the robot stands where it did, with the heading it had.
     refusals: BTreeMap<usize, Refusals>,
+    /// Cycles so far (counted at the start of `charge`); a refusal is kept for
+    /// `REFUSAL_CYCLES` of them (I1).
+    cycle_no: u64,
     /// Robots that stand at a waiting place they were sent to (W1); the parking step
     /// leaves them there until they get a task.
     waited: BTreeSet<usize>,
@@ -104,6 +107,20 @@ pub struct BaselineDispatcher {
     keep_clear_trips: usize,
     /// How often a robot in a keep-clear area found no free waiting place (W1).
     no_free_waiting: usize,
+    /// The energy rule (I1b): the battery of each robot type by type index (`None`: the
+    /// old rules for that type), and the reserve in percent.
+    energy: Vec<Option<TypeEnergy>>,
+    energy_reserve: f64,
+    /// Per robot type: the route length from every node to its nearest charger, one
+    /// search made when first needed (the layout does not change).
+    to_charger: Vec<Option<Vec<f64>>>,
+    /// Robots whose charge did not cover the job they could get, and since when: after
+    /// `ENERGY_WAIT` such seconds such a robot may take the job anyway (the fallback).
+    energy_since: BTreeMap<usize, Millis>,
+    /// Trips to a charger started because the charge did not cover a job (I1b).
+    energy_charge_trips: usize,
+    /// Jobs given after the fallback, to a robot whose charge did not cover them (I1b).
+    energy_fallback_jobs: usize,
 }
 
 /// The chargers a robot's route was refused to, from one place and heading.
@@ -112,11 +129,32 @@ struct Refusals {
     node: NodeIdx,
     heading: Option<f64>,
     chargers: BTreeSet<NodeIdx>,
+    /// The cycle the first of these refusals came in.
+    cycle: u64,
 }
 
 /// Most charge trips tried for one robot in one cycle (each try is one route search
 /// and, if it is found, one request to the controller).
 const CHARGER_TRIES: usize = 3;
+
+/// What the energy rule says about a robot and a job (I1b).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Gate {
+    /// The charge covers the job (or the rule does not apply to the robot).
+    Open,
+    /// The charge does not cover it: the robot may not take the job (it goes to charge).
+    Short,
+    /// The charge does not cover it, but the robot may take it anyway: it has waited for
+    /// a charger for `ENERGY_WAIT_MS`, or no charger can be reached after the drop.
+    Fallback,
+}
+
+/// A refusal is kept for this many cycles (I1); then the robot tries its chargers again.
+const REFUSAL_CYCLES: u64 = 3;
+
+/// How long a robot whose charge does not cover its job waits for a charger before it
+/// takes the job anyway (I1b, the fallback): 20 minutes, in milliseconds.
+const ENERGY_WAIT_MS: i64 = 20 * 60 * 1000;
 
 impl BaselineDispatcher {
     pub fn new() -> BaselineDispatcher {
@@ -129,7 +167,8 @@ impl BaselineDispatcher {
     }
 
     /// Step 1: send low robots to chargers; those sent leave `free`, and so do all
-    /// the others still below the low limit (S1: they take no job).
+    /// the others still below the low limit: they wait and take no job (I1, which drops
+    /// option B).
     fn charge(
         &mut self,
         site: &Site,
@@ -141,14 +180,56 @@ impl BaselineDispatcher {
         let Some(policy) = self.charge_policy else {
             return;
         };
+        self.cycle_no += 1;
+        // I1: a refusal is forgotten when its robot stands elsewhere or heads otherwise,
+        // when the robot is not free, or after REFUSAL_CYCLES cycles
+        let now_cycle = self.cycle_no;
+        self.refusals.retain(|&i, r| {
+            now_cycle.saturating_sub(r.cycle) < REFUSAL_CYCLES
+                && free.iter().any(|&(j, node)| {
+                    j == i
+                        && node == r.node
+                        && robots.get(j).is_some_and(|x| x.heading == r.heading)
+                })
+        });
+        self.charger_trips(site, robots, cycle, free, control, None);
+        // robots still free and below the low limit wait for a charger and take no job (I1)
+        for &(i, _) in free.iter() {
+            if robots[i].charge < policy.low && !self.empty_off_charger(&robots[i]) {
+                self.charge_wait_seconds += robots[i].elapsed;
+            }
+        }
+        free.retain(|&(i, _)| robots[i].charge >= policy.low);
+    }
+
+    /// Send robots of `free` to the nearest free charger that takes them: the robots
+    /// below the low limit, or with `only`, the listed robots (the energy rule, I1b).
+    /// Those sent leave `free`. Returns how many were sent.
+    fn charger_trips(
+        &mut self,
+        site: &Site,
+        robots: &[Robot],
+        cycle: Cycle,
+        free: &mut Vec<(usize, NodeIdx)>,
+        control: &mut dyn Control,
+        only: Option<&[usize]>,
+    ) -> usize {
+        let Some(policy) = self.charge_policy else {
+            return 0;
+        };
         // charge trips tried per robot in this cycle
         let mut tries: HashMap<usize, usize> = HashMap::new();
         let mut dist: HashMap<(usize, NodeIdx), Vec<f64>> = HashMap::new();
+        let mut sent = 0;
         loop {
             let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index in free, charger)
             for (k, &(i, node)) in free.iter().enumerate() {
+                let eligible = match only {
+                    None => robots[i].charge < policy.low,
+                    Some(list) => list.contains(&i),
+                };
                 if tries.get(&i).is_some_and(|&n| n >= CHARGER_TRIES)
-                    || robots[i].charge >= policy.low
+                    || !eligible
                     || self.empty_off_charger(&robots[i])
                 {
                     continue;
@@ -182,55 +263,14 @@ impl BaselineDispatcher {
             if self.start_charge(site, &robots[i], i, node, charger, cycle.now, control) {
                 free.remove(k);
                 self.refusals.remove(&i);
+                sent += 1;
             } else {
                 // its route to this charger is refused: the next nearest is tried, and
                 // not this one again while the robot stands here
                 self.refuse(i, node, robots[i].heading, charger);
             }
         }
-        // Option B: a robot below the low limit takes jobs when no charge trip can start
-        // for it: each charger it could reach (free, and not refused by the table) has
-        // refused its route from where it stands. A robot with a charger still to try,
-        // or with none free, waits as before (S1).
-        let mut takes_jobs: Vec<usize> = Vec::new();
-        for &(i, node) in free.iter() {
-            if robots[i].charge >= policy.low
-                || self.empty_off_charger(&robots[i])
-                || self.charger_nodes.contains(&node)
-            {
-                continue;
-            }
-            let t = robots[i].type_idx;
-            let mut reachable = 0;
-            let mut all_refused = true;
-            for &c in &self.charger_nodes {
-                if control.node_holder(c).is_some() || self.charger_targets.contains_key(&c) {
-                    continue;
-                }
-                let d = dist.entry((t, c)).or_insert_with(|| {
-                    distances_to(site.graph, &site.types[t].into, &site.types[t].cost, c)
-                })[node];
-                if !d.is_finite() {
-                    continue;
-                }
-                reachable += 1;
-                all_refused &= self.is_refused(i, node, robots[i].heading, c);
-            }
-            if reachable > 0 && all_refused {
-                takes_jobs.push(i);
-            }
-        }
-        // robots still free and below the low limit wait for a charger, and take no job
-        // unless they take one (option B)
-        for &(i, _) in free.iter() {
-            if robots[i].charge < policy.low
-                && !self.empty_off_charger(&robots[i])
-                && !takes_jobs.contains(&i)
-            {
-                self.charge_wait_seconds += robots[i].elapsed;
-            }
-        }
-        free.retain(|&(i, _)| robots[i].charge >= policy.low || takes_jobs.contains(&i));
+        sent
     }
 
     /// Has the route of robot `i` from `node` with `heading` to charger `c` been refused?
@@ -243,19 +283,152 @@ impl BaselineDispatcher {
     /// Note that the route of robot `i` from `node` with `heading` to charger `c` was
     /// refused; the note starts afresh if the robot is somewhere else now.
     fn refuse(&mut self, i: usize, node: NodeIdx, heading: Option<f64>, c: NodeIdx) {
+        let cycle = self.cycle_no;
         let entry = self.refusals.entry(i).or_insert_with(|| Refusals {
             node,
             heading,
             chargers: BTreeSet::new(),
+            cycle,
         });
         if entry.node != node || entry.heading != heading {
             *entry = Refusals {
                 node,
                 heading,
                 chargers: BTreeSet::new(),
+                cycle,
             };
         }
         entry.chargers.insert(c);
+    }
+
+    /// The energy rule (I1b) is in use: a battery model for some type, and chargers.
+    fn energy_on(&self) -> bool {
+        self.charge_policy.is_some()
+            && !self.charger_nodes.is_empty()
+            && self.energy.iter().any(Option::is_some)
+    }
+
+    /// The energy rule (I1b) for robot `i`, `d` metres from the pickup of `job`: its
+    /// charge must cover the way to the pickup, pickup to drop, drop to the nearest
+    /// charger, the work of the job and the reserve. A type without a usable battery
+    /// model keeps the old rules (`Open`); so does a job whose drop no charger reaches
+    /// only when the trip alone is covered. See [`Gate`].
+    #[allow(clippy::too_many_arguments)]
+    fn energy_gate(
+        &mut self,
+        site: &Site,
+        robot: &Robot,
+        i: usize,
+        d: f64,
+        job: &Job,
+        drop_dist: &mut [Option<Vec<f64>>],
+        now: Millis,
+    ) -> Gate {
+        if !self.energy_on() {
+            return Gate::Open;
+        }
+        let t = robot.type_idx;
+        let Some(Some(e)) = self.energy.get(t).copied() else {
+            return Gate::Open;
+        };
+        let usable = e.capacity_wh.is_finite()
+            && e.capacity_wh > 0.0
+            && e.drive_wh_per_m.is_finite()
+            && e.drive_wh_per_m >= 0.0
+            && e.work_w.is_finite()
+            && e.work_w >= 0.0
+            && e.work_seconds.is_finite()
+            && e.work_seconds >= 0.0;
+        if !usable || t >= site.types.len() {
+            return Gate::Open;
+        }
+        let kind = &site.types[t];
+        if drop_dist[t].is_none() {
+            drop_dist[t] = Some(distances_to(site.graph, &kind.into, &kind.cost, job.drop));
+        }
+        let to_drop = drop_dist[t]
+            .as_ref()
+            .and_then(|v| v.get(job.pickup))
+            .copied()
+            .unwrap_or(f64::INFINITY);
+        if !to_drop.is_finite() {
+            return Gate::Open; // (an unserviceable job is dealt with elsewhere)
+        }
+        if self.to_charger[t].is_none() {
+            self.to_charger[t] = Some(distances_to_any(
+                site.graph,
+                &kind.into,
+                &kind.cost,
+                &self.charger_nodes,
+            ));
+        }
+        let to_charger = self.to_charger[t]
+            .as_ref()
+            .and_then(|v| v.get(job.drop))
+            .copied()
+            .unwrap_or(f64::INFINITY);
+        // percent of the battery for `metres` driven and the work of the job
+        let work_wh = e.work_w * e.work_seconds / 3600.0;
+        let percent = |metres: f64| 100.0 * (e.drive_wh_per_m * metres + work_wh) / e.capacity_wh;
+        let reserve = self.energy_reserve;
+        if to_charger.is_finite() {
+            if robot.charge >= percent(d + to_drop + to_charger) + reserve {
+                return Gate::Open;
+            }
+            let since = *self.energy_since.entry(i).or_insert(now);
+            if now.0 - since.0 >= ENERGY_WAIT_MS {
+                Gate::Fallback
+            } else {
+                Gate::Short
+            }
+        } else if robot.charge >= percent(d + to_drop) + reserve {
+            Gate::Open
+        } else {
+            // no charger can be reached after the drop: the robot takes the job anyway
+            Gate::Fallback
+        }
+    }
+
+    /// The end of the job step with the energy rule (I1b): a robot whose charge did not
+    /// cover the job it could get (and that did not get another) goes to a charger if
+    /// one takes it; it takes no job and is not parked while it waits. The robots that
+    /// got a job lose their wait, and so do the others that are no longer short.
+    #[allow(clippy::too_many_arguments)]
+    fn energy_step(
+        &mut self,
+        site: &Site,
+        robots: &[Robot],
+        candidates: &mut Vec<Candidate>,
+        short: &BTreeSet<usize>,
+        fallback: &BTreeSet<usize>,
+        assigned: &BTreeSet<usize>,
+        cycle: Cycle,
+        control: &mut dyn Control,
+    ) {
+        if !self.energy_on() {
+            return;
+        }
+        // the robots that wait for a charger: short, not allowed by the fallback, no job
+        let wait: BTreeSet<usize> = short
+            .iter()
+            .copied()
+            .filter(|i| !fallback.contains(i) && !assigned.contains(i))
+            .collect();
+        self.energy_since
+            .retain(|i, _| (short.contains(i) || fallback.contains(i)) && !assigned.contains(i));
+        if wait.is_empty() {
+            return;
+        }
+        let mut free: Vec<(usize, NodeIdx)> = candidates
+            .iter()
+            .filter(|c| !c.parking && wait.contains(&c.robot))
+            .map(|c| (c.robot, c.from))
+            .collect();
+        let list: Vec<usize> = wait.iter().copied().collect();
+        let sent = self.charger_trips(site, robots, cycle, &mut free, control, Some(&list));
+        self.energy_charge_trips += sent;
+        // the robots that wait take no job this cycle, and are not parked
+        candidates.retain(|c| c.parking || !wait.contains(&c.robot));
     }
 
     /// Send the free robot `i`, standing on `node`, to `charger` and start charging
@@ -381,10 +554,18 @@ impl BaselineDispatcher {
         site: &Site,
         robots: &[Robot],
         candidates: &mut Vec<Candidate>,
+        cycle: Cycle,
         control: &mut dyn Control,
     ) {
         let nodes = site.graph.nodes.len();
         let mut waiting = VecDeque::new();
+        // the energy rule (I1b) in this cycle: robots whose charge did not cover a job and
+        // may not take it (short), robots allowed a job by the fallback (fallback), and
+        // the robots that got a job
+        let mut short: BTreeSet<usize> = BTreeSet::new();
+        let mut fallback: BTreeSet<usize> = BTreeSet::new();
+        let mut assigned: BTreeSet<usize> = BTreeSet::new();
+        let mut drop_dist: Vec<Option<Vec<f64>>> = vec![None; site.types.len()];
         while let Some(job) = self.pending.pop_front() {
             // nobody to give it to (no search needed), or a job outside the layout
             if candidates.is_empty() || job.pickup >= nodes || job.drop >= nodes {
@@ -397,6 +578,8 @@ impl BaselineDispatcher {
             // type may drive only some of the edges (S55), so its lengths differ.
             let mut dist: Vec<Option<Vec<f64>>> = vec![None; site.types.len()];
             let mut order: Vec<(i64, usize, usize)> = Vec::new();
+            // the robots that may take this job by the fallback of the energy rule (I1b)
+            let mut job_fallback: Vec<usize> = Vec::new();
             for (k, c) in candidates.iter().enumerate() {
                 let i = c.robot;
                 let t = robots[i].type_idx;
@@ -437,6 +620,18 @@ impl BaselineDispatcher {
                 };
                 let d = dist_t[c.from] + c.ahead;
                 if d.is_finite() {
+                    match self.energy_gate(site, &robots[i], i, d, &job, &mut drop_dist, cycle.now)
+                    {
+                        Gate::Open => {}
+                        Gate::Short => {
+                            short.insert(i);
+                            continue;
+                        }
+                        Gate::Fallback => {
+                            fallback.insert(i);
+                            job_fallback.push(i);
+                        }
+                    }
                     // smallest distance (to a nanometre); equal → the lower robot number
                     order.push(((d * 1e9).round() as i64, i, k));
                 }
@@ -453,6 +648,7 @@ impl BaselineDispatcher {
                 continue;
             };
             let c = candidates.remove(k);
+            let by_fallback = job_fallback.contains(&c.robot);
             if c.parking {
                 let answer = control.extend(c.robot, task);
                 if answer == Answer::Invalid {
@@ -465,15 +661,27 @@ impl BaselineDispatcher {
                 if let Some(m) = self.memory(c.robot) {
                     m.park_refused = false;
                 }
+                assigned.insert(c.robot);
+                if by_fallback {
+                    self.energy_fallback_jobs += 1;
+                }
             } else {
                 let answer = control.give(c.robot, task);
                 if answer == Answer::Invalid {
                     waiting.push_back(job);
+                } else {
+                    assigned.insert(c.robot);
+                    if by_fallback {
+                        self.energy_fallback_jobs += 1;
+                    }
                 }
                 self.settle(c.robot, Purpose::Job, answer);
             }
         }
         self.pending = waiting;
+        self.energy_step(
+            site, robots, candidates, &short, &fallback, &assigned, cycle, control,
+        );
     }
 
     /// Step 3: send the robots of `idle` (without a task, with the node they stand
@@ -642,6 +850,16 @@ impl Dispatcher for BaselineDispatcher {
         self.parking_nodes = station_nodes(graph, "parking");
     }
 
+    fn set_energy(&mut self, reserve: f64, types: Vec<Option<TypeEnergy>>) {
+        self.energy_reserve = if reserve.is_finite() {
+            reserve.max(0.0)
+        } else {
+            0.0
+        };
+        self.to_charger = vec![None; types.len()];
+        self.energy = types;
+    }
+
     fn set_charging(&mut self, policy: ChargePolicy) -> usize {
         self.charge_policy = Some(policy);
         self.charger_nodes.len()
@@ -739,7 +957,7 @@ impl Dispatcher for BaselineDispatcher {
                 .enumerate()
                 .filter_map(|(i, r)| self.parking_candidate(site, i, r)),
         );
-        self.assign_jobs(site, robots, &mut candidates, control);
+        self.assign_jobs(site, robots, &mut candidates, cycle, control);
 
         // W1: the robots in a keep-clear area that got no job go to a waiting place
         if let Some(keep) = &keep {
@@ -772,6 +990,8 @@ impl Dispatcher for BaselineDispatcher {
             charge_wait_seconds: self.charge_wait_seconds,
             keep_clear_trips: self.keep_clear_trips,
             no_free_waiting: self.no_free_waiting,
+            energy_charge_trips: self.energy_charge_trips,
+            energy_fallback_jobs: self.energy_fallback_jobs,
         }
     }
 
@@ -791,10 +1011,19 @@ impl Dispatcher for BaselineDispatcher {
             park_trips,
             no_free_parking,
             refusals,
+            cycle_no: _,
             waited,
             no_waiting,
             keep_clear_trips,
             no_free_waiting,
+            // (the battery of each type and the reserve are the set-up; the distances
+            // to the chargers are a cache)
+            energy: _,
+            energy_reserve: _,
+            to_charger: _,
+            energy_since,
+            energy_charge_trips,
+            energy_fallback_jobs,
         } = self;
         let h = &mut hasher;
         pending.hash(h);
@@ -817,7 +1046,7 @@ impl Dispatcher for BaselineDispatcher {
         no_free_parking.hash(h);
         refusals.len().hash(h);
         for (i, r) in refusals {
-            (i, r.node, r.heading.map(f64::to_bits)).hash(h);
+            (i, r.node, r.heading.map(f64::to_bits), r.cycle).hash(h);
             r.chargers.hash(h);
         }
         // (only once a keep-clear area has been used, so other runs keep their checksums)
@@ -830,6 +1059,12 @@ impl Dispatcher for BaselineDispatcher {
             no_waiting.hash(h);
             keep_clear_trips.hash(h);
             no_free_waiting.hash(h);
+        }
+        // (only once the energy rule has done something, so other runs keep their checksums)
+        if !energy_since.is_empty() || *energy_charge_trips > 0 || *energy_fallback_jobs > 0 {
+            energy_since.iter().for_each(|(i, t)| (i, t.0).hash(h));
+            energy_charge_trips.hash(h);
+            energy_fallback_jobs.hash(h);
         }
     }
 }

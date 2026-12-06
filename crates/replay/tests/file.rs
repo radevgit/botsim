@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 
-use botsim_dispatcher::ChargePolicy;
+use botsim_dispatcher::{ChargePolicy, TypeEnergy};
 use botsim_link::message::{FromRobot, Header, Millis};
 use botsim_link::state::{EmergencyStop, LastNode, OperatingMode, Position, Route, State};
 use botsim_link::zone_set::{Zone, ZoneKind, ZoneSet};
@@ -138,6 +138,19 @@ fn full(rules: Rules) -> Setup {
                 high: 80.0,
                 critical: 10.0,
             }),
+            Call::Energy {
+                reserve: 10.0,
+                types: vec![(
+                    "ACME".into(),
+                    "X1".into(),
+                    TypeEnergy {
+                        capacity_wh: 500.0,
+                        drive_wh_per_m: 2.5,
+                        work_w: 40.0,
+                        work_seconds: 10.0,
+                    },
+                )],
+            },
             Call::Conflicts(vec![ConflictInput {
                 type_a: "ACME/X1".into(),
                 type_b: "ACME/X1".into(),

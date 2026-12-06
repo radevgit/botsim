@@ -256,7 +256,13 @@ fn charging_and_parking_of_twelve_robots_replay() {
         let file = scenario_file(&name, "m1_short.toml", |t| {
             let batteries = "battery_wh = 100.0\ndrive_wh_per_m = 0.2\nstart_charge = [10.0, 40.0]";
             let t = t.replace("\nfactsheet = ", &format!("\n{batteries}\nfactsheet = "));
-            with_setting(&lasting(&t, 200), "charger_power_w = 1500.0")
+            // (I1b) with the default reserve the robots that do not cover a job wait for
+            // the single charger, and in this run none is parked; this test is about the
+            // parking, so the reserve is 0 here (the energy rule is tested elsewhere)
+            with_setting(
+                &lasting(&t, 200),
+                "charger_power_w = 1500.0\ncharge_reserve = 0.0",
+            )
         });
         // one of the parking places becomes a charger
         let lif = file.with_file_name("m1.lif.json");

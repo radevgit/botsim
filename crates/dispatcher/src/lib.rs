@@ -147,6 +147,21 @@ pub enum Answer {
     Invalid,
 }
 
+/// The battery of a robot type, for the energy rule (I1b): a robot takes a job only if
+/// its charge covers the trip (its way to the pickup, pickup to drop, drop to the
+/// nearest charger), the work of the job and the reserve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypeEnergy {
+    /// The battery's capacity (Wh).
+    pub capacity_wh: f64,
+    /// Energy per metre driven (Wh).
+    pub drive_wh_per_m: f64,
+    /// Power of the work (pick and drop, W).
+    pub work_w: f64,
+    /// Seconds of work of one transport job (pick and drop).
+    pub work_seconds: f64,
+}
+
 /// When robots are sent to a charger (percent of the charge a robot reports).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChargePolicy {
@@ -181,6 +196,11 @@ pub struct Counts {
     /// How often a robot in a keep-clear area found no free waiting place (or none it can
     /// reach) and stayed where it was; counted once until it gets a task again (W1).
     pub no_free_waiting: usize,
+    /// Trips to a charger started because the robot's charge did not cover its job (I1b).
+    pub energy_charge_trips: usize,
+    /// Jobs given to a robot whose charge did not cover them, after the fallback: it
+    /// waited 20 minutes for a charger, or none could be reached (I1b).
+    pub energy_fallback_jobs: usize,
 }
 
 /// The keep-clear areas of the layout (W1), as the baseline dispatcher uses them.
@@ -255,6 +275,11 @@ pub trait Dispatcher: Debug {
     /// Send robots to chargers, with these limits (by default none is sent).
     /// Returns the number of charger nodes of the layout (0: nothing will happen).
     fn set_charging(&mut self, policy: ChargePolicy) -> usize;
+
+    /// The energy rule (I1b): the battery of each robot type (by type index, `None` for
+    /// a type without a battery model: the old rules for it) and the reserve (percent).
+    /// Works only with chargers (see [`Dispatcher::set_charging`]). By default nothing.
+    fn set_energy(&mut self, _reserve: f64, _types: Vec<Option<TypeEnergy>>) {}
 
     /// A new transport job.
     fn add_job(&mut self, job: Job);

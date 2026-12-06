@@ -87,6 +87,49 @@ impl DeadlockDetector {
     }
 }
 
+/// Standstills (I2): how often a robot stood still for at least the timeout, counted
+/// apart from deadlocks, which need a closed cycle. A robot stands still while it waits
+/// for another robot or stands in its own stop (an empty battery, a random stop). One
+/// standstill is counted for each stop that reaches the timeout.
+#[derive(Debug, Clone)]
+pub struct StandstillCounter {
+    timeout_ticks: u64,
+    /// Per robot, the ticks it has stood still in a row.
+    run: Vec<u64>,
+    count: usize,
+}
+
+impl StandstillCounter {
+    /// `timeout_seconds` > 0, `dt` the time step.
+    pub fn new(timeout_seconds: f64, dt: f64) -> StandstillCounter {
+        StandstillCounter {
+            timeout_ticks: (timeout_seconds / dt).ceil().max(1.0) as u64,
+            run: Vec::new(),
+            count: 0,
+        }
+    }
+
+    /// Look at the world after a tick. `stopped[i]`: robot `i` stands still now.
+    pub fn observe(&mut self, stopped: &[bool]) {
+        self.run.resize(stopped.len(), 0);
+        for (run, &still) in self.run.iter_mut().zip(stopped) {
+            if still {
+                *run += 1;
+                if *run == self.timeout_ticks {
+                    self.count += 1;
+                }
+            } else {
+                *run = 0;
+            }
+        }
+    }
+
+    /// The standstills counted so far.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+}
+
 /// All cycles of the "waits for" relation, each as its sorted robot indices.
 /// Every robot waits for at most one other, so a walk along the links either
 /// ends or runs into a cycle.
@@ -129,4 +172,44 @@ fn cycles(waits_for: &[Option<usize>]) -> Vec<Vec<usize>> {
     }
     found.sort();
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_is_counted_once_when_it_reaches_the_timeout() {
+        // timeout 1 s at dt 0.25 s: four ticks
+        let mut c = StandstillCounter::new(1.0, 0.25);
+        for _ in 0..3 {
+            c.observe(&[true, false]);
+        }
+        assert_eq!(c.count(), 0, "not yet at the timeout");
+        c.observe(&[true, false]);
+        assert_eq!(c.count(), 1);
+        for _ in 0..10 {
+            c.observe(&[true, false]);
+        }
+        assert_eq!(c.count(), 1, "one stop, one count");
+        c.observe(&[false, false]);
+        for _ in 0..4 {
+            c.observe(&[true, false]);
+        }
+        assert_eq!(
+            c.count(),
+            2,
+            "a new stop after the robot moved counts again"
+        );
+    }
+
+    #[test]
+    fn a_robot_that_moves_is_not_counted() {
+        let mut c = StandstillCounter::new(1.0, 0.25);
+        for _ in 0..20 {
+            c.observe(&[false]);
+            c.observe(&[true]);
+        }
+        assert_eq!(c.count(), 0);
+    }
 }

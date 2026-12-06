@@ -128,3 +128,50 @@ fn bad_battery_settings_are_refused_with_the_reason() {
     assert!(invalid("battery_wh = 100.0\nstart_charge = [80.0, 50.0]").contains("start_charge"));
     assert!(invalid("battery_wh = 100.0\nstart_charge = 120.0").contains("start_charge"));
 }
+
+#[test]
+fn the_energy_rule_takes_the_batteries_of_the_types_and_its_reserve_is_checked() {
+    // (I1b) a group with a battery gives its type: the work of a job is pick and drop
+    let s = Scenario::from_toml(&text(1, "battery_wh = 100.0\nwork_w = 50.0")).unwrap();
+    assert_eq!(s.charge_reserve, 10.0, "the default reserve");
+    let types = s.energy_types(&data()).unwrap();
+    assert_eq!(types.len(), 1);
+    assert_eq!(types[0].manufacturer, "ACME");
+    assert_eq!(types[0].series, "X1");
+    assert_eq!(types[0].capacity_wh, 100.0);
+    assert_eq!(types[0].work_w, 50.0);
+    assert_eq!(
+        types[0].work_seconds, 10.0,
+        "pick and drop, 5 s each by default"
+    );
+    let timed = text(
+        1,
+        "battery_wh = 100.0\n[robot.action_times]\npick = 3.0\ndrop = 4.0",
+    );
+    let t = Scenario::from_toml(&timed)
+        .unwrap()
+        .energy_types(&data())
+        .unwrap();
+    assert_eq!(t[0].work_seconds, 7.0);
+    // without batteries there are no types: the old rules
+    assert!(
+        Scenario::from_toml(&text(1, ""))
+            .unwrap()
+            .energy_types(&data())
+            .unwrap()
+            .is_empty()
+    );
+    // the reserve is 0 to 100 percent
+    let reserve =
+        |r: &str| text(1, "").replacen("seed = 1", &format!("seed = 1\ncharge_reserve = {r}"), 1);
+    assert_eq!(
+        Scenario::from_toml(&reserve("25.0"))
+            .unwrap()
+            .charge_reserve,
+        25.0
+    );
+    let e = Scenario::from_toml(&reserve("120.0"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("charge_reserve"), "{e}");
+}

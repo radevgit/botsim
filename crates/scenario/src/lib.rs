@@ -206,6 +206,12 @@ pub struct Scenario {
     /// charger and charges there. Default 25. Used only with `charger_power_w`.
     #[serde(default = "default_charge_low")]
     pub charge_low: f64,
+    /// Energy rule (I1b): a robot takes a job only if its charge (percent) covers the
+    /// trip to the pickup, pickup to drop, drop to the nearest charger, the work of the
+    /// job and this reserve. Default 10. Used only with `charger_power_w` and robots
+    /// that have a battery (`battery_wh`).
+    #[serde(default = "default_charge_reserve")]
+    pub charge_reserve: f64,
     /// Swept-area reservation: two bodies nearer than this (m), overlap included,
     /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
     #[serde(default = "default_conflict_clearance")]
@@ -351,6 +357,10 @@ fn default_conflict_clearance() -> f64 {
 
 fn default_charge_low() -> f64 {
     25.0
+}
+
+fn default_charge_reserve() -> f64 {
+    10.0
 }
 
 fn one_door() -> Vec<String> {
@@ -606,6 +616,23 @@ impl RobotGroup {
     }
 }
 
+/// The battery of a robot type for the energy rule (I1b), from [`Scenario::energy_types`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnergyType {
+    /// The manufacturer (of the robot group).
+    pub manufacturer: String,
+    /// The series name of the factsheet.
+    pub series: String,
+    /// Capacity (Wh).
+    pub capacity_wh: f64,
+    /// Energy per metre driven (Wh/m).
+    pub drive_wh_per_m: f64,
+    /// Power of the work (W).
+    pub work_w: f64,
+    /// Seconds of pick and drop of one transport job.
+    pub work_seconds: f64,
+}
+
 /// `start_charge`: a percent range; a single number is the range with both ends equal.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StartCharge(pub f64, pub f64);
@@ -704,6 +731,12 @@ impl Scenario {
             return invalid(format!(
                 "charge_low must be 0 to 100 percent, got {}",
                 self.charge_low
+            ));
+        }
+        if !(self.charge_reserve.is_finite() && (0.0..=100.0).contains(&self.charge_reserve)) {
+            return invalid(format!(
+                "charge_reserve must be 0 to 100 percent, got {}",
+                self.charge_reserve
             ));
         }
         if let Some(t) = self.deadlock_timeout {
@@ -1235,6 +1268,58 @@ impl Scenario {
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
         Ok(world)
+    }
+
+    /// The batteries of the robot types, for the energy rule (I1b): one entry for each
+    /// type of a group with `battery_wh`, by the manufacturer of the group and the series
+    /// of its factsheet. `base_dir` is where the scenario file is (the factsheets are
+    /// read again). An error if two groups of one type have different batteries.
+    pub fn energy_types(&self, base_dir: &Path) -> Result<Vec<EnergyType>, ScenarioError> {
+        let mut types: Vec<EnergyType> = Vec::new();
+        for (gi, g) in self.robots.iter().enumerate() {
+            let battery = g
+                .battery_spec()
+                .map_err(|m| ScenarioError::Invalid(format!("robot group {}: {m}", gi + 1)))?;
+            let Some(b) = battery else {
+                continue;
+            };
+            let factsheet: Factsheet = parse_json(&base_dir.join(&g.factsheet))?;
+            // transport jobs use `pick` and `drop`: 5 s unless the scenario says otherwise
+            let pick = g
+                .action_times
+                .get("pick")
+                .copied()
+                .unwrap_or(DEFAULT_PICK_DROP_SECONDS);
+            let drop = g
+                .action_times
+                .get("drop")
+                .copied()
+                .unwrap_or(DEFAULT_PICK_DROP_SECONDS);
+            let entry = EnergyType {
+                manufacturer: g.manufacturer.clone(),
+                series: factsheet.type_specification.series_name.clone(),
+                capacity_wh: b.capacity_wh,
+                drive_wh_per_m: b.drive_wh_per_m,
+                work_w: b.work_w,
+                work_seconds: pick + drop,
+            };
+            match types
+                .iter()
+                .find(|t| t.manufacturer == entry.manufacturer && t.series == entry.series)
+            {
+                Some(same) if *same != entry => {
+                    return invalid(format!(
+                        "robot group {}: type {} {} has another battery or work time in another group",
+                        gi + 1,
+                        entry.manufacturer,
+                        entry.series
+                    ));
+                }
+                Some(_) => {}
+                None => types.push(entry),
+            }
+        }
+        Ok(types)
     }
 
     /// The disturbances to apply: `None` without a `[disturbances]` section or

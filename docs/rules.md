@@ -1275,6 +1275,28 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   a job in that cycle is counted for that cycle; the time counted is the robot's,
   §1c).
 
+### Energy rule (I1b, the D4 brief)
+
+- On with the charging rules (`charger_power_w`) for the robot types that have a
+  battery (`battery_wh` in their `[[robot]]` group). The reserve is `charge_reserve`
+  (percent, default 10, 0 to 100).
+- A free robot takes a job only if its charge covers the trip to the pickup, the
+  pickup to the drop, and the drop to the nearest charger, plus the work of the job
+  (`work_w` × pick and drop seconds, which default to 5 s each, `action_times`), plus
+  the reserve. The energy used is `drive_wh_per_m` per metre and the battery's
+  `capacity_wh`; the metres are the curve lengths of the robot type (as the routes).
+- A robot that does not cover its job is not given it, and goes to a free charger
+  that takes it (`Energy` trips), like a low robot; while it waits it takes no job and
+  is not parked. Such a robot can wait for a charger for 20 minutes; then it may take
+  the job anyway (the **fallback**, counted as `energy_fallback_jobs`). The same
+  fallback applies at once when no charger can be reached from the drop.
+- A type without a battery keeps the rules above (no energy check). A scenario without
+  batteries or chargers is not changed.
+- Metrics in the summary's `battery` section: `energy_charge_trips` and
+  `energy_fallback_jobs`, left out when 0.
+- The robots below the low limit are dealt with first, as before (their charge trip
+  or their wait); the energy check is for the robots that remain free.
+
 ## 10. Metrics
 
 - **Throughput**: finished jobs per simulated hour.

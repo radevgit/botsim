@@ -77,7 +77,7 @@
 use std::hash::{Hash, Hasher};
 
 use botsim_dispatcher::baseline::BaselineDispatcher;
-use botsim_dispatcher::{ChargePolicy, Dispatcher, Purpose};
+use botsim_dispatcher::{ChargePolicy, Dispatcher, Purpose, TypeEnergy};
 use botsim_link::message::Millis;
 use botsim_model::checksum::Checksum;
 use botsim_model::errors::ErrorType;
@@ -315,9 +315,38 @@ impl<P: TrafficPolicy> Controller<P> {
         self.dispatcher.set_charging(policy)
     }
 
+    /// The energy rule (I1b): the battery of each robot type, by manufacturer and series
+    /// name, and the reserve in percent. A type that is not named keeps the old rules.
+    /// Works only with chargers (see [`Controller::set_charging`]).
+    pub fn set_energy(&mut self, reserve: f64, types: &[(String, String, TypeEnergy)]) {
+        let by_type: Vec<Option<TypeEnergy>> = self
+            .site
+            .type_names
+            .iter()
+            .map(|t| {
+                types
+                    .iter()
+                    .find(|(m, s, _)| *m == t.manufacturer && *s == t.series)
+                    .map(|(_, _, e)| *e)
+            })
+            .collect();
+        self.dispatcher.set_energy(reserve, by_type);
+    }
+
     /// Trips to a charger started so far.
     pub fn charge_trips(&self) -> usize {
         self.dispatcher.counts().charge_trips
+    }
+
+    /// Trips to a charger started because a robot's charge did not cover its job (I1b).
+    pub fn energy_charge_trips(&self) -> usize {
+        self.dispatcher.counts().energy_charge_trips
+    }
+
+    /// Jobs given after the fallback of the energy rule, to a robot whose charge did not
+    /// cover them (I1b).
+    pub fn energy_fallback_jobs(&self) -> usize {
+        self.dispatcher.counts().energy_fallback_jobs
     }
 
     /// Simulated seconds free robots below the low limit have waited for a charger

@@ -252,10 +252,26 @@ pub fn distances_to(
     cost: &[f64],
     target: NodeIdx,
 ) -> Vec<f64> {
+    distances_to_any(graph, into, cost, &[target])
+}
+
+/// The route length from **every** node to its nearest of `targets` (infinite if none
+/// can be reached): one Dijkstra search backwards from all of them at once (I1b: the
+/// distance from a drop to the nearest charger). The same rules as [`distances_to`].
+pub fn distances_to_any(
+    graph: &Graph,
+    into: &[Vec<EdgeIdx>],
+    cost: &[f64],
+    targets: &[NodeIdx],
+) -> Vec<f64> {
     let mut dist = vec![f64::INFINITY; graph.nodes.len()];
     let mut heap = BinaryHeap::new();
-    dist[target] = 0.0;
-    heap.push(Reverse((0.0_f64.to_bits(), target)));
+    for &target in targets {
+        if target < dist.len() {
+            dist[target] = 0.0;
+            heap.push(Reverse((0.0_f64.to_bits(), target)));
+        }
+    }
     while let Some(Reverse((bits, node))) = heap.pop() {
         if f64::from_bits(bits) > dist[node] {
             continue;

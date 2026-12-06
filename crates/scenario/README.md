@@ -36,6 +36,7 @@ Examples are in [scenarios/](../../scenarios).
 | `stop_at_first_deadlock` | false | end the run at the first deadlock |
 | `charger_power_w` | none | makes stations of type `charger` chargers |
 | `charge_low` | 25 | percent below which the controller sends a robot to charge |
+| `charge_reserve` | 10 | percent a robot keeps above what a job needs (the trip, the work and the way to a charger); a robot that does not cover a job goes to charge instead ([rules](../../docs/rules.md#energy-rule-i1b-the-d4-brief)). Used with `charger_power_w` and batteries |
 | `conflict_reservation` | true | the controller gets the conflict map of the layout |
 | `conflict_clearance` | 0.10 | metres: bodies nearer than this conflict |
 | `route_load_weight`, `route_wait_weight` | 0 | metres added to a route's cost for busy places: for each other robot that holds an edge or the node it ends at (as the rules of `policy` say), and for the robots that have waited there |
