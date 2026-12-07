@@ -90,6 +90,10 @@ pub struct BaselineDispatcher {
     /// The blocked nodes of this cycle (P1, R3): the stall nodes and the transit nodes
     /// where a robot with no task stands; no other route passes them. Set by `dispatch`.
     closed: Blocked,
+    /// The blocked nodes that stay when the idle robots are not closed: the waiting places
+    /// only. Set by `dispatch`; the fallback of `assign_jobs` (a job no robot can reach
+    /// with `closed`) routes with this.
+    open_idle: Blocked,
     /// The nodes of the robots with no task that stand in a keep-clear area, off the waiting
     /// places (R4). Set by `dispatch`. A waiting-place trip (W1) does not count them as
     /// blocked: such a robot is about to step out, so it does not hold its lane.
@@ -679,11 +683,19 @@ impl BaselineDispatcher {
             order.sort_unstable();
             // the first robot in that order that has a route for the job
             let closed = self.closed.clone();
-            let chosen = order.iter().find_map(|&(_, i, k)| {
-                let c = candidates[k];
-                let task = job_task(site, &robots[i], &c, job, control, &closed)?;
-                Some((k, task))
-            });
+            let open_idle = self.open_idle.clone();
+            let first_route = |blocked: &Blocked| {
+                order.iter().find_map(|&(_, i, k)| {
+                    let c = candidates[k];
+                    let task = job_task(site, &robots[i], &c, job, control, blocked)?;
+                    Some((k, task))
+                })
+            };
+            // No robot has a route with the idle robots closed: a fleet whose idle robots
+            // block each other's only routes would wait for ever. Then the route is tried
+            // without them (the waiting places stay closed), and the traffic rules order
+            // the robots. Routes that exist with the idle robots closed are not changed.
+            let chosen = first_route(&closed).or_else(|| first_route(&open_idle));
             let Some((k, task)) = chosen else {
                 waiting.push_back(job);
                 continue;
@@ -1045,6 +1057,10 @@ impl Dispatcher for BaselineDispatcher {
         let keep = control.keep_clear();
         let waiting: Vec<NodeIdx> = keep.as_ref().map_or_else(Vec::new, |k| k.waiting.concat());
         self.closed = self.blocked_nodes(robots, &waiting);
+        self.open_idle = Blocked {
+            stalls: Vec::new(),
+            transit: waiting,
+        };
         self.lane_idle = lane_idle_nodes(robots, keep.as_ref());
         // free robots with the node they stand on
         let mut free: Vec<(usize, NodeIdx)> = (0..robots.len().min(self.robots.len()))
@@ -1153,6 +1169,7 @@ impl Dispatcher for BaselineDispatcher {
             parking_nodes: _,
             parking_targets,
             closed: _,
+            open_idle: _,
             lane_idle: _,
             park_trips,
             no_free_parking,
