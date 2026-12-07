@@ -114,10 +114,16 @@ mod tests {
                 whole_stretches: false,
             };
             assert_eq!(claims(&scenario), Ok(said), "{}", path.display());
-            assert_eq!(scenario.policy, Policy::Baseline, "{}", path.display());
+            // warehouse6 is the release's final warehouse: the traffic rules, the rest the baseline
+            let want = if path.ends_with("warehouse6.toml") {
+                Policy::Traffic
+            } else {
+                Policy::Baseline
+            };
+            assert_eq!(scenario.policy, want, "{}", path.display());
             read += 1;
         }
-        assert_eq!(read, 12);
+        assert_eq!(read, 13);
     }
 
     #[test]

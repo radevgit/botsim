@@ -42,6 +42,42 @@ cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse.toml
 cargo run --release -p botsim-viewer -- run.jsonl
 ```
 
+## What's new in 0.2
+
+- Traffic rules (`policy = "traffic"`): each road piece and spot is held by one
+  robot at a time, with a claim horizon of 3; routes avoid charger bows unless they
+  end there; a robot standing behind another that has stood still re-routes; a refused
+  charger is replaced by the next one; a free robot below the low limit takes a job
+  only when no charge trip can start; RELEASE zones; cancelled and refused orders.
+- Areas as polygons: an `[[area]]` (keep-clear or route area) is a shape on the floor;
+  the nodes inside it are found when the scenario loads.
+- `[waiting]` fleet rule: an idle robot that is not at a waiting place steps out to
+  the nearest free waiting place, or to a free parking stall when none is free.
+- Viewer: the Zones toggle shows the areas, and `--check` loads the road groups of the
+  scenario (`<scenario>.groups.json`) and the layout check overlay.
+
+## warehouse6: the final warehouse
+
+`scenarios/warehouse6.toml`: a warehouse of 240 m x 140 m with 90 robots of five types
+(X1 carrier, Y2 forklift, T3 three-wheel, O4 omnidirectional, C5 small), jobs between
+shelf, rack and bay stations, traffic rules, 12 simulated hours, seed 29.
+
+A 24-hour run of the same file (86,400 s): 0 collisions, 0 deadlocks, 2,446 jobs done,
+101.9 jobs per hour.
+
+Run it and view it from the repository:
+
+```sh
+cargo run --release -p botsim -- --record warehouse6.jsonl --record-interval 10 \
+    --geometry scenarios/warehouse6.geometry.json scenarios/warehouse6.toml
+cargo run --release -p botsim-viewer -- --check scenarios/warehouse6.toml warehouse6.jsonl
+```
+
+From an unpacked release, with the programs next to the `scenarios` folder, the same
+commands use `./botsim` and `./botsim-viewer` in place of `cargo run`. The layout is
+read next to the scenario file, so the scenario path can be given from any folder.
+The 12-hour run takes a few minutes.
+
 ## How a run works
 
 ```mermaid
