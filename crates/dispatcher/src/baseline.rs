@@ -90,6 +90,10 @@ pub struct BaselineDispatcher {
     /// The blocked nodes of this cycle (P1, R3): the stall nodes and the transit nodes
     /// where a robot with no task stands; no other route passes them. Set by `dispatch`.
     closed: Blocked,
+    /// The nodes of the robots with no task that stand in a keep-clear area, off the waiting
+    /// places (R4). Set by `dispatch`. A waiting-place trip (W1) does not count them as
+    /// blocked: such a robot is about to step out, so it does not hold its lane.
+    lane_idle: Vec<NodeIdx>,
     /// Trips to a parking place started so far (also the id of the stand-in jobs).
     park_trips: usize,
     /// How often a robot without a job got no parking place.
@@ -487,6 +491,21 @@ impl BaselineDispatcher {
         answer != Answer::Invalid
     }
 
+    /// The blocked nodes for a waiting-place trip (R4): the same stalls, but the transit
+    /// nodes of the lane-idle robots are not blocked; the waiting places still are.
+    fn step_out_closed(&self) -> Blocked {
+        Blocked {
+            stalls: self.closed.stalls.clone(),
+            transit: self
+                .closed
+                .transit
+                .iter()
+                .copied()
+                .filter(|n| !self.lane_idle.contains(n))
+                .collect(),
+        }
+    }
+
     /// A robot that has been given a task (taken) no longer stands idle: its node stops
     /// being a transit block (R3) for the rest of this dispatch. A refused or invalid
     /// task leaves the robot as it was.
@@ -804,7 +823,25 @@ impl BaselineDispatcher {
                 .filter(|p| !self.parking_nodes.contains(p) && !self.charger_nodes.contains(p))
                 .collect();
             let asked: Vec<usize> = list.iter().map(|&(i, _)| i).collect();
+            let nodes = list.clone();
             let left = self.send_to(site, robots, list, &places, now, control, true);
+            // R4: a robot with no reachable waiting place takes a free parking stall (never a
+            // charger); the waiting places come first
+            let fallback: Vec<(usize, NodeIdx)> = nodes
+                .into_iter()
+                .filter(|(i, _)| left.contains(i))
+                .collect();
+            let stalls: Vec<NodeIdx> = self
+                .parking_nodes
+                .iter()
+                .copied()
+                .filter(|p| !self.charger_nodes.contains(p))
+                .collect();
+            let left = if fallback.is_empty() {
+                left
+            } else {
+                self.send_to(site, robots, fallback, &stalls, now, control, false)
+            };
             for i in asked {
                 if !left.contains(&i) {
                     sent.push(i);
@@ -873,6 +910,8 @@ impl BaselineDispatcher {
                 break;
             };
             let (i, node) = waiting[k];
+            // a waiting-place trip (zone) does not treat the lane-idle robots as blocks (R4)
+            let stepping = zone.then(|| self.step_out_closed());
             let Some(edges) = route(
                 site,
                 &robots[i],
@@ -881,7 +920,7 @@ impl BaselineDispatcher {
                 place,
                 true,
                 control,
-                &self.closed,
+                stepping.as_ref().unwrap_or(&self.closed),
             ) else {
                 no_route.push((i, place));
                 continue;
@@ -1006,6 +1045,7 @@ impl Dispatcher for BaselineDispatcher {
         let keep = control.keep_clear();
         let waiting: Vec<NodeIdx> = keep.as_ref().map_or_else(Vec::new, |k| k.waiting.concat());
         self.closed = self.blocked_nodes(robots, &waiting);
+        self.lane_idle = lane_idle_nodes(robots, keep.as_ref());
         // free robots with the node they stand on
         let mut free: Vec<(usize, NodeIdx)> = (0..robots.len().min(self.robots.len()))
             .filter(|&i| robots[i].work == Work::None)
@@ -1113,6 +1153,7 @@ impl Dispatcher for BaselineDispatcher {
             parking_nodes: _,
             parking_targets,
             closed: _,
+            lane_idle: _,
             park_trips,
             no_free_parking,
             refusals,
@@ -1210,6 +1251,21 @@ fn route(
         &stalls,
         &transit,
     )
+}
+
+/// The nodes of the robots with no task that stand in a keep-clear area, off its waiting
+/// places (R4). A robot on a waiting place or a stall stays, so it is not in this list.
+fn lane_idle_nodes(robots: &[Robot], keep: Option<&KeepClear>) -> Vec<NodeIdx> {
+    let Some(keep) = keep else {
+        return Vec::new();
+    };
+    robots
+        .iter()
+        .filter(|r| r.work == Work::None)
+        .filter_map(|r| r.node)
+        .filter(|&n| keep.area_of.get(n).copied().flatten().is_some())
+        .filter(|&n| !keep.waiting.iter().any(|w| w.contains(&n)))
+        .collect()
 }
 
 /// The blocked nodes a route of `robot` must not enter, as (stalls, transit): all of
