@@ -55,6 +55,7 @@ fn road(charger: bool) -> Graph {
 fn dock(keep_clear: bool) -> Vec<Area> {
     vec![Area {
         nodes: vec![D, A],
+        polygons: Vec::new(),
         factor: 1.0,
         keep_clear,
         wait_nodes: Vec::new(),

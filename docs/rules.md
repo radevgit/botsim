@@ -912,7 +912,9 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   distances keep the plain length. A layout without charger stations has no bows, so
   its routes do not change. Other stations (parking, waiting) are not penalised.
 - **Route areas (A1; the scenario's `[[area]]` sections, `botsim-scenario`,
-  `botsim-router`).** An area is a list of layout nodes, with a factor of at least 1.0
+  `botsim-router`).** An area is a shape on the floor: polygons in metres (A12); the nodes
+  inside them (a node on a border counts) are the area's nodes, found once when the scenario
+  loads. An area with no node inside gets a warning. A factor of at least 1.0
   (default 1.0: no change). For a robot type, an edge that starts or ends in an area costs
   its route cost times the factor (the factors of several areas multiply). It is a cost,
   not a wall: with no other way the robot goes through. The costs are used by:
@@ -925,7 +927,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   plain costs if its pickup or drop is in an area. A robot standing in an area pays on the
   edges it drives out of it (their start is in the area). There is no cap on the extra cost
   and no check for a detour being long: a route may go a long way round. A replay file
-  cannot hold areas: recording a run with them is an error. The viewer is not changed.
+  cannot hold areas: recording a run with them is an error. The recording carries each area's
+  polygons; the viewer draws them (a recording made with node areas keeps the discs).
   Applies to every traffic and baseline policy that plans with the router.
 - **Keep-clear areas (W1; `keep_clear = true` on an `[[area]]`, `botsim-scenario`,
   `botsim-dispatcher`).** A kept-clear area is a place where an idle robot is not wanted, for
@@ -936,7 +939,13 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   the waiting place. There is no charge queue: a robot below the low limit waits and tries
   again each cycle. The waiting places are the `wait_nodes` of the area if it names some;
   otherwise the nodes outside every kept-clear area that are not on a one-way through lane
-  (one road in and one road out). A robot with a job, a charging robot and a robot on a trip
+  (one road in and one road out).
+  The fleet rule (A12, the scenario's `[waiting]` section with `nodes = [...]`): when a run
+  names its waiting places there, every node that is not a waiting place, not a parking
+  station and not in a kept-clear `[[area]]` (its nodes or waiting places) is kept clear,
+  chargers and docks included, and the `[waiting]` nodes are its waiting places. It is the
+  last of the run's areas and is not recorded as an area. Without `[waiting]` nothing
+  changes. A robot with a job, a charging robot and a robot on a trip
   are not moved. A robot that has left is not sent back, and a robot standing at a waiting
   place is not sent to a parking place by the parking step. With no free waiting place the
   robot stays where it is and is counted (`no_free_waiting` in the summary, once until it

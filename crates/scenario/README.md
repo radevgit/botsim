@@ -138,13 +138,26 @@ Without `[[jobs.kinds]]` nothing changes: the jobs are the same as before.
 | Key | |
 |---|---|
 | `name` | for the error messages |
-| `nodes` | the layout's node ids of the area (at least one) |
+| `polygons` | the shape of the area: one or more polygons in metres on its map, each a list of at least 3 corners `[x, y]` (`polygons = [[[0.0, 0.0], [10.0, 0.0], [10.0, 5.0]], ...]`). No zero side, no zero area, not crossing itself. The nodes inside a polygon (a node on its border counts) are the area's nodes; at least one is expected, else a warning |
+| `map` | optional: the name of the map the polygons are on (as in the layout); may be left out when the layout has one map, required with several |
 | `factor` | optional, default `1.0`: at least 1.0 (not `nan`); the cost of an edge that starts or ends in the area is multiplied by it for jobs, parking trips and their re-routes (not charging trips; see `docs/rules.md`) |
 | `keep_clear` | optional, default `false` (W1): an idle robot in the area (no task, not charging, or waiting for a charger there) is sent to a waiting place outside every kept-clear area and waits there (see `docs/rules.md`) |
 | `wait_nodes` | optional (W1), only with `keep_clear = true`: the node ids of the waiting places of this area; default: the nodes outside every kept-clear area that are not on a one-way through lane. A waiting place must not be in a kept-clear area |
 
-A node the layout does not have, a factor below 1.0 or not a number, no nodes, a
-`wait_nodes` without `keep_clear`, a waiting place the layout does not have or one inside a
+### `[waiting]`: the waiting places of the run (A12)
+
+| Key | |
+|---|---|
+| `nodes` | the layout's node ids of the waiting places (at least one) |
+
+With this section every node that is not a waiting place, not a parking station and not in a
+kept-clear `[[area]]` is kept clear: an idle robot there is sent to a waiting place (the fleet
+rule, see `docs/rules.md`). Chargers and docks are kept clear too. Without the section nothing
+changes. A node the layout does not have, or no node, is an error that names `[waiting]`.
+
+A `nodes` key on `[[area]]` is an error: areas are polygons now (A12). A bad polygon, no polygon, an
+unknown or missing map, a factor below 1.0 or not a number, a `wait_nodes` without
+`keep_clear`, a waiting place the layout does not have or one inside a
 kept-clear area, or an unknown key is an error that names the area: nothing is loaded.
 Without `[[area]]` sections the routes are the plain ones and no robot is sent out of any
 place.

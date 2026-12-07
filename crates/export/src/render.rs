@@ -1,8 +1,8 @@
 //! Drawing one frame: geometry, track graph and robots of one floor.
 
 use botsim_record::{
-    AreaNodeRecord, AreaRecord, EdgePath, EdgeRecord, GeometryKind, LayoutLine, Outline,
-    ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine, StatusRecord,
+    AreaNodeRecord, AreaPolygonRecord, AreaRecord, EdgePath, EdgeRecord, GeometryKind, LayoutLine,
+    Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine, StatusRecord,
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
@@ -574,9 +574,11 @@ fn zone_radius(layout: &LayoutLine) -> f64 {
     0.5 * nearest[nearest.len() / 2]
 }
 
-/// The areas of the layout on floor `map` (Z1): a translucent disc of `radius_m` round
-/// each of its nodes there, and its name in `size` pixels over the middle of those nodes
-/// if there is a font (`names`).
+/// The areas of the layout on floor `map` (Z1, A12): each polygon of an area's shape on
+/// this floor, filled translucent with a thin outline, and its name in `size` pixels over
+/// the middle of its corners if there is a font (`names`). An area recorded without
+/// polygons (an older recording) is drawn as before: a translucent disc of `radius_m`
+/// round each of its nodes there.
 fn draw_zones(
     pixmap: &mut Pixmap,
     layout: &LayoutLine,
@@ -590,6 +592,10 @@ fn draw_zones(
         let Some((fill_c, text_c)) = zone_colours(area) else {
             continue;
         };
+        if !area.polygons.is_empty() {
+            draw_polygons(pixmap, area, view, map, (fill_c, text_c), names, size);
+            continue;
+        }
         let here: Vec<&AreaNodeRecord> = area.nodes.iter().filter(|n| n.map == map).collect();
         if here.is_empty() {
             continue;
@@ -609,6 +615,61 @@ fn draw_zones(
             let (x, y) = view.to_px(sx / count, sy / count);
             clock.draw_label(pixmap, &area.name, (x, y), size, text_c);
         }
+    }
+}
+
+/// The polygons of `area` on floor `map` (A12): filled light and translucent, with a thin
+/// outline in the text colour; the name over the middle of their corners.
+fn draw_polygons(
+    pixmap: &mut Pixmap,
+    area: &AreaRecord,
+    view: &View,
+    map: usize,
+    colours: (Rgb, Rgb),
+    names: Option<&Clock>,
+    size: f32,
+) {
+    let (fill_c, text_c) = colours;
+    let here: Vec<&AreaPolygonRecord> = area
+        .polygons
+        .iter()
+        .filter(|p| p.map == map && p.corners.len() >= 3)
+        .collect();
+    let mut sum = (0.0_f64, 0.0_f64);
+    let mut count = 0.0_f64;
+    for poly in &here {
+        let mut pb = PathBuilder::new();
+        for (k, c) in poly.corners.iter().enumerate() {
+            let (px, py) = view.to_px(c[0], c[1]);
+            if k == 0 {
+                pb.move_to(px, py);
+            } else {
+                pb.line_to(px, py);
+            }
+            sum.0 += c[0];
+            sum.1 += c[1];
+            count += 1.0;
+        }
+        pb.close();
+        if let Some(path) = pb.finish() {
+            fill_alpha(pixmap, &path, fill_c, palette::ZONE_ALPHA);
+            let mut paint = Paint::default();
+            paint.set_color(tiny_skia::Color::from_rgba8(
+                text_c[0], text_c[1], text_c[2], 160,
+            ));
+            paint.anti_alias = true;
+            pixmap.stroke_path(
+                &path,
+                &paint,
+                &stroke(view.px(0.05).max(1.0)),
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+    if let (Some(clock), true) = (names, count > 0.0) {
+        let (x, y) = view.to_px(sum.0 / count, sum.1 / count);
+        clock.draw_label(pixmap, &area.name, (x, y), size, text_c);
     }
 }
 

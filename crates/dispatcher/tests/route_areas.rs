@@ -59,6 +59,7 @@ fn roads(bypass: bool, charger: bool) -> Graph {
 fn area() -> Area {
     Area {
         nodes: vec![B],
+        polygons: Vec::new(),
         factor: 3.0,
         keep_clear: false,
         wait_nodes: Vec::new(),

@@ -2,16 +2,26 @@
 //! (A1: the edges that start or end in it cost more, by a factor, for a robot that is
 //! not charging; see `botsim_router::types::TypeRouting`), and a keep-clear area is one
 //! where an idle robot is not wanted (W1: the dispatcher sends it to a waiting place
-//! outside every keep-clear area). The area is a list of nodes.
+//! outside every keep-clear area). The area is a shape on the floor (polygons, A12); the
+//! nodes inside it are found once, when the scenario is loaded.
 
-use crate::graph::{Graph, NodeIdx};
+use crate::graph::{Graph, MapIdx, NodeIdx};
 
-/// An area of nodes: the factor its edges cost (`1.0` for no change), and whether it is
-/// kept clear.
+/// One polygon of the shape of an area: its map and its corners in metres, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AreaPolygon {
+    pub map: MapIdx,
+    pub corners: Vec<(f64, f64)>,
+}
+
+/// An area: the factor its edges cost (`1.0` for no change), and whether it is kept clear.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Area {
-    /// The nodes of the area, in the layout's numbering.
+    /// The nodes inside the polygons, in the layout's numbering (a node on a border is
+    /// inside). Found when the scenario is loaded; empty if no node is inside.
     pub nodes: Vec<NodeIdx>,
+    /// The polygons of the shape (A12); empty for an area made without a shape.
+    pub polygons: Vec<AreaPolygon>,
     /// The factor of the cost of an edge that starts or ends in the area: at least 1.
     pub factor: f64,
     /// Kept clear (W1): an idle robot in the area (no task, not charging, or waiting for a

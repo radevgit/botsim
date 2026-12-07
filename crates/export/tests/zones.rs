@@ -41,6 +41,7 @@ fn area(name: &str, keep_clear: bool, factor: f64) -> AreaRecord {
         keep_clear,
         factor,
         nodes: vec![node("A", 0.0), node("B", 10.0)],
+        polygons: Vec::new(),
     }
 }
 

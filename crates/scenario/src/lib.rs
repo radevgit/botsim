@@ -92,12 +92,12 @@ use std::fmt;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-use botsim_model::area::Area;
-use botsim_model::graph::Graph;
+use botsim_model::area::{Area, AreaPolygon};
+use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::unix_ms_from_utc;
-use botsim_model::zones::Zones;
+use botsim_model::zones::{Zones, check_zone, contains_point};
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::battery::{Battery, BatterySpec};
 use botsim_sim::disturbances::{Disturbances, StopSpec, check_duration_variation};
@@ -151,6 +151,12 @@ pub struct Scenario {
     /// them (A1, see [`AreaSpec`]). None: the plain routes.
     #[serde(default, rename = "area")]
     pub areas: Vec<AreaSpec>,
+    /// The `[waiting]` section (A12): the waiting places of the run. With it, every node
+    /// that is not a waiting place, not a parking station, and not in a kept-clear
+    /// `[[area]]` is kept clear: an idle robot there is sent to a waiting place (a fleet
+    /// rule). None: no such rule; the kept-clear areas are the only ones.
+    #[serde(default)]
+    pub waiting: Option<WaitingSpec>,
     /// Seconds a cycle of robots waiting for each other must last to count as a
     /// deadlock; default 30 (S35).
     #[serde(default)]
@@ -367,6 +373,15 @@ fn one_door() -> Vec<String> {
     vec!["front".to_string()]
 }
 
+/// The `[waiting]` section (A12): the layout's node ids of the waiting places of the run.
+/// See [`Scenario::waiting`].
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaitingSpec {
+    /// The waiting places, by layout node id (at least one).
+    pub nodes: Vec<String>,
+}
+
 /// An `[[area]]` section (A1): the edges that start or end at one of the `nodes` cost
 /// `factor` times as much in a route of a robot that is not charging (a job leg whose
 /// pickup or drop is in the area pays nothing for that leg, and a charging trip pays
@@ -377,8 +392,18 @@ fn one_door() -> Vec<String> {
 pub struct AreaSpec {
     /// The name, for the error messages.
     pub name: String,
-    /// The layout's node ids of the area.
-    pub nodes: Vec<String>,
+    /// Gone (A12): areas are polygons now. Given, it is an error that says so.
+    #[serde(default)]
+    pub nodes: Option<Vec<String>>,
+    /// The shape of the area (A12): polygons in metres, each a list of corners `[x, y]`
+    /// (at least 3, no zero side, not crossing itself). The nodes inside (border included)
+    /// are the area's nodes.
+    #[serde(default)]
+    pub polygons: Vec<Vec<[f64; 2]>>,
+    /// The map the polygons are on, by its name in the layout. May be left out when the
+    /// layout has one map.
+    #[serde(default)]
+    pub map: Option<String>,
     /// The factor of the cost of an edge in the area; default 1.0.
     #[serde(default = "no_change")]
     pub factor: f64,
@@ -398,13 +423,67 @@ fn no_change() -> f64 {
 }
 
 impl AreaSpec {
+    /// The polygons of the area on its map, checked, and the nodes inside them (A12). An
+    /// error names the polygon. An area with no node inside gets a warning on stderr and
+    /// no nodes.
+    fn shape(&self, graph: &Graph) -> Result<(Vec<NodeIdx>, Vec<AreaPolygon>), String> {
+        if self.polygons.is_empty() {
+            return Err("it has no polygons".into());
+        }
+        let map = match &self.map {
+            Some(name) => graph
+                .maps
+                .iter()
+                .position(|m| m == name)
+                .ok_or_else(|| format!("the layout has no map '{name}'"))?,
+            None if graph.maps.len() == 1 => 0,
+            None => {
+                return Err(format!(
+                    "the layout has {} maps: give 'map' to say which one",
+                    graph.maps.len()
+                ));
+            }
+        };
+        let mut polygons = Vec::with_capacity(self.polygons.len());
+        for (k, poly) in self.polygons.iter().enumerate() {
+            let corners: Vec<(f64, f64)> = poly.iter().map(|p| (p[0], p[1])).collect();
+            let id = format!("{} polygon {}", self.name, k + 1);
+            check_zone(&id, &corners, None).map_err(|e| format!("polygon {}: {e}", k + 1))?;
+            polygons.push(AreaPolygon { map, corners });
+        }
+        let nodes: Vec<NodeIdx> = graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| {
+                n.map == map
+                    && polygons
+                        .iter()
+                        .any(|p| contains_point(&p.corners, n.x, n.y))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if nodes.is_empty() {
+            eprintln!(
+                "warning: area '{}' has no node inside its polygons",
+                self.name
+            );
+        }
+        Ok((nodes, polygons))
+    }
+
     /// The area with its nodes found in `graph`.
     fn resolve(&self, graph: &Graph) -> Result<Area, ScenarioError> {
         let invalid =
             |what: String| ScenarioError::Invalid(format!("area '{}': {what}", self.name));
-        if self.nodes.is_empty() {
-            return Err(invalid("it has no nodes".into()));
+        if self.nodes.is_some() {
+            return Err(invalid(
+                "areas are polygons now: the 'nodes' key is gone; give \
+                 'polygons = [[[x, y], ...], ...]' in metres instead"
+                    .into(),
+            ));
         }
+        let (nodes, polygons) = self.shape(graph).map_err(&invalid)?;
         if !(self.factor.is_finite() && self.factor >= 1.0) {
             return Err(invalid(format!(
                 "the factor must be 1.0 or more, not {}",
@@ -419,7 +498,6 @@ impl AreaSpec {
                 .node_idx(id)
                 .ok_or_else(|| invalid(format!("the layout has no node '{id}'")))
         };
-        let nodes = self.nodes.iter().map(find).collect::<Result<Vec<_>, _>>()?;
         let wait_nodes = self
             .wait_nodes
             .iter()
@@ -427,6 +505,7 @@ impl AreaSpec {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Area {
             nodes,
+            polygons,
             factor: self.factor,
             keep_clear: self.keep_clear,
             wait_nodes,
@@ -1036,7 +1115,62 @@ impl Scenario {
                 }
             }
         }
+        let mut areas = areas;
+        if let Some(waiting) = &self.waiting {
+            areas.push(self.fleet_area(graph, waiting, &areas)?);
+        }
         Ok(areas)
+    }
+
+    /// The fleet rule (A12, the `[waiting]` section): the area of every node that is not a
+    /// waiting place, not a parking station, and not in a kept-clear `[[area]]` (its nodes
+    /// and waiting places), kept clear, with the `[waiting]` nodes as its waiting places.
+    /// It is the last area of the run: the scenario's own areas come first.
+    fn fleet_area(
+        &self,
+        graph: &Graph,
+        waiting: &WaitingSpec,
+        areas: &[Area],
+    ) -> Result<Area, ScenarioError> {
+        let invalid = |what: String| ScenarioError::Invalid(format!("[waiting]: {what}"));
+        if waiting.nodes.is_empty() {
+            return Err(invalid("it has no nodes".into()));
+        }
+        let wait_nodes = waiting
+            .nodes
+            .iter()
+            .map(|id| {
+                graph
+                    .node_idx(id)
+                    .ok_or_else(|| invalid(format!("the layout has no node '{id}'")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let parking: std::collections::HashSet<NodeIdx> = graph
+            .stations
+            .iter()
+            .filter(|s| {
+                s.station_type
+                    .as_deref()
+                    .is_some_and(|t| t.eq_ignore_ascii_case("parking"))
+            })
+            .flat_map(|s| s.interaction_nodes.iter().copied())
+            .collect();
+        let mut excluded: std::collections::HashSet<NodeIdx> = parking;
+        excluded.extend(wait_nodes.iter().copied());
+        for area in areas.iter().filter(|a| a.keep_clear) {
+            excluded.extend(area.nodes.iter().copied());
+            excluded.extend(area.wait_nodes.iter().copied());
+        }
+        let nodes = (0..graph.nodes.len())
+            .filter(|n| !excluded.contains(n))
+            .collect();
+        Ok(Area {
+            nodes,
+            polygons: Vec::new(),
+            factor: 1.0,
+            keep_clear: true,
+            wait_nodes,
+        })
     }
 
     /// Build the world: read the layout and the factsheets (paths relative to
@@ -1388,4 +1522,66 @@ fn parse_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Scenario
         path: path.to_path_buf(),
         message: e.to_string(),
     })
+}
+
+#[cfg(test)]
+mod area_shape_tests {
+    use super::*;
+
+    /// The four nodes G0 (0, 0), G1 (15, 0), G2 (15, 15) and G3 (0, 15) of a one-floor layout.
+    fn graph() -> Graph {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scenarios/two_floors.lif.json"
+        ))
+        .unwrap();
+        let lif: Lif = serde_json::from_str(&text).unwrap();
+        Graph::from_lif(&lif).unwrap()
+    }
+
+    fn spec(text: &str) -> AreaSpec {
+        toml::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn a_polygon_gives_the_nodes_inside_it_border_included() {
+        // the strip x in [0, 10]: G0 and G3 lie on its left border, G1 and G2 outside
+        let area = spec(
+            "name = \"strip\"\nkeep_clear = true\nmap = \"Level_1\"\npolygons = [[[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]]]",
+        )
+        .resolve(&graph())
+        .unwrap();
+        assert_eq!(area.nodes, vec![0, 3]);
+        assert_eq!(area.polygons.len(), 1);
+        assert_eq!(area.polygons[0].corners.len(), 4);
+    }
+
+    #[test]
+    fn a_bad_polygon_is_an_error_that_names_the_area_and_the_polygon_not_a_panic() {
+        let error =
+            spec("name = \"bad\"\nmap = \"Level_1\"\npolygons = [[[0.0, 0.0], [1.0, 1.0]]]")
+                .resolve(&graph())
+                .unwrap_err()
+                .to_string();
+        assert!(error.contains("bad"), "{error}");
+        assert!(error.contains("polygon 1"), "{error}");
+    }
+
+    #[test]
+    fn a_nodes_key_is_a_clear_error_that_says_areas_are_polygons() {
+        let error = spec("name = \"old\"\nnodes = [\"G0\", \"G1\"]\npolygons = [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]")
+            .resolve(&graph())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("areas are polygons now"), "{error}");
+    }
+
+    #[test]
+    fn an_area_with_no_node_inside_has_no_nodes_and_is_not_an_error() {
+        // a triangle far from every node: it loads with no nodes (a warning goes to stderr)
+        let area = spec("name = \"far\"\nmap = \"Level_1\"\npolygons = [[[100.0, 100.0], [101.0, 100.0], [101.0, 101.0]]]")
+            .resolve(&graph())
+            .unwrap();
+        assert!(area.nodes.is_empty());
+    }
 }

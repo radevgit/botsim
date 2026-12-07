@@ -16,7 +16,8 @@ pub use geometry::{
     StaticShape, Vertex,
 };
 pub use layout::{
-    AreaNodeRecord, AreaRecord, EdgePath, EdgeRecord, LayoutLine, LayoutRobot, NodeRecord,
+    AreaNodeRecord, AreaPolygonRecord, AreaRecord, EdgePath, EdgeRecord, LayoutLine, LayoutRobot,
+    NodeRecord,
 };
 pub use reader::{ReadError, Reader, Recording, read_recording, read_recording_partial};
 pub use snapshot::{

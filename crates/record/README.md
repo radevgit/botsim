@@ -23,8 +23,10 @@ are referred to by their position in the lists.
 **Layout** (`"type": "layout"`): `version`; `maps`; `nodes` (id, map, x, y);
 `edges` (id, start, end, length, map_transition, and the curves per robot type
 where there are any); `geometry` (static shapes); `robots` (id and type); `areas`
-(Z1, optional: each area of the scenario with `name`, `keep_clear`, `factor` and its
-`nodes`, each with id, map, x and y; the field is left out when there are no areas).
+(Z1, optional: each area of the scenario with `name`, `keep_clear`, `factor`, its
+`nodes`, each with id, map, x and y, and its `polygons` (A12): each with its `map` (an index
+into `maps`) and `corners` in metres; the field is left out when there are no areas). A
+recording made before A12 has no `polygons`: its areas are drawn as discs round their nodes.
 A kept-clear area is one an idle robot is sent away from (W1); `factor` is the cost
 factor of its edges (A1), 1.0 for none. A recording made before Z1 has no `areas`, so
 its viewer and exporter show no zones. The format version stays 1: the field is

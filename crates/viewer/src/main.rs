@@ -113,6 +113,10 @@ const WAIT_REASONS: [(WaitReasonRecord, &str); 5] = [
     (WaitReasonRecord::SafetyStop, "safety stop"),
 ];
 
+/// What the texture of the viewer shows (see `ViewerApp::shown`): time, view, selected
+/// robot, the waits, held and blocking overlays, and the zones.
+type Shown = (f64, View, Option<String>, bool, bool, bool, bool);
+
 struct ViewerApp {
     /// The check still running, if any.
     check: Option<CheckResult>,
@@ -152,9 +156,9 @@ struct ViewerApp {
     /// Why there is no picture, if there is none.
     problem: Option<String>,
     texture: Option<egui::TextureHandle>,
-    /// What the texture shows: time, view and selected robot. The picture is drawn
-    /// again when this changes.
-    shown: Option<(f64, View, Option<String>, bool, bool, bool)>,
+    /// What the texture shows: time, view, selected robot, the overlays and the zones. The
+    /// picture is drawn again when this changes.
+    shown: Option<Shown>,
     /// The "waiting caused by others" overlay is on (instead of the blocking arrows).
     show_waits: bool,
     /// The held road overlay is on: the nodes and edges each robot holds.
@@ -1013,6 +1017,7 @@ impl eframe::App for ViewerApp {
                 self.show_waits,
                 self.show_held,
                 self.show_blocking,
+                self.show_zones,
             );
             if self.shown.as_ref() != Some(&wanted) {
                 // the selected robot's own curves are drawn strong

@@ -41,6 +41,7 @@ fn road_with_lane() -> botsim_model::graph::Graph {
 fn dock(wait_nodes: Vec<NodeIdx>) -> Vec<Area> {
     vec![Area {
         nodes: vec![D, A],
+        polygons: Vec::new(),
         factor: 1.0,
         keep_clear: true,
         wait_nodes,

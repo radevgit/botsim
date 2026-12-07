@@ -59,6 +59,7 @@ fn road_with_branch(kind: &str, branch: bool) -> Graph {
 fn dock() -> Vec<Area> {
     vec![Area {
         nodes: vec![D, A],
+        polygons: Vec::new(),
         factor: 1.0,
         keep_clear: true,
         wait_nodes: Vec::new(),

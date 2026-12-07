@@ -26,6 +26,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+pub mod areas;
 pub mod clearance;
 pub mod conflict;
 pub mod corners;
@@ -190,6 +191,13 @@ fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<confli
         .areas
         .iter()
         .flat_map(|a| a.wait_nodes.iter().cloned())
+        .chain(
+            inputs
+                .scenario
+                .waiting
+                .iter()
+                .flat_map(|w| w.nodes.iter().cloned()),
+        )
         .collect();
     let (mut out, map) = run_checks(
         &inputs.lif,
@@ -201,6 +209,7 @@ fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<confli
         options,
     );
     out.extend(start::check(inputs));
+    out.extend(areas::check(inputs));
     // factsheets that cannot be used are reported by run_checks
     let mut types: Vec<reach::TypeRef> = Vec::new();
     for t in inputs.fleet.iter().filter_map(|f| type_ref(f).ok()) {

@@ -41,8 +41,20 @@ pub struct AreaRecord {
     /// The factor of the cost of the edges that start or end in the area (A1); 1.0 for no
     /// change.
     pub factor: f64,
-    /// The nodes of the area, with their ids and positions.
+    /// The nodes of the area, with their ids and positions (the nodes inside the polygons).
     pub nodes: Vec<AreaNodeRecord>,
+    /// The polygons of the area's shape (A12); empty for a recording made before areas were
+    /// polygons, whose areas are drawn from their nodes.
+    #[serde(default)]
+    pub polygons: Vec<AreaPolygonRecord>,
+}
+
+/// A polygon of an area: its map (an index into [`LayoutLine::maps`]) and its corners in
+/// metres.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AreaPolygonRecord {
+    pub map: usize,
+    pub corners: Vec<[f64; 2]>,
 }
 
 /// A node of an area: its id, its map (an index into [`LayoutLine::maps`]) and position.
@@ -73,11 +85,20 @@ impl AreaRecord {
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+        let polygons = area
+            .polygons
+            .iter()
+            .map(|p| AreaPolygonRecord {
+                map: p.map,
+                corners: p.corners.iter().map(|&(x, y)| [x, y]).collect(),
+            })
+            .collect();
         Ok(AreaRecord {
             name: name.to_string(),
             keep_clear: area.keep_clear,
             factor: area.factor,
             nodes,
+            polygons,
         })
     }
 }

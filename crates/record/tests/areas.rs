@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::rc::Rc;
 
-use botsim_model::area::Area;
+use botsim_model::area::{Area, AreaPolygon};
 use botsim_model::graph::Graph;
 use botsim_record::{AreaRecord, LayoutLine, Recorder};
 use botsim_sim::observer::Observer;
@@ -25,6 +25,7 @@ fn two_floors() -> Graph {
 fn bays() -> Area {
     Area {
         nodes: vec![0, 1],
+        polygons: Vec::new(),
         factor: 3.0,
         keep_clear: true,
         wait_nodes: Vec::new(),
@@ -125,4 +126,23 @@ fn an_area_with_a_node_that_is_not_in_the_layout_is_an_error_not_a_panic() {
     let error = AreaRecord::new("lost", &area, &graph).unwrap_err();
     assert!(error.contains("lost"), "{error}");
     assert!(error.contains("is not in the layout"), "{error}");
+}
+
+#[test]
+fn the_recording_carries_the_polygons_of_an_area() {
+    let graph = two_floors();
+    let area = Area {
+        polygons: vec![AreaPolygon {
+            map: 0,
+            corners: vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)],
+        }],
+        ..bays()
+    };
+    let record = AreaRecord::new("strip", &area, &graph).unwrap();
+    assert_eq!(record.polygons.len(), 1);
+    assert_eq!(record.polygons[0].map, 0);
+    assert_eq!(
+        record.polygons[0].corners,
+        vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]
+    );
 }

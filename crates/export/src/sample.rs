@@ -107,6 +107,10 @@ fn sample_with(
                     robot.x = x;
                     robot.y = y;
                     robot.heading = heading;
+                    // an idle start that is drawn driving shows the status of its end
+                    if start.status == StatusRecord::Idle {
+                        robot.status = target.status;
+                    }
                     continue;
                 }
             }
@@ -310,6 +314,20 @@ fn turns_in_place(robot: &RobotRecord) -> bool {
     matches!(robot.status, StatusRecord::Turning)
 }
 
+/// The node of the robot's map that its position is on (within [`ON_ROUTE`]), the nearest
+/// one if there are several.
+fn node_at(layout: &LayoutLine, robot: &RobotRecord) -> Option<usize> {
+    layout
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.map == robot.map)
+        .map(|(i, n)| (i, (n.x - robot.x).hypot(n.y - robot.y)))
+        .filter(|&(_, d)| d <= ON_ROUTE)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
 /// Whether the record holds no route at all: no released or planned nodes or edges.
 fn no_route(robot: &RobotRecord) -> bool {
     [&robot.released, &robot.planned]
@@ -342,7 +360,11 @@ impl Route {
     /// road.
     fn between(layout: &LayoutLine, start: &RobotRecord, end: &RobotRecord) -> Option<Route> {
         let letter = series_letter(&start.id)?;
-        let from = start.last_node?;
+        // a start at tick 0 has no last node: the node it stands on serves
+        let from = match start.last_node {
+            Some(n) => n,
+            None => node_at(layout, start)?,
+        };
         let to = end
             .released
             .nodes
@@ -734,6 +756,44 @@ mod tests {
             r.x,
             r.y
         );
+    }
+
+    #[test]
+    fn a_start_without_a_last_node_follows_the_road_from_its_node() {
+        // tick 0: the robot stands on node 0 with no last node and no route; it drives
+        // to node 1 along the bow, so it is drawn on the bow and shows the driving status
+        let mut a = robot(
+            "ACME/Y-001",
+            10.0,
+            0.0,
+            90f64.to_radians(),
+            StatusRecord::Idle,
+        );
+        a.last_node = None;
+        a.planned = RouteRecord::default();
+        let mut b = robot(
+            "ACME/Y-001",
+            on_bow(50.0).0,
+            on_bow(50.0).1,
+            140f64.to_radians(),
+            StatusRecord::Driving,
+        );
+        b.planned = RouteRecord {
+            nodes: vec![1],
+            edges: vec![0],
+        };
+        let snaps = vec![snap(1.0, vec![a]), snap(2.0, vec![b])];
+        let s = sample_on_roads(&bow_layout(), &snaps, 1.5).unwrap();
+        // halfway in time: halfway along the road from 0 to 50 degrees, i.e. 25 degrees
+        let (ex, ey) = on_bow(25.0);
+        let r = &s.robots[0];
+        assert!(
+            (r.x - ex).abs() < 1e-6 && (r.y - ey).abs() < 1e-6,
+            "{} {}",
+            r.x,
+            r.y
+        );
+        assert_eq!(r.status, StatusRecord::Driving);
     }
 
     #[test]
