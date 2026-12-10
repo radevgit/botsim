@@ -50,7 +50,7 @@ use crate::changes::Changes;
 use crate::controller::{Completed, Records, Rejected, WAIT_AVERAGE_SECONDS, Weights};
 use crate::cycle::{Known, Message};
 use crate::doors::DoorDesk;
-use crate::fleet::{Cancelling, Fixed, OrderNotes, Outgoing, Reports, Sent, Tasks};
+use crate::fleet::{Aside, Cancelling, Fixed, OrderNotes, Outgoing, Reports, Sent, Tasks, Then};
 use crate::lifts::{LiftDesk, LiftRobot};
 use crate::order_builder::{OrderHeader, Plan, build_order_with};
 use crate::policy::{ActiveRoute, Ask, Fleet, TrafficPolicy, ZoneWait};
@@ -337,10 +337,20 @@ fn carry_on_robot<P: TrafficPolicy>(
         // wait until the robot has the cancel (its state lists the action) and
         // has stopped (it brakes to the next node); until then the way it is on
         // stays reserved
-        let reason = cancel.reason;
         let has_it = state.instant_actions.iter().any(|a| a.id == cancel.action);
         if has_it && !state.driving {
-            writes.give_up(i, reason, &reads.names[i], dispatcher);
+            match cancel.then.clone() {
+                Then::GiveUp(reason) => writes.give_up(i, reason, &reads.names[i], dispatcher),
+                // the old order is over: the route from the node goes on as a new order
+                Then::StepAside(stepped, aside) => {
+                    let plan = route.route.clone();
+                    let from = route.released_through;
+                    let order_id = order.order_id.clone();
+                    writes.tasks.uncancel(i, writes.changes);
+                    writes.give_back(i, &plan, from, Some(&order_id));
+                    send_fresh_order(i, state, reads, writes, dispatcher, stepped, Some(aside));
+                }
+            }
         }
         return;
     }
@@ -352,6 +362,17 @@ fn carry_on_robot<P: TrafficPolicy>(
     }
     let at = state.last_step() as usize;
     let last = route.route.last();
+    // a robot that stepped aside stands on its free node: its job goes on there, as a
+    // new order, once the rules let it step back (its task is not ended meanwhile)
+    if at == last
+        && is_idle(state)
+        && let Some(aside) = order.aside.clone()
+    {
+        if order.unconfirmed.is_empty() && writes.policy.may_step_back(i, aside.back) {
+            resume_after_aside(i, state, reads, writes, dispatcher, closed, aside);
+        }
+        return;
+    }
 
     if at == last && is_idle(state) {
         let Some(ended) = writes.tasks.end(i, writes.changes) else {
@@ -421,6 +442,8 @@ fn carry_on_robot<P: TrafficPolicy>(
     // that still runs through a closed stall (P1) is re-planned round it, even if the
     // policy asks for nothing: it was planned before the stall was occupied
     let mut other = None;
+    // (the step aside made for this release, if any: its job goes on after it)
+    let mut aside_now: Option<Aside> = None;
     let own = reads.reports.node[i];
     // a robot with no task (R3) counts only where the route passes it, not where it
     // stops (a route may end there)
@@ -433,6 +456,7 @@ fn carry_on_robot<P: TrafficPolicy>(
         })
     });
     if answer.reroute.is_some() || through_closed {
+        let wish_aside = answer.reroute.as_ref().is_some_and(|w| w.aside);
         let wish_avoid = answer.reroute.map(|w| w.avoid).unwrap_or_default();
         let kind = &reads.site.types[robot.type_idx];
         let pays = pays_areas(kind, notes.purpose, &notes.job);
@@ -466,6 +490,50 @@ fn carry_on_robot<P: TrafficPolicy>(
             plan,
             rt,
         );
+        // no route round the nodes: a yield, if the rules ask for one of a robot that
+        // stands on the node it was released to
+        if other.is_none() && wish_aside && at == from && rt == from && notes.aside.is_none() {
+            if let Some((stepped, aside)) = step_aside(
+                &reads.site.graph,
+                &stalls,
+                &transit,
+                writes.lifts,
+                writes.doors,
+                &mover,
+                i,
+                plan,
+                rt,
+            ) {
+                other = Some(stepped);
+                aside_now = Some(aside);
+            }
+        }
+    }
+    // a step aside is a new order from the node the robot stands on: the rules take the
+    // old route back first (a route that goes over its own nodes is not taken)
+    // (the robot's order is still active, and a new one is refused until it is
+    // cancelled: the cancel is sent first, then the new route goes on, see
+    // carry_on_robot)
+    if let Some(aside) = aside_now.take()
+        && let Some(stepped) = other.take()
+    {
+        let action = ActionId::new(format!("cancel-{}", notes.order_id));
+        writes.send_instant(
+            i,
+            robot.no,
+            reads.time,
+            InstantKind::CancelOrder { order_id: None },
+            action.clone(),
+        );
+        writes.tasks.cancel(
+            i,
+            Cancelling {
+                then: Then::StepAside(stepped, aside),
+                action,
+            },
+            writes.changes,
+        );
+        return;
     }
     let changed = other.is_some();
     if let Some(plan) = other {
@@ -480,6 +548,9 @@ fn carry_on_robot<P: TrafficPolicy>(
         let Some((route, order)) = writes.tasks.get_mut(i) else {
             return;
         };
+        if let Some(aside) = aside_now.take() {
+            order.aside = Some(aside);
+        }
         order.update_id += 1;
         let sent_to = &mut writes.sent[i];
         let header = OrderHeader {
@@ -1176,7 +1247,14 @@ impl<P: TrafficPolicy> Writes<'_, P> {
         let kind = InstantKind::CancelOrder { order_id: None };
         self.send_instant(robot, no, time, kind, action.clone());
         self.tasks
-            .cancel(robot, Cancelling { reason, action }, self.changes);
+            .cancel(
+                robot,
+                Cancelling {
+                    then: Then::GiveUp(reason),
+                    action,
+                },
+                self.changes,
+            );
     }
 
     /// Send one instant action to `robot`, whose number in the messages is `no`.
@@ -1432,6 +1510,250 @@ fn reroute(
         edges,
         actions,
     })
+}
+
+/// How many nodes a robot that steps aside looks through, counted from its own node, for a
+/// free one.
+const ASIDE_SEARCH: usize = 12;
+
+/// The plan of a step aside (a yield) of robot `robot`, which stands on node `at` of
+/// `plan`, the node it was released to: its route goes to a free neighbour of that node
+/// (one that the plan does not pass, and that `stalls` and `transit` do not hold), and
+/// ends there. What the job still does is kept in the [`Aside`] (see
+/// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot or the
+/// rest of its route needs a lift or a door.
+#[allow(clippy::too_many_arguments)]
+fn step_aside(
+    graph: &Graph,
+    stalls: &std::collections::HashSet<NodeIdx>,
+    transit: &std::collections::HashSet<NodeIdx>,
+    lifts: &LiftDesk,
+    doors: &DoorDesk,
+    mover: &Mover,
+    robot: usize,
+    plan: &Plan,
+    at: usize,
+) -> Option<(Plan, Aside)> {
+    let special = |e| lifts.is_ride(e) || doors.is_guarded(e);
+    if lifts.owns(robot)
+        || doors.owns(robot)
+        || at >= plan.last()
+        || !plan.actions.get(at)?.is_empty()
+        || plan.edges.get(at..)?.iter().any(|&e| special(e))
+    {
+        return None;
+    }
+    let here = *plan.nodes.get(at)?;
+    let arrival = match at.checked_sub(1).and_then(|k| plan.edges.get(k)) {
+        Some(&e) => Arrival::Edge(e),
+        None => Arrival::Free,
+    };
+    // a node next to one the others need is not free: the rules would not take it
+    // (the robot's own node is no stall for it: it leaves that node)
+    let near_stall = |x: NodeIdx| {
+        graph
+            .edges
+            .iter()
+            .any(|e| e.start == x && e.end != here && stalls.contains(&e.end))
+    };
+    // the nearest free nodes first, by the number of edges from the robot's node
+    let mut order = vec![here];
+    let mut seen = std::collections::HashSet::from([here]);
+    let mut at_step = 0;
+    let mut candidates = Vec::new();
+    while let Some(&node) = order.get(at_step) {
+        at_step += 1;
+        if at_step > ASIDE_SEARCH {
+            break;
+        }
+        for edge in graph.edges.iter().filter(|e| e.start == node) {
+            if seen.insert(edge.end) {
+                order.push(edge.end);
+                candidates.push(edge.end);
+            }
+        }
+    }
+    for x in candidates {
+        if stalls.contains(&x) || transit.contains(&x) || near_stall(x) {
+            continue;
+        }
+        let blocked = blocked_for_target(stalls, transit, x);
+        let Some(out) = plan_path(graph, mover, arrival, here, x, &blocked, special) else {
+            continue;
+        };
+        // the new route starts where the robot stands
+        let mut nodes = vec![here];
+        let mut edges = Vec::new();
+        let mut actions = vec![Vec::new()];
+        for &f in &out {
+            edges.push(f);
+            nodes.push(graph.edges[f].end);
+            actions.push(Vec::new());
+        }
+        let rest = (at + 1..=plan.last())
+            .filter(|&j| j == plan.last() || !plan.actions[j].is_empty())
+            .map(|j| (plan.nodes[j], plan.actions[j].clone()))
+            .collect();
+        let aside = Aside { back: here, rest };
+        return Some((
+            Plan {
+                nodes,
+                edges,
+                actions,
+            },
+            aside,
+        ));
+    }
+    None
+}
+
+/// Order 2 of a step aside: the robot stands on the node it stepped to, its first order has
+/// ended there, and the rest of the job goes on from it as a new order. The rules take the
+/// old route back and are asked afresh for the new one. The task is kept meanwhile, so the
+/// job is neither counted nor given up. If no way on is found yet, the robot waits there.
+#[allow(clippy::too_many_arguments)]
+fn resume_after_aside<P: TrafficPolicy>(
+    i: usize,
+    state: &State,
+    reads: Reads,
+    writes: &mut Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+    closed: &Blocked,
+    aside: Aside,
+) {
+    let Some((route, order)) = writes.tasks.get(i) else {
+        return;
+    };
+    let Some(&start) = route.route.nodes.last() else {
+        return;
+    };
+    let graph = &reads.site.graph;
+    let kind = &reads.site.types[reads.fixed[i].type_idx];
+    let pays = pays_areas(kind, order.purpose, &order.job);
+    let mover = if pays {
+        kind.mover_area()
+    } else {
+        kind.mover()
+    };
+    let own = reads.reports.node[i];
+    let none = std::collections::HashSet::new();
+    let (stalls, transit) = avoid_set(&none, closed, own);
+    let special = |e| writes.lifts.is_ride(e) || writes.doors.is_guarded(e);
+    let mut nodes = vec![start];
+    let mut edges = Vec::new();
+    let mut actions = vec![Vec::new()];
+    let mut here = start;
+    let mut arrival = match route.route.edges.last() {
+        Some(&e) => Arrival::Edge(e),
+        None => Arrival::Free,
+    };
+    for (target, acts) in &aside.rest {
+        let blocked = blocked_for_target(&stalls, &transit, *target);
+        let Some(path) = plan_path(graph, &mover, arrival, here, *target, &blocked, special)
+        else {
+            return;
+        };
+        for e in path {
+            edges.push(e);
+            nodes.push(graph.edges[e].end);
+            actions.push(Vec::new());
+            arrival = Arrival::Edge(e);
+        }
+        if let Some(stop) = actions.last_mut() {
+            stop.extend(acts.iter().cloned());
+        }
+        here = *target;
+    }
+    let plan = Plan {
+        nodes,
+        edges,
+        actions,
+    };
+    // the rules take the first route back: the robot has ended it
+    writes.policy.route_finished(i, &route.route);
+    send_fresh_order(i, state, reads, writes, dispatcher, plan, None);
+}
+
+/// Give robot `i` a new order for `plan`, in place of the one of its task (a new order id,
+/// from the first node of `plan`): the rules place the route and release what they can,
+/// and the task keeps its job. `aside` is what the job still has to do after the step, if
+/// the plan is the first order of a step aside. The rules have been told the old route is
+/// over (by the caller). If no message can be made of the plan, the job is given up.
+#[allow(clippy::too_many_arguments)]
+fn send_fresh_order<P: TrafficPolicy>(
+    i: usize,
+    state: &State,
+    reads: Reads,
+    writes: &mut Writes<P>,
+    dispatcher: &mut dyn Dispatcher,
+    plan: Plan,
+    aside: Option<Aside>,
+) {
+    let Some((_, order)) = writes.tasks.get(i) else {
+        return;
+    };
+    let purpose = order.purpose;
+    let job = order.job.clone();
+    let next_id = OrderId::new(format!("{}-r", order.order_id));
+    let graph = &reads.site.graph;
+    let wanted = plan.released_through(0, writes.policy.window());
+    let wanted = writes.lifts.window(i, &plan, 0, 0, wanted);
+    let wanted = writes.doors.window(i, &plan, 0, 0, wanted);
+    let answer = writes.policy.place(&Ask {
+        robot: i,
+        state,
+        route: &plan,
+        at: 0,
+        released_through: 0,
+        limit: wanted,
+        elapsed: 0.0,
+    });
+    let released_through = answer.through.min(wanted);
+    writes.doors.settle(i, released_through);
+
+    let robot = &reads.fixed[i];
+    let header = OrderHeader {
+        robot: robot.no,
+        seq: writes.sent[i].order_seq,
+        time: reads.time,
+        order_id: &next_id,
+        order_update_id: 0,
+    };
+    let msg = build_order_with(
+        graph,
+        &header,
+        &plan,
+        0,
+        released_through,
+        orientation_of(reads.site, robot.type_idx),
+    );
+    writes.sent[i].order_seq += 1;
+    let Some(msg) = msg else {
+        // no message can be made of the rest: the job is given up, as a refused route
+        let _ = writes.tasks.end(i, writes.changes);
+        writes.give_back(i, &plan, released_through, None);
+        if purpose == Purpose::Job {
+            writes.records.rejected.push(Rejected {
+                job,
+                robot: reads.names[i].clone(),
+                reason: ErrorType::ValidationFailure,
+            });
+        }
+        dispatcher.given_up(i, purpose);
+        return;
+    };
+    writes.out.push(Message::Robot(msg));
+    let sent = note_sent(graph, state, 0, 0, false, plan.edges.clone());
+    writes.tasks.set_plan(i, plan, writes.changes);
+    writes
+        .tasks
+        .set_released(i, released_through, writes.changes);
+    if let Some((_, order)) = writes.tasks.get_mut(i) {
+        order.order_id = next_id;
+        order.update_id = 0;
+        order.unconfirmed = std::collections::VecDeque::from([sent]);
+        order.aside = aside;
+    }
 }
 
 /// Not driving, and every action is done.

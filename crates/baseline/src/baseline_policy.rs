@@ -612,7 +612,10 @@ impl TrafficPolicy for BaselinePolicy {
             let avoid: HashSet<NodeIdx> = (0..self.graph.nodes.len())
                 .filter(|&n| self.reservations.node_holder(n).is_some_and(|h| h != i))
                 .collect();
-            Reroute { avoid }
+            Reroute {
+                avoid,
+                aside: false,
+            }
         });
         Release {
             through: rt,

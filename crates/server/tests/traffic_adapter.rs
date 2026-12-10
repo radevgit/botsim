@@ -2,6 +2,7 @@
 //! and robot type.
 
 use botsim_dispatcher::ChargePolicy;
+use botsim_link::instant::InstantKind;
 use botsim_link::message::{FromRobot, ToRobotBody};
 use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::spec::{Kinematics, Shape};
@@ -529,4 +530,66 @@ fn a_layout_that_gives_no_graph_is_an_error() {
         error,
         "no conflict map: the layout cannot be turned into a graph"
     );
+}
+
+/// The robots that are sent a `cancelOrder`, by slot.
+fn cancelled(out: &Outbox) -> Vec<u32> {
+    out.messages
+        .iter()
+        .filter_map(|m| {
+            let Message::Robot(m) = m else {
+                return None;
+            };
+            let ToRobotBody::InstantActions(actions) = &m.body else {
+                return None;
+            };
+            actions
+                .iter()
+                .any(|a| matches!(a.kind, InstantKind::CancelOrder { .. }))
+                .then(|| m.header.robot.slot())
+        })
+        .collect()
+}
+
+#[test]
+fn a_robot_on_the_mouth_of_a_stub_steps_aside_for_the_one_in_it() {
+    // P ends a spur from M; from M the way goes on to A, and F is a side node
+    let layout = lif(
+        &[
+            ("P", 0.0, 0.0),
+            ("M", 10.0, 0.0),
+            ("A", 20.0, 0.0),
+            ("F", 10.0, 10.0),
+        ],
+        &[
+            ("P", "M"),
+            ("M", "P"),
+            ("M", "A"),
+            ("A", "M"),
+            ("M", "F"),
+            ("F", "M"),
+        ],
+    );
+    let layout = with_station(layout, "P", "parking");
+    let g = Graph::from_lif(&layout).unwrap();
+    let [p, m, a] = ["P", "M", "A"].map(|id| g.node_idx(id).unwrap());
+    let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+    let mut ctl = Controller::with_policy(&config(g.clone()), adapter);
+
+    // R-1 stands in the stub and leaves it by M for A; R-2 stands on M and goes into it
+    let idle = [
+        report(&g, 0, "", &[p], 0, false),
+        report(&g, 1, "", &[m], 0, false),
+    ];
+    let out = cycle(&mut ctl, 0, &idle, [job(1, p, a), job(2, p, p)]);
+    assert!(cancelled(&out).is_empty(), "tick 0: {:?}", out.messages);
+
+    // both stand for a minute: each holds what the other needs, so the one on M steps aside
+    let standing = [
+        report(&g, 0, "job-1", &[p], 0, false),
+        report(&g, 1, "job-2", &[m], 0, false),
+    ];
+    cycle(&mut ctl, 1, &standing, []);
+    let out = cycle(&mut ctl, 1300, &standing, []);
+    assert_eq!(cancelled(&out), [1], "tick 1300: {:?}", out.messages);
 }

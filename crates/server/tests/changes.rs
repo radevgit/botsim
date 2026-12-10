@@ -94,6 +94,7 @@ impl TrafficPolicy for Scripted {
             through: ask.limit,
             reroute: avoid.map(|node| Reroute {
                 avoid: [node].into(),
+                aside: false,
             }),
         }
     }

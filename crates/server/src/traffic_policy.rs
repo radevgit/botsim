@@ -197,6 +197,12 @@ pub struct TrafficAdapter {
     /// still holds, until the robot is proven not to drive them (see
     /// `settle` below).
     given_up: BTreeMap<usize, GivenUp>,
+    /// The stubs given to the module as zones: the zone id (the place) and its pieces.
+    stub_zones: Vec<(String, BTreeSet<Piece>)>,
+    /// By controller number: the robots asked to step aside (yield) for a robot that
+    /// waits behind them, and the nodes the step must keep off (the waiting robot's
+    /// route and the nodes it needs). Kept until the robot is on its node and asked.
+    yield_asks: BTreeMap<usize, BTreeSet<NodeIdx>>,
 }
 
 /// A route the controller gave up, of which the module holds what was released.
@@ -227,35 +233,189 @@ struct Robot {
 /// zone sets are named by the site and answered to the robots; this one is not.
 const STUB_ZONE_SET: &str = "botsim-stubs";
 
+/// How many nodes of its route a robot that yields keeps the other robot off.
+const YIELD_HORIZON: usize = 2;
+
 /// Give the module each stub of the layout ([`botsim_check::exit_block::stubs`]) as a
 /// zone: while a robot holds a piece of it, no other robot is released onto one. A robot
 /// that drives into a dead-end stop (a station on a spur) and the robot that must
 /// leave it through the same junction cannot swap places there, whatever the
 /// clearance. The zone is the same for every robot type. Before any route is taken.
+/// The spur of a dead-end `place`: the nodes from it up to the first junction (a node with
+/// more than two neighbours) that are not that junction, and the edges that touch them,
+/// both ways. `None` for an unknown place.
+fn spur(graph: &Graph, place: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let neighbours = |n: NodeIdx| -> BTreeSet<NodeIdx> {
+        graph
+            .edges
+            .iter()
+            .filter_map(|e| match (e.start == n, e.end == n) {
+                (true, _) => Some(e.end),
+                (_, true) => Some(e.start),
+                _ => None,
+            })
+            .collect()
+    };
+    let start = graph.nodes.iter().position(|n| n.id == place)?;
+    let mut spur = vec![start];
+    let mut next = 0;
+    while let Some(&n) = spur.get(next) {
+        next += 1;
+        for m in neighbours(n) {
+            if !spur.contains(&m) && neighbours(m).len() <= 2 {
+                spur.push(m);
+            }
+        }
+    }
+    let nodes = spur.iter().map(|&n| graph.nodes[n].id.clone()).collect();
+    let edges = graph
+        .edges
+        .iter()
+        .filter(|e| spur.contains(&e.start) || spur.contains(&e.end))
+        .map(|e| e.id.clone())
+        .collect();
+    Some((nodes, edges))
+}
+
 fn add_stub_zones(
     module: &mut Module,
     lif: &Lif,
     types: &[TypeRef],
     map: &botsim_space::ConflictMap,
-) -> Result<(), String> {
+) -> Result<Vec<(String, BTreeSet<Piece>)>, String> {
     let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
+    let graph = Graph::from_lif(lif).map_err(|e| format!("{e:?}"))?;
+    let mut zones = Vec::new();
     for stub in botsim_check::exit_block::stubs(lif, types, map) {
-        let pieces: Vec<Piece> = stub
-            .nodes
+        // (only the spur itself: the conflicts the checker adds are kept off by the normal
+        // rules, so a robot that passes them is not held by the zone)
+        let Some((nodes, edges)) = spur(&graph, &stub.place) else {
+            continue;
+        };
+        let pieces: BTreeSet<Piece> = nodes
             .into_iter()
             .map(Piece::Node)
-            .chain(stub.edges.into_iter().map(Piece::Edge))
+            .chain(edges.into_iter().map(Piece::Edge))
             .collect();
+        let inside: BTreeMap<String, Vec<Piece>> = names
+            .iter()
+            .map(|name| (name.clone(), pieces.iter().cloned().collect()))
+            .collect();
+        module
+            .change()
+            .add_zone(STUB_ZONE_SET, &stub.place, &inside)
+            .map_err(|e| format!("stub {}: {e}", stub.place))?;
+        zones.push((stub.place, pieces));
+    }
+    Ok(zones)
+}
+
+/// The zone set the junctions of the layout are given in ([`add_junction_zones`]).
+const JUNCTION_ZONE_SET: &str = "botsim-junctions";
+
+/// Give the module each junction of the layout as a zone: a group of nodes where two of
+/// the nodes, a and b, share at least two neighbours (the exits), and each of a and b
+/// conflicts with each exit. Robots on such nodes cannot pass each other there, a robot
+/// on any node of the group keeps the others off the group, so while one robot holds a
+/// piece of it no other robot is released onto one. Derived from the conflict map and the
+/// graph: no layout is named. Returns how many junctions there are.
+fn add_junction_zones(
+    module: &mut Module,
+    lif: &Lif,
+    types: &[TypeRef],
+    map: &botsim_space::ConflictMap,
+) -> Result<usize, String> {
+    let graph = Graph::from_lif(lif).map_err(|e| format!("{e:?}"))?;
+    // two robots on two nodes that are not neighbours
+    let node_node: BTreeSet<(String, String)> = map
+        .node_node_pairs
+        .iter()
+        .flat_map(|p| p.conflicts.iter())
+        .map(|c| ordered(c.node_a.clone(), c.node_b.clone()))
+        .collect();
+    // a robot standing on a node against an edge that does not touch it
+    let node_edge: BTreeSet<(String, String)> = map
+        .node_pairs
+        .iter()
+        .flat_map(|p| p.conflicts.iter())
+        .map(|c| (c.node.clone(), c.edge.clone()))
+        .collect();
+    let mut neighbours = vec![BTreeSet::new(); graph.nodes.len()];
+    for e in &graph.edges {
+        neighbours[e.start].insert(e.end);
+        neighbours[e.end].insert(e.start);
+    }
+    // the longest robot of the fleet: neighbours nearer than that overlap a robot on either
+    let longest = types.iter().map(|t| t.length).fold(0.0, f64::max);
+    // a robot standing on `a` conflicts with the exit `c` of `b`: a neighbour of `a` nearer
+    // than a robot is long (the node list leaves neighbours out), another node, or an edge
+    // between `b` and `c` (a robot standing on `a` against it)
+    let conflict_exit = |a: NodeIdx, b: NodeIdx, c: NodeIdx| {
+        let node = &graph.nodes[a].id;
+        let near = graph.edges.iter().any(|e| {
+            ((e.start, e.end) == (a, c) || (e.start, e.end) == (c, a)) && e.length < longest
+        });
+        near
+            || node_node.contains(&ordered(node.clone(), graph.nodes[c].id.clone()))
+            || graph
+                .edges
+                .iter()
+                .filter(|e| (e.start, e.end) == (b, c) || (e.start, e.end) == (c, b))
+                .any(|e| node_edge.contains(&(node.clone(), e.id.clone())))
+    };
+    let mut groups: BTreeSet<Vec<NodeIdx>> = BTreeSet::new();
+    for a in 0..graph.nodes.len() {
+        // the nodes two steps from a: the other end of a junction
+        let two: BTreeSet<NodeIdx> = neighbours[a]
+            .iter()
+            .flat_map(|&m| neighbours[m].iter().copied())
+            .filter(|&b| b != a)
+            .collect();
+        for b in two {
+            let exits: Vec<NodeIdx> = neighbours[a]
+                .intersection(&neighbours[b])
+                .copied()
+                .filter(|&c| c != a && c != b)
+                .collect();
+            if exits.len() < 2
+                || !exits
+                    .iter()
+                    .all(|&c| conflict_exit(a, b, c) && conflict_exit(b, a, c))
+            {
+                continue;
+            }
+            let mut group = exits;
+            group.extend([a, b]);
+            group.sort_unstable();
+            groups.insert(group);
+        }
+    }
+    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
+    for group in &groups {
+        let pieces: Vec<Piece> = group
+            .iter()
+            .map(|&n| Piece::Node(graph.nodes[n].id.clone()))
+            .collect();
+        let zone_id = group
+            .iter()
+            .map(|&n| graph.nodes[n].id.as_str())
+            .collect::<Vec<_>>()
+            .join("+");
         let inside: BTreeMap<String, Vec<Piece>> = names
             .iter()
             .map(|name| (name.clone(), pieces.clone()))
             .collect();
         module
             .change()
-            .add_zone(STUB_ZONE_SET, &stub.place, &inside)
-            .map_err(|e| format!("stub {}: {e}", stub.place))?;
+            .add_zone(JUNCTION_ZONE_SET, &zone_id, &inside)
+            .map_err(|e| format!("junction {zone_id}: {e}"))?;
     }
-    Ok(())
+    Ok(groups.len())
+}
+
+/// An unordered pair of node ids, smallest first.
+fn ordered(a: String, b: String) -> (String, String) {
+    if a <= b { (a, b) } else { (b, a) }
 }
 
 impl TrafficAdapter {
@@ -277,7 +437,8 @@ impl TrafficAdapter {
             .ok_or("no conflict map: the layout cannot be turned into a graph")?;
         let spots = Spots::new(lif, &map).map_err(|e| e.to_string())?;
         let mut module = Module::new(Traffic::new(spots));
-        add_stub_zones(&mut module, lif, &named, &map)?;
+        let stub_zones = add_stub_zones(&mut module, lif, &named, &map)?;
+        add_junction_zones(&mut module, lif, &named, &map)?;
         let specs = named
             .iter()
             .map(|t| (t.name.clone(), t.manufacturer.clone(), t.series.clone()))
@@ -300,6 +461,8 @@ impl TrafficAdapter {
             zone_kept: BTreeMap::new(),
             zone_inside: Vec::new(),
             given_up: BTreeMap::new(),
+            stub_zones,
+            yield_asks: BTreeMap::new(),
         })
     }
 
@@ -339,7 +502,10 @@ impl TrafficAdapter {
             })
             .copied()
             .collect();
-        (!avoid.is_empty()).then_some(Reroute { avoid })
+        (!avoid.is_empty()).then_some(Reroute {
+            avoid,
+            aside: false,
+        })
     }
 
     /// Put a robot into the module with this route.
@@ -393,6 +559,7 @@ impl TrafficAdapter {
             return wait;
         }
         let number = robot.number;
+        self.ask_stub_yield(number, ask);
         match self.module.change().release(number, ask.limit) {
             Some(release) => {
                 // R4: the module's own re-route at most once a minute per robot; the
@@ -401,16 +568,125 @@ impl TrafficAdapter {
                     Some(wish) if self.standing.ask_release(number, self.now) => Some(wish),
                     _ => None,
                 };
+                // the module keeps this robot clear of a node: if no route does, the robot
+                // may step aside (a yield) rather than wait
+                let aside = module.is_some();
                 let wish = module
                     .or_else(|| self.behind_standing(number))
                     .or_else(|| self.behind_charger(number));
+                let mut reroute = wish
+                    .and_then(|wish| self.avoid(&wish))
+                    .map(|avoid| Reroute { aside, ..avoid });
+                if let Some(yield_now) = self.take_yield(ask) {
+                    reroute = Some(yield_now);
+                }
                 Release {
                     through: release.through,
-                    reroute: wish.and_then(|wish| self.avoid(&wish)),
+                    reroute,
                 }
             }
-            None => wait,
+            // (a robot held back is asked to yield too)
+            None => Release {
+                through: ask.released_through,
+                reroute: self.take_yield(ask),
+            },
         }
+    }
+
+    /// A robot `ask` stands on its node and a stub holds it back: the robots that hold the
+    /// stub are asked to step aside (their node is the one it needs), and so is the robot
+    /// itself, when both stand (a wait that is a cycle, not one that moves on). See `answer`.
+    fn ask_stub_yield(&mut self, number: usize, ask: &Ask) {
+        if ask.at != ask.released_through || !self.standing.is_standing(number, self.now) {
+            return;
+        }
+        // (the next few nodes of its route: what it needs at once)
+        let nodes: BTreeSet<NodeIdx> = ask
+            .route
+            .nodes
+            .iter()
+            .skip(ask.at)
+            .take(YIELD_HORIZON)
+            .copied()
+            .collect();
+        let mut asked = false;
+        for holder in self.stub_holders(number, ask.route, ask.at) {
+            if !self.standing.is_standing(holder, self.now) {
+                continue;
+            }
+            if let Some(controller) = self.controller_of(holder) {
+                self.yield_asks.insert(controller, nodes.clone());
+                asked = true;
+            }
+        }
+        // the waiting robot may step aside too: a holder inside a dead end may have no free
+        // node to go to, the waiting one may; it keeps off the stub's nodes
+        if asked {
+            let stub = self.stub_nodes(ask.route, ask.at);
+            self.yield_asks.entry(ask.robot).or_insert(stub);
+        }
+    }
+
+    /// The nodes of the stub zones of the next node and of the next edge of a robot that
+    /// stands at `at` in `route` (see `stub_holders`).
+    fn stub_nodes(&self, route: &Plan, at: usize) -> BTreeSet<NodeIdx> {
+        let pieces = self.next_pieces(route, at);
+        let mut nodes = BTreeSet::new();
+        for (_, zone_pieces) in &self.stub_zones {
+            if !pieces.iter().any(|p| zone_pieces.contains(p)) {
+                continue;
+            }
+            for piece in zone_pieces {
+                if let Piece::Node(name) = piece
+                    && let Some(n) = self.nodes.iter().position(|m| m == name)
+                {
+                    nodes.insert(n);
+                }
+            }
+        }
+        nodes
+    }
+
+    /// The pieces a robot that stands at `at` in `route` needs at once: its next node and
+    /// its next edge.
+    fn next_pieces(&self, route: &Plan, at: usize) -> Vec<Piece> {
+        let mut pieces = Vec::new();
+        if let Some(name) = route.nodes.get(at + 1).and_then(|&n| self.nodes.get(n)) {
+            pieces.push(Piece::Node(name.clone()));
+        }
+        if let Some(&edge) = route.edges.get(at) {
+            pieces.push(Piece::Edge(self.edges[edge].0.clone()));
+        }
+        pieces
+    }
+
+    /// The step aside asked of a robot that stands on its node (see `ask_stub_yield`), taken
+    /// once: the robot steps aside to a free node away from the nodes the others need.
+    fn take_yield(&mut self, ask: &Ask) -> Option<Reroute> {
+        if ask.at != ask.released_through {
+            return None;
+        }
+        let nodes = self.yield_asks.remove(&ask.robot)?;
+        Some(Reroute {
+            avoid: nodes.into_iter().collect(),
+            aside: true,
+        })
+    }
+
+    /// The module numbers of the robots that hold the stub zones of the next node and of
+    /// the next edge of the robot `number`, which stands at `at` in `route`.
+    fn stub_holders(&self, number: usize, route: &Plan, at: usize) -> Vec<usize> {
+        let pieces = self.next_pieces(route, at);
+        let traffic = self.module.get();
+        let mut holders = BTreeSet::new();
+        for (zone, zone_pieces) in &self.stub_zones {
+            if pieces.iter().any(|p| zone_pieces.contains(p))
+                && let Some(others) = traffic.zone_holders(number, STUB_ZONE_SET, zone)
+            {
+                holders.extend(others);
+            }
+        }
+        holders.into_iter().collect()
     }
 
     /// R1: a robot that has stood for 60 s, and waits behind a robot that has stood as
@@ -745,6 +1021,26 @@ impl TrafficPolicy for TrafficAdapter {
         self.answer(ask)
     }
 
+    fn may_step_back(&self, robot: usize, node: NodeIdx) -> bool {
+        // a robot that stepped aside may not step back onto a node a stub holds for
+        // another robot (the stub is where two robots would swap places)
+        let (Some(Some(known)), Some(name)) = (self.robots.get(robot), self.nodes.get(node))
+        else {
+            return true;
+        };
+        let piece = Piece::Node(name.clone());
+        !self
+            .stub_zones
+            .iter()
+            .filter(|(_, pieces)| pieces.contains(&piece))
+            .any(|(zone, _)| {
+                self.module
+                    .get()
+                    .zone_holders(known.number, STUB_ZONE_SET, zone)
+                    .is_some_and(|others| !others.is_empty())
+            })
+    }
+
     fn route_changed(&mut self, robot: usize, route: &Plan) {
         let Some(route) = self.route(robot, route) else {
             return;
@@ -990,6 +1286,9 @@ impl TrafficPolicy for TrafficAdapter {
             zone_kept,
             zone_inside: _,
             given_up,
+            // (fixed by the setup)
+            stub_zones: _,
+            yield_asks,
             // (the clock is set from the fleet at each cycle)
             now: _,
             standing,
@@ -1012,6 +1311,10 @@ impl TrafficPolicy for TrafficAdapter {
         // checksum)
         if !given_up.is_empty() {
             given_up.hash(&mut hasher);
+        }
+        // (only when there is a yield asked: a run without one keeps its checksum)
+        if !yield_asks.is_empty() {
+            yield_asks.hash(&mut hasher);
         }
     }
 

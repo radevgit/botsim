@@ -149,6 +149,10 @@ pub struct Release {
 pub struct Reroute {
     /// Nodes the new route must not pass.
     pub avoid: HashSet<NodeIdx>,
+    /// If no route avoids them, the robot steps aside (a yield): it stops at a free
+    /// neighbour of its node, and goes on with its job from there once the rules let
+    /// it back (see [`TrafficPolicy::may_step_back`]).
+    pub aside: bool,
 }
 
 /// What the rules say of a RELEASE zone that holds a robot back (see
@@ -220,6 +224,13 @@ pub trait TrafficPolicy: Debug {
 
     /// The robot has done its route and stands on the last node.
     fn route_finished(&mut self, _robot: usize, _route: &Plan) {}
+
+    /// A robot that stepped aside (see [`Reroute::aside`]) stands on a free node, and
+    /// its job goes on from there: may it step back onto `node`, the one it left?
+    /// `true` by default.
+    fn may_step_back(&self, _robot: usize, _node: NodeIdx) -> bool {
+        true
+    }
 
     /// The route is given up (the robot refused the order or an update, or its
     /// cancelling is over). `released_through` is the last node it had been given.
@@ -332,6 +343,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn route_finished(&mut self, robot: usize, route: &Plan) {
         (**self).route_finished(robot, route);
+    }
+    fn may_step_back(&self, robot: usize, node: NodeIdx) -> bool {
+        (**self).may_step_back(robot, node)
     }
     fn route_dropped(
         &mut self,

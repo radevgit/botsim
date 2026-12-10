@@ -121,6 +121,19 @@ pub(crate) struct OrderNotes {
     /// The traffic rules did not take a job added to this parking trip: no further
     /// job is offered to the robot on it.
     pub extension_refused: bool,
+    /// Set while the robot steps aside (a yield): its order ends at the node it
+    /// stepped to, and the job goes on from there with a new order.
+    pub aside: Option<Aside>,
+}
+
+/// A step aside in progress (see [`OrderNotes::aside`]): what the job still has to
+/// do after the robot stands back on its free node.
+#[derive(Debug, Clone, Hash)]
+pub(crate) struct Aside {
+    /// The node the robot stepped away from: the one it steps back onto.
+    pub back: NodeIdx,
+    /// The stops of the job after that node, as (node, action types), in order.
+    pub rest: Vec<(NodeIdx, Vec<String>)>,
 }
 
 impl OrderNotes {
@@ -141,6 +154,7 @@ impl OrderNotes {
             unconfirmed: VecDeque::from([order]),
             cancelling: None,
             extension_refused: false,
+            aside: None,
         }
     }
 
@@ -191,6 +205,7 @@ impl Hash for OrderNotes {
             unconfirmed,
             cancelling,
             extension_refused,
+            aside,
         } = self;
         job.hash(h);
         // (the purpose is the dispatcher's type, which has no `Hash`)
@@ -209,6 +224,9 @@ impl Hash for OrderNotes {
         // had before there was this mark)
         if *extension_refused {
             extension_refused.hash(h);
+        }
+        if let Some(aside) = aside {
+            aside.hash(h);
         }
     }
 }
@@ -230,12 +248,23 @@ pub(crate) struct Sent {
     pub orientation_errors: usize,
 }
 
-/// A refused update: the order is being cancelled.
-#[derive(Debug, Hash)]
+/// The order is being cancelled: a refused update, or a step aside (the robot's order is
+/// still active, and a new order is refused until it is cancelled).
+#[derive(Debug, Clone, Hash)]
 pub(crate) struct Cancelling {
-    pub reason: ErrorType,
+    /// What is done once the robot has stopped.
+    pub then: Then,
     /// The id of the `cancelOrder` action.
     pub action: ActionId,
+}
+
+/// What follows a cancel once the robot has stopped.
+#[derive(Debug, Clone, Hash)]
+pub(crate) enum Then {
+    /// The job is given up, for `reason`.
+    GiveUp(ErrorType),
+    /// The robot steps aside: the route from its node, and the job's bookkeeping.
+    StepAside(Plan, Aside),
 }
 
 /// A task that has ended: what was kept of it.
@@ -377,6 +406,17 @@ impl Tasks {
         if let (Some(route), Some(order)) = (route, order) {
             route.cancelling = true;
             order.cancelling = Some(cancelling);
+            changes.route(robot);
+        }
+    }
+
+    /// The cancel of the order of `robot` is done: the task goes on with a new order.
+    pub(crate) fn uncancel(&mut self, robot: usize, changes: &mut Changes) {
+        let route = self.routes.get_mut(robot).and_then(Option::as_mut);
+        let order = self.orders.get_mut(robot).and_then(Option::as_mut);
+        if let (Some(route), Some(order)) = (route, order) {
+            route.cancelling = false;
+            order.cancelling = None;
             changes.route(robot);
         }
     }
