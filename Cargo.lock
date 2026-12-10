@@ -692,6 +692,7 @@ dependencies = [
 name = "botsim-server"
 version = "0.2.0"
 dependencies = [
+ "botsim-check",
  "botsim-dispatcher",
  "botsim-link",
  "botsim-model",

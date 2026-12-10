@@ -9,6 +9,7 @@ repository.workspace = true
 authors = ["radevgit"]
 
 [dependencies]
+botsim-check = { path = "../check" }
 botsim-dispatcher = { path = "../dispatcher" }
 botsim-link = { path = "../link" }
 botsim-model = { path = "../model" }

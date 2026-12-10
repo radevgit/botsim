@@ -223,6 +223,41 @@ struct Robot {
     pending: Option<Route>,
 }
 
+/// The zone set the stubs of the layout are given in ([`add_stub_zones`]). The site's own
+/// zone sets are named by the site and answered to the robots; this one is not.
+const STUB_ZONE_SET: &str = "botsim-stubs";
+
+/// Give the module each stub of the layout ([`botsim_check::exit_block::stubs`]) as a
+/// zone: while a robot holds a piece of it, no other robot is released onto one. A robot
+/// that drives into a dead-end stop (a station on a spur) and the robot that must
+/// leave it through the same junction cannot swap places there, whatever the
+/// clearance. The zone is the same for every robot type. Before any route is taken.
+fn add_stub_zones(
+    module: &mut Module,
+    lif: &Lif,
+    types: &[TypeRef],
+    map: &botsim_space::ConflictMap,
+) -> Result<(), String> {
+    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
+    for stub in botsim_check::exit_block::stubs(lif, types, map) {
+        let pieces: Vec<Piece> = stub
+            .nodes
+            .into_iter()
+            .map(Piece::Node)
+            .chain(stub.edges.into_iter().map(Piece::Edge))
+            .collect();
+        let inside: BTreeMap<String, Vec<Piece>> = names
+            .iter()
+            .map(|name| (name.clone(), pieces.clone()))
+            .collect();
+        module
+            .change()
+            .add_zone(STUB_ZONE_SET, &stub.place, &inside)
+            .map_err(|e| format!("stub {}: {e}", stub.place))?;
+    }
+    Ok(())
+}
+
 impl TrafficAdapter {
     /// For the layout `lif` and the robot types of the fleet: computes their
     /// conflict map as `options` says. Of several types of one name the first
@@ -241,12 +276,14 @@ impl TrafficAdapter {
         let map = botsim_space::compute(lif, &named, options)
             .ok_or("no conflict map: the layout cannot be turned into a graph")?;
         let spots = Spots::new(lif, &map).map_err(|e| e.to_string())?;
+        let mut module = Module::new(Traffic::new(spots));
+        add_stub_zones(&mut module, lif, &named, &map)?;
         let specs = named
             .iter()
             .map(|t| (t.name.clone(), t.manufacturer.clone(), t.series.clone()))
             .collect();
         Ok(TrafficAdapter {
-            module: Module::new(Traffic::new(spots)),
+            module,
             nodes: Vec::new(),
             edges: Vec::new(),
             node_by_id: BTreeMap::new(),

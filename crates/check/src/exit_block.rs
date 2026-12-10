@@ -20,7 +20,7 @@
 //! controller ever lets a robot wait there.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 
 use botsim_model::graph::Graph;
 use botsim_space::{Sweep, standing_body, sweep};
@@ -348,23 +348,7 @@ pub fn cases(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Case> {
                 let Some((way, edges)) = way_out(&typed[i].a, t, place) else {
                     continue;
                 };
-                let nodes: BTreeSet<usize> = way
-                    .iter()
-                    .skip(1)
-                    .chain(
-                        edges
-                            .iter()
-                            .filter_map(|e| conflicts.by_edge.get(e))
-                            .flatten(),
-                    )
-                    .chain(
-                        way.iter()
-                            .filter_map(|n| conflicts.by_node.get(n))
-                            .flatten(),
-                    )
-                    .copied()
-                    .filter(|&n| n != place)
-                    .collect();
+                let nodes = way_conflicts(&conflicts, &way, &edges, place);
                 // a robot standing on the place, as it arrived
                 let on_place: Vec<Sweep> = typed[i].into[place]
                     .iter()
@@ -402,6 +386,93 @@ pub fn cases(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Case> {
         }
     }
     out
+}
+
+/// The nodes where a robot standing on them conflicts with the way out of `place` (`way`
+/// from the place on, `edges` its edges), other than the place itself.
+fn way_conflicts(
+    conflicts: &Blocking,
+    way: &[usize],
+    edges: &[usize],
+    place: usize,
+) -> BTreeSet<usize> {
+    way.iter()
+        .skip(1)
+        .chain(
+            edges
+                .iter()
+                .filter_map(|e| conflicts.by_edge.get(e))
+                .flatten(),
+        )
+        .chain(
+            way.iter()
+                .filter_map(|n| conflicts.by_node.get(n))
+                .flatten(),
+        )
+        .copied()
+        .filter(|&n| n != place)
+        .collect()
+}
+
+/// A stub of the layout: a place with the pieces that a robot on it and the way out of
+/// it hold (see [`stubs`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stub {
+    /// Node id of the place.
+    pub place: String,
+    /// Node ids: the place, the way out from it, and every node where a robot standing
+    /// on it conflicts with the way, for any robot type. Sorted.
+    pub nodes: Vec<String>,
+    /// Edge ids of the way out. Sorted.
+    pub edges: Vec<String>,
+}
+
+/// The stubs of the layout: for each place (see the module text) the way out of it and
+/// the nodes where a robot standing conflicts with that way, for every robot type of
+/// `types`, as the conflict map `map` gives them. Unlike [`cases`] this does not ask
+/// whether a robot can wait there: a robot standing on such a node takes part in the
+/// stub too. Lowest place id first; empty if no type has a way out of a place.
+pub fn stubs(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Stub> {
+    let typed: Vec<Typed> = types
+        .iter()
+        .filter_map(|t| Some(Typed::new(t, reach::analyze(lif, t).ok()?)))
+        .collect();
+    let mut by_place: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    for i in &typed {
+        let t = i.t;
+        let g = &i.a.graph;
+        for u in &typed {
+            let conflicts = blocking(g, map, &u.t.name, &t.name);
+            for (place, _) in places(lif, &i.a) {
+                let Some((way, edges)) = way_out(&i.a, t, place) else {
+                    continue;
+                };
+                // a spur that can be driven both ways: a robot that stands on the place
+                // leaves by the way it came in. A place that is only left or only entered
+                // cannot take part in a swap.
+                let Some(&first) = way.get(1) else {
+                    continue;
+                };
+                let back = |f: &usize| i.a.usable[*f] && g.edges[*f].end == place;
+                if !g.out_edges(first).iter().any(back) {
+                    continue;
+                }
+                let nodes = way_conflicts(&conflicts, &way, &edges, place);
+                let (node_ids, edge_ids) = by_place.entry(g.nodes[place].id.clone()).or_default();
+                node_ids.insert(g.nodes[place].id.clone());
+                node_ids.extend(way.iter().chain(nodes.iter()).map(|&n| g.nodes[n].id.clone()));
+                edge_ids.extend(edges.iter().map(|&e| g.edges[e].id.clone()));
+            }
+        }
+    }
+    by_place
+        .into_iter()
+        .map(|(place, (nodes, edges))| Stub {
+            place,
+            nodes: nodes.into_iter().collect(),
+            edges: edges.into_iter().collect(),
+        })
+        .collect()
 }
 
 /// One finding per layout and pair of types: the places a waiting robot can block. An
