@@ -1184,13 +1184,22 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   done). The baseline is "today's practice": it does not avoid them (an avoidance
   rule would have to keep a free place in every cycle); they are what a better
   controller is measured against. The result lists the re-routes (`jobs.rerouted`).
-- **Known limit: a swap on a dead-end spur (found by the viewer session).** A
-  robot in a bay on a two-way spur and a robot on the ring node in front of it, each
-  needing the other's place, **deadlock head-on** (seen with only 6 robots). Timeout
-  re-routing cannot help: there is no other way into a bay. Layouts avoid it with
-  **one-way sidings** (as with the lay-by rule for lifts, §7d). Resolving it in the
-  controller needs a **yield rule** (a robot steps aside to a free node and comes
-  back); not built.
+- **Head-on swaps in dead-end spurs and at junctions.** The traffic policy keeps
+  two robots from deadlocking head-on in three ways. (1) **Stub zone:** the nodes of a
+  dead-end spur that holds a station form one zone; only a robot whose route goes into
+  the stub is let in, and only one robot at a time. (2) **Step aside:** a robot on the
+  mouth of a stub, while another robot needs to pass it, steps to a free node nearby
+  and comes back when the way is clear. The order is cancelled first and sent again
+  with the step, and the job stays with the robot. (3) **Junction zone:** a junction
+  (two nodes sharing at least two exits, each of which conflicts with the other's
+  exits) is derived from the conflict map and the graph, and only one robot at a time
+  is let into it. No layout is named.
+- **Merge zone.** Two entry nodes `a` and `b` of a merge share a next node `c`. The
+  merge is found from the graph and the conflict map: `c` has at least two incoming
+  edges; there is no edge `c -> a` or `c -> b`; `a` and `b` are not joined by an edge;
+  and a robot on `a` conflicts with the edge `b -> c`, and a robot on `b` with the edge
+  `a -> c`. The zone is the three nodes `{a, b, c}`, one robot at a time. Two-way pieces
+  (a chain where robots meet head-on) are left to the stub and junction zones.
 - Not yet: look-ahead beyond the window, robot types
   and per-type edge rules.
 

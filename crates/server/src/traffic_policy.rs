@@ -413,9 +413,95 @@ fn add_junction_zones(
     Ok(groups.len())
 }
 
+/// The zone set the merges of the layout are given in ([`add_merge_zones`]).
+const MERGE_ZONE_SET: &str = "botsim-merges";
+
+/// Give the module each merge of the layout ([`merges`]) as a zone of its three nodes: the
+/// two entries and the merge node. One robot at a time holds the zone, so a robot cannot
+/// step onto an entry while the other robot is in the merge. Returns how many merges there
+/// are.
+fn add_merge_zones(
+    module: &mut Module,
+    lif: &Lif,
+    types: &[TypeRef],
+    map: &botsim_space::ConflictMap,
+) -> Result<usize, String> {
+    let found = merges(lif, map)?;
+    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
+    for (a, b, c) in &found {
+        let pieces = vec![
+            Piece::Node(a.clone()),
+            Piece::Node(b.clone()),
+            Piece::Node(c.clone()),
+        ];
+        let zone_id = format!("{a}+{b}+{c}");
+        let inside: BTreeMap<String, Vec<Piece>> = names
+            .iter()
+            .map(|name| (name.clone(), pieces.clone()))
+            .collect();
+        module
+            .change()
+            .add_zone(MERGE_ZONE_SET, &zone_id, &inside)
+            .map_err(|e| format!("merge {zone_id}: {e}"))?;
+    }
+    Ok(found.len())
+}
+
 /// An unordered pair of node ids, smallest first.
 fn ordered(a: String, b: String) -> (String, String) {
     if a <= b { (a, b) } else { (b, a) }
+}
+
+/// The merges of the layout: entry nodes `a` and `b` with a common next node `c` (edges
+/// `a -> c` and `b -> c`), where `c` has at least two incoming edges, there is no edge
+/// `c -> a` or `c -> b`, `a` and `b` are not joined by an edge, and a robot on `a` conflicts
+/// with the edge `b -> c` and a robot on `b` with the edge `a -> c`. Returned as the ids of
+/// `(a, b, c)`, `a` before `b`.
+fn merges(lif: &Lif, map: &botsim_space::ConflictMap) -> Result<Vec<(String, String, String)>, String> {
+    let graph = Graph::from_lif(lif).map_err(|e| format!("{e:?}"))?;
+    // a robot standing on a node against an edge that does not touch it
+    let node_edge: BTreeSet<(String, String)> = map
+        .node_pairs
+        .iter()
+        .flat_map(|p| p.conflicts.iter())
+        .map(|c| (c.node.clone(), c.edge.clone()))
+        .collect();
+    let mut next = vec![BTreeSet::new(); graph.nodes.len()];
+    let mut incoming = vec![0usize; graph.nodes.len()];
+    for e in &graph.edges {
+        next[e.start].insert(e.end);
+        incoming[e.end] += 1;
+    }
+    let edge_id = |from: NodeIdx, to: NodeIdx| {
+        graph
+            .edges
+            .iter()
+            .find(|e| e.start == from && e.end == to)
+            .map(|e| e.id.clone())
+    };
+    let mut found: BTreeSet<(String, String, String)> = BTreeSet::new();
+    for a in 0..graph.nodes.len() {
+        for b in (a + 1)..graph.nodes.len() {
+            // a and b must not be joined by an edge: a chain a - b - c is not a merge
+            if next[a].contains(&b) || next[b].contains(&a) {
+                continue;
+            }
+            for &c in next[a].intersection(&next[b]) {
+                // no edge back from c to an entry: a two-way chain is not a merge
+                if c == a || c == b || incoming[c] < 2 || next[c].contains(&a) || next[c].contains(&b) {
+                    continue;
+                }
+                let (Some(ac), Some(bc)) = (edge_id(a, c), edge_id(b, c)) else {
+                    continue;
+                };
+                let (na, nb) = (&graph.nodes[a].id, &graph.nodes[b].id);
+                if node_edge.contains(&(na.clone(), bc)) && node_edge.contains(&(nb.clone(), ac)) {
+                    found.insert((na.clone(), nb.clone(), graph.nodes[c].id.clone()));
+                }
+            }
+        }
+    }
+    Ok(found.into_iter().collect())
 }
 
 impl TrafficAdapter {
@@ -439,6 +525,7 @@ impl TrafficAdapter {
         let mut module = Module::new(Traffic::new(spots));
         let stub_zones = add_stub_zones(&mut module, lif, &named, &map)?;
         add_junction_zones(&mut module, lif, &named, &map)?;
+        add_merge_zones(&mut module, lif, &named, &map)?;
         let specs = named
             .iter()
             .map(|t| (t.name.clone(), t.manufacturer.clone(), t.series.clone()))
