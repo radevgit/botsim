@@ -168,3 +168,50 @@ fn the_second_floor_gets_its_own_map_index() {
     assert_eq!(shapes[0].map, 1);
     assert_eq!(shapes[0].id, None);
 }
+
+const PLAIN_WALL: &str = r#"{"id":"w","mapId":"M","kind":"wall","shape":"polyline","vertices":[{"x":0,"y":0},{"x":1,"y":0}]}"#;
+
+#[test]
+fn a_label_with_its_direction_and_size_reaches_the_recording() {
+    let text = one(
+        r#"{"id":"o","mapId":"M","kind":"shelf","shape":"polygon","vertices":[{"x":0,"y":0},{"x":4,"y":0},{"x":4,"y":2}],
+            "label":"Office","label_angle":90,"label_size":1.5}"#,
+    );
+    let file = parse(&text).unwrap();
+    assert_eq!(file.shapes[0].label.as_deref(), Some("Office"));
+    let layout = LayoutLine::from_graph(&common::corridor_graph())
+        .with_geometry(&file)
+        .unwrap();
+    let shape = &layout.geometry[0];
+    assert_eq!(shape.label.as_deref(), Some("Office"));
+    assert_eq!(shape.label_angle, Some(90.0));
+    assert_eq!(shape.label_size, Some(1.5));
+    // a shape without a label has none, and writes none
+    let plain = parse(&one(PLAIN_WALL)).unwrap();
+    let layout = LayoutLine::from_graph(&common::corridor_graph())
+        .with_geometry(&plain)
+        .unwrap();
+    assert_eq!(layout.geometry[0].label, None);
+    let json = serde_json::to_string(&layout.geometry[0]).unwrap();
+    assert!(!json.contains("label"), "{json}");
+}
+
+#[test]
+fn a_label_size_that_is_not_above_zero_or_an_angle_that_is_not_a_number_is_an_error() {
+    let mut file = parse(&one(PLAIN_WALL)).unwrap();
+    file.shapes[0].label = Some("A".into());
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        file.shapes[0].label_size = Some(size);
+        assert!(
+            matches!(file.validate(), Err(GeometryError::BadLabel { .. })),
+            "{size}"
+        );
+    }
+    file.shapes[0].label_size = Some(1.0);
+    file.shapes[0].label_angle = Some(f64::NAN);
+    let err = file.validate().unwrap_err();
+    assert!(matches!(err, GeometryError::BadLabel { .. }));
+    assert!(err.to_string().starts_with("geometry 'w': label_angle"), "{err}");
+    file.shapes[0].label_angle = Some(-30.0);
+    assert!(file.validate().is_ok());
+}

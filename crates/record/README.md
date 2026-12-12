@@ -79,6 +79,12 @@ Walls and racks are not in LIF. They come from a separate file
 `kind`: `wall`, `rack`, `shelf`, `station`, `other`; `shape`: `polygon` or
 `polyline`. Coordinates are metres on the map `mapId`.
 
+A shape can carry a name for the viewer and the movie exporter: `label` (the text,
+written over the middle of the shape's box), `label_angle` (degrees counter-clockwise,
+0 reads left to right, 90 reads upwards; default 0) and `label_size` (the text height in
+metres, default 2; it scales with the picture, and text under 4 pixels is left out). A
+label needs a font on the system; without one the labels are left out.
+
 ## What it does not do
 
 - A snapshot is taken at the chosen interval; what happens in between is not
