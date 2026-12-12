@@ -556,6 +556,12 @@ impl Robot {
         self.times.noise = Some(crate::actions::DurationNoise { rng, variation });
     }
 
+    /// The robot has a lift: a `pick` or `drop` at a shelf also takes the time of
+    /// the fork going up and down. Applies to the orders received from now on.
+    pub fn set_shelf_lift(&mut self, lift: crate::actions::ShelfLift) {
+        self.times.shelf = Some(lift);
+    }
+
     /// Is a hold stopping the robot right now?
     pub fn is_held(&self) -> bool {
         self.driver.is_held()
@@ -748,7 +754,7 @@ impl Robot {
                 &self.spec,
                 p.heading,
                 &route,
-                self.times.for_next_order(),
+                self.times.for_next_order().for_order(&route.order_id),
                 self.rides.clone(),
             ) {
                 Ok(mut d) => {

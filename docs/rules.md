@@ -385,6 +385,13 @@ each lift and door by its number.
 - Actions take simulated time. `action_time` in the scenario is the default
   duration, `[robot.action_times]` sets it per action type. `pick` and `drop`
   take 5 s unless the scenario says otherwise (**S30**).
+- **Shelf lift** (optional): with `lift_speed` (m/s) on a robot group and a
+  `[shelves]` section (`min_height`, `max_height`, m), a `pick` or `drop` at a
+  station of `stationType` `shelf` also takes the fork up to the shelf and down
+  again: `2 × (height − min_height) / lift_speed` more. The height is drawn
+  evenly between the two for each job and action type, from the scenario seed, so
+  the same job has the same height whichever robot takes it. Other stations take
+  no lift time.
 - Not yet: edge actions, failing or paused actions.
 
 ## 5. Instant actions
@@ -1197,7 +1204,10 @@ gets); the `botsim` command chooses by the scenario's `policy`.
 - **Head-on swaps in dead-end spurs and at junctions.** The traffic policy keeps
   two robots from deadlocking head-on in three ways. (1) **Stub zone:** the nodes of a
   dead-end spur that holds a station form one zone; only a robot whose route goes into
-  the stub is let in, and only one robot at a time. (2) **Step aside:** a robot on the
+  the stub is let in, and only one robot at a time. While another robot holds the
+  stub, a robot whose route goes into it is not released onto the node in front of it
+  (the stub's mouth): it waits one node earlier, so the robot inside can leave. A
+  robot that only passes the mouth is not held. (2) **Step aside:** a robot on the
   mouth of a stub, while another robot needs to pass it, steps to a free node nearby
   that the rest of its route does not pass, and comes back when the way is clear; with no
   such node it waits where it is. Neither that node nor one on the way to it may be one
@@ -1312,7 +1322,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   (percent, default 10, 0 to 100).
 - A free robot takes a job only if its charge covers the trip to the pickup, the
   pickup to the drop, and the drop to the nearest charger, plus the work of the job
-  (`work_w` × pick and drop seconds, which default to 5 s each, `action_times`), plus
+  (`work_w` × pick and drop seconds, which default to 5 s each, `action_times`; with a
+  shelf lift also the lift of two stops at a shelf of middle height), plus
   the reserve. The energy used is `drive_wh_per_m` per metre and the battery's
   `capacity_wh`; the metres are the curve lengths of the robot type (as the routes).
 - A robot that does not cover its job is not given it, and goes to a free charger

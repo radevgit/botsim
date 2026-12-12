@@ -36,7 +36,7 @@ use togo::prelude::{circle_bounding_rect, orect_bounding_rect};
 
 use vda5050::factsheet::Factsheet;
 
-use crate::actions::ActionTimes;
+use crate::actions::{ActionTimes, ShelfLift};
 use crate::deadlock::{DEFAULT_TIMEOUT_SECONDS, DeadlockDetector, StandstillCounter};
 use crate::disturbances::{DisturbanceError, StopGenerator, StopSpec, check_duration_variation};
 use crate::door::{Door, DoorError, DoorSpec, DoorStatus};
@@ -1098,6 +1098,14 @@ impl World {
     ) -> Result<(), WorldError> {
         let i = self.find(id)?;
         self.robots[i].robot.set_zone_request_timing(timing);
+        Ok(())
+    }
+
+    /// Give a robot a lift: its `pick` and `drop` at the shelf nodes of `lift`
+    /// take longer. Call it before the run.
+    pub fn set_shelf_lift(&mut self, id: &RobotId, lift: ShelfLift) -> Result<(), WorldError> {
+        let i = self.find(id)?;
+        self.robots[i].robot.set_shelf_lift(lift);
         Ok(())
     }
 

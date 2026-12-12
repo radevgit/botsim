@@ -1,8 +1,10 @@
+use botsim_link::ids::OrderId;
 use botsim_link::state::ActionStatus::{self, Finished, Running, Waiting};
 use botsim_model::graph::Graph;
 use botsim_model::spec::RobotSpec;
-use botsim_sim::actions::ActionTimes;
+use botsim_sim::actions::{ActionTimes, ShelfLift};
 use botsim_sim::drive::{Driver, Phase};
+use std::sync::Arc;
 use vda5050::factsheet::Factsheet;
 use vda5050::order::Order;
 use vdma_lif::Lif;
@@ -238,4 +240,73 @@ fn an_update_does_not_run_the_actions_of_the_decision_node_again() {
         d.step(DT);
     }
     assert_eq!(statuses(&d), vec![("p".to_string(), Finished)], "ran once");
+}
+
+/// `times()` with a lift of up to 40 s for the shelf node `shelf`, for the job
+/// of the order `order`.
+fn lifting(shelf: &str, order: &str) -> ActionTimes {
+    let mut t = times();
+    t.shelf = Some(ShelfLift {
+        nodes: Arc::new([graph().node_idx(shelf).unwrap()].into_iter().collect()),
+        highest_seconds: 40.0,
+        seed: 1,
+        job: String::new(),
+    });
+    t.for_order(&OrderId::new(order))
+}
+
+fn finish_time_with(o: &Order, t: ActionTimes) -> f64 {
+    let g = graph();
+    let r = route_from_order(&g, o).unwrap();
+    let mut d = Driver::from_order_route(&g, &spec(), 0.0, &r, t).unwrap();
+    let mut steps = 0;
+    while !d.is_finished() {
+        d.step(DT);
+        steps += 1;
+        assert!(steps < 100_000);
+    }
+    steps as f64 * DT
+}
+
+/// A `pick` at a shelf node takes the lift longer, on the start node and on a
+/// node driven to; elsewhere and for other action types nothing changes.
+#[test]
+fn a_pick_at_a_shelf_takes_the_lift_too() {
+    let pick: Acts = &[("p", "pick", "HARD")];
+    let wait: Acts = &[("w", "beep", "HARD")];
+    for (node, order) in [
+        ("A", order_abc(0, pick, &[], &[])),
+        ("B", order_abc(0, &[], pick, &[])),
+    ] {
+        let t = lifting(node, "job-7");
+        let lift = t
+            .shelf
+            .as_ref()
+            .unwrap()
+            .seconds(graph().node_idx(node).unwrap(), "pick");
+        assert!(lift > 0.5 && lift < 40.0, "{lift}");
+        assert!(close(
+            finish_time_with(&order, t),
+            finish_time(&order) + lift
+        ));
+    }
+    for (shelf, order) in [
+        ("C", order_abc(0, &[], pick, &[])), // the pick is not at the shelf
+        ("B", order_abc(0, &[], wait, &[])), // not a pick or drop
+    ] {
+        let with = finish_time_with(&order, lifting(shelf, "job-7"));
+        assert!(close(with, finish_time(&order)), "{shelf}: {with}");
+    }
+}
+
+/// The shelf height belongs to the job: a re-planned order (`-r`) has the same,
+/// another job or the drop of the same job another.
+#[test]
+fn the_shelf_height_belongs_to_the_job() {
+    let b = graph().node_idx("B").unwrap();
+    let height = |order: &str, action: &str| lifting("B", order).shelf.unwrap().seconds(b, action);
+    assert_eq!(height("job-7", "pick"), height("job-7", "pick"));
+    assert_eq!(height("job-7", "pick"), height("job-7-r-r", "pick"));
+    assert_ne!(height("job-7", "pick"), height("job-8", "pick"));
+    assert_ne!(height("job-7", "pick"), height("job-7", "drop"));
 }

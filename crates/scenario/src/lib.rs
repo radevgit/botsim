@@ -55,8 +55,15 @@
 //! zone_requests = "on_release"   # optional: when to request a RELEASE zone:
 //!                                # "on_release" (default) or "on_horizon"
 //! # loaded_speed = 1.5           # optional: top speed (m/s) while carrying a load
+//! # lift_speed = 0.3             # optional: m/s of the fork up its mast, needs [shelves]
 //! [robot.action_times]           # optional, per action type
 //! pick = 3.0
+//! ```
+//!
+//! ```toml
+//! [shelves]                      # optional: a pick or drop at a station of stationType
+//! min_height = 0.4               # "shelf" also takes the fork up and down (see
+//! max_height = 5.2               # lift_speed); m, lowest and highest shelf
 //! ```
 //!
 //! ```toml
@@ -88,10 +95,11 @@
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
 //! repeatable.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use botsim_model::area::{Area, AreaPolygon};
 use botsim_model::graph::{Graph, NodeIdx};
@@ -99,7 +107,7 @@ use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::unix_ms_from_utc;
 use botsim_model::zones::{Zones, check_zone, contains_point};
-use botsim_sim::actions::ActionTimes;
+use botsim_sim::actions::{ActionTimes, ShelfLift};
 use botsim_sim::battery::{Battery, BatterySpec};
 use botsim_sim::disturbances::{Disturbances, StopSpec, check_duration_variation};
 use botsim_sim::door::DoorSpec;
@@ -244,12 +252,28 @@ pub struct Scenario {
     /// Without this section nothing is disturbed.
     #[serde(default)]
     pub disturbances: Option<DisturbancesConfig>,
+    /// The shelf heights, for robots with a `lift_speed`; see [`ShelvesConfig`].
+    #[serde(default)]
+    pub shelves: Option<ShelvesConfig>,
     /// Lifts (peripherals with their own command port); see [`LiftConfig`].
     #[serde(default, rename = "lift")]
     pub lifts: Vec<LiftConfig>,
     /// Doors (peripherals with their own command port); see [`DoorConfig`].
     #[serde(default, rename = "door")]
     pub doors: Vec<DoorConfig>,
+}
+
+/// The `[shelves]` section: the stations of the layout whose `stationType` is
+/// `shelf` are at shelves, and a robot with a `lift_speed` takes longer for a
+/// `pick` or `drop` there. The height is drawn evenly between the two for each
+/// job (see `botsim_sim::actions::ShelfLift`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShelvesConfig {
+    /// Height (m) of the lowest shelf: there the lift takes no time.
+    pub min_height: f64,
+    /// Height (m) of the highest shelf.
+    pub max_height: f64,
 }
 
 /// A `[[door]]` section (S50): a door that guards layout edges. The door model
@@ -643,6 +667,10 @@ pub struct RobotGroup {
     /// load. Above 0 and not above `maximumSpeed`. Default: no difference.
     #[serde(default)]
     pub loaded_speed: Option<f64>,
+    /// How fast (m/s) the fork goes up and down the mast; needs `[shelves]`.
+    /// Default: no time for the lift.
+    #[serde(default)]
+    pub lift_speed: Option<f64>,
     /// When these robots request a RELEASE zone (S41): `"on_release"` (default,
     /// when the edge that enters the zone is released) or `"on_horizon"` (as soon
     /// as it is in the order). A real fleet may contain both kinds.
@@ -936,8 +964,31 @@ impl Scenario {
             for (t, v) in &g.action_times {
                 non_negative(&at(&format!("action_times.{t}")), *v)?;
             }
+            if let Some(v) = g.lift_speed {
+                positive(&at("lift_speed"), v)?;
+                if self.shelves.is_none() {
+                    return invalid(at("lift_speed needs a [shelves] section"));
+                }
+            }
+        }
+        if let Some(s) = &self.shelves {
+            non_negative("[shelves] min_height", s.min_height)?;
+            non_negative("[shelves] max_height", s.max_height)?;
+            if s.min_height > s.max_height {
+                return invalid("[shelves] min_height is above max_height".into());
+            }
+            if self.robots.iter().all(|g| g.lift_speed.is_none()) {
+                return invalid("[shelves] but no robot group has a lift_speed".into());
+            }
         }
         Ok(())
+    }
+
+    /// Seconds the lift of a robot of group `g` takes up and down for the highest
+    /// shelf; `None` for a group without a lift.
+    fn highest_lift_seconds(&self, g: &RobotGroup) -> Option<f64> {
+        let s = self.shelves.as_ref()?;
+        Some(2.0 * (s.max_height - s.min_height) / g.lift_speed?)
     }
 
     /// The generator of the `[[jobs.kinds]]` of the `[jobs]` section: each kind with its
@@ -1336,6 +1387,26 @@ impl Scenario {
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
 
+        // the nodes of the shelf stations, where the lift of a robot takes time
+        let shelf_nodes: Arc<HashSet<NodeIdx>> = Arc::new(
+            world
+                .graph()
+                .stations
+                .iter()
+                .filter(|s| {
+                    s.station_type
+                        .as_deref()
+                        .is_some_and(|t| t.eq_ignore_ascii_case("shelf"))
+                })
+                .flat_map(|s| s.interaction_nodes.iter().copied())
+                .collect(),
+        );
+        if self.shelves.is_some() && shelf_nodes.is_empty() {
+            return invalid(
+                "[shelves] but the layout has no station of stationType \"shelf\"".into(),
+            );
+        }
+
         // an own random stream: runs without batteries are not changed by it
         let mut battery_rng = Rng::stream(self.seed, "battery");
         for (gi, g) in self.robots.iter().enumerate() {
@@ -1404,6 +1475,17 @@ impl Scenario {
                 world
                     .set_zone_request_timing(&id, timing)
                     .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                if let Some(highest_seconds) = self.highest_lift_seconds(g) {
+                    let lift = ShelfLift {
+                        nodes: shelf_nodes.clone(),
+                        highest_seconds,
+                        seed: self.seed,
+                        job: String::new(),
+                    };
+                    world
+                        .set_shelf_lift(&id, lift)
+                        .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                }
                 // the battery, with a start charge drawn from the seed
                 if let Some(bspec) = battery {
                     let StartCharge(lo, hi) = g.start_charge.unwrap_or(StartCharge(100.0, 100.0));
@@ -1455,7 +1537,9 @@ impl Scenario {
                 capacity_wh: b.capacity_wh,
                 drive_wh_per_m: b.drive_wh_per_m,
                 work_w: b.work_w,
-                work_seconds: pick + drop,
+                // with a lift: as if both ends of a job were at a shelf of
+                // middle height
+                work_seconds: pick + drop + self.highest_lift_seconds(g).unwrap_or(0.0),
             };
             match types
                 .iter()

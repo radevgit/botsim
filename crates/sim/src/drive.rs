@@ -238,6 +238,8 @@ struct Segment {
     path: Arc<Path>,
     /// The length of the path (m).
     length: f64,
+    /// The node at the end of the segment.
+    end: NodeIdx,
     /// Heading the robot must have on this edge (edge direction, or + π when
     /// driving backwards; for an omnidirectional robot any orientation the order
     /// names). Travel is always along the edge. `None`: the robot keeps the
@@ -341,6 +343,7 @@ fn build_segments(
             segments.push(Segment {
                 path: Arc::new(Path::straight((a.x, a.y), (a.x, a.y))),
                 length: 0.0,
+                end: e.end,
                 heading: None, // the robot keeps its heading on a ride
                 start_dir: 0.0,
                 end_dir: 0.0,
@@ -443,6 +446,7 @@ fn build_segments(
         segments.push(Segment {
             path,
             length,
+            end: e.end,
             heading: (!keeps_heading).then_some(heading),
             start_dir,
             end_dir,
@@ -591,7 +595,7 @@ impl Driver {
 
         let s = &graph.nodes[start];
         let mut queue = ActionQueue::new();
-        queue.push(start_actions.iter().map(|a| times.plan(a)));
+        queue.push(start_actions.iter().map(|a| times.plan_at(a, start)));
         let mut d = Driver {
             limits: spec.limits,
             segments,
@@ -658,7 +662,9 @@ impl Driver {
         self.pose.x = end.x;
         self.pose.y = end.y;
         let actions = std::mem::take(&mut self.arrive_actions[self.current]);
-        self.queue.push(actions.iter().map(|a| self.times.plan(a)));
+        let node = self.segments[self.current].end;
+        self.queue
+            .push(actions.iter().map(|a| self.times.plan_at(a, node)));
         self.current += 1;
         self.at_node();
         true
@@ -1194,7 +1200,9 @@ impl Driver {
                 }
                 if arrived {
                     let actions = std::mem::take(&mut self.arrive_actions[self.current]);
-                    self.queue.push(actions.iter().map(|a| self.times.plan(a)));
+                    let node = self.segments[self.current].end;
+                    self.queue
+                        .push(actions.iter().map(|a| self.times.plan_at(a, node)));
                     self.current += 1;
                     if goal.v_end > 0.0 {
                         // through the node: the next edge starts at its start, at speed

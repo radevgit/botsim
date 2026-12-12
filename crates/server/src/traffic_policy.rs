@@ -647,7 +647,8 @@ impl TrafficAdapter {
         }
         let number = robot.number;
         self.ask_stub_yield(number, ask);
-        match self.module.change().release(number, ask.limit) {
+        let limit = self.short_of_held_stub(number, ask.route, ask.released_through, ask.limit);
+        match self.module.change().release(number, limit) {
             Some(release) => {
                 // R4: the module's own re-route at most once a minute per robot; the
                 // first request for a robot always passes (no hourly cap)
@@ -678,6 +679,44 @@ impl TrafficAdapter {
                 reroute: self.take_yield(ask),
             },
         }
+    }
+
+    /// The furthest node of `route` that robot `number` may be given: `limit`, or the node
+    /// before the mouth of a stub that it is about to enter and another robot holds. It
+    /// waits there, so the robot inside can leave through the mouth.
+    fn short_of_held_stub(
+        &self,
+        number: usize,
+        route: &Plan,
+        released_through: usize,
+        limit: usize,
+    ) -> usize {
+        (released_through + 1..=limit)
+            .find(|&node| !self.mouth_holders(number, route, node).is_empty())
+            .map_or(limit, |mouth| mouth - 1)
+    }
+
+    /// The robots that hold a stub which robot `number` enters from node `node` of `route`,
+    /// the stub's mouth (that node is outside the stub zone, the edge after it inside).
+    /// Empty if the node is no such mouth, or no other robot holds the stub.
+    fn mouth_holders(&self, number: usize, route: &Plan, node: usize) -> Vec<usize> {
+        let mouth = route.nodes.get(node).and_then(|&n| self.nodes.get(n));
+        let edge = route.edges.get(node).and_then(|&e| self.edges.get(e));
+        let (Some(mouth), Some((edge, _))) = (mouth, edge) else {
+            return Vec::new();
+        };
+        let (mouth, edge) = (Piece::Node(mouth.clone()), Piece::Edge(edge.clone()));
+        let traffic = self.module.get();
+        let mut holders = BTreeSet::new();
+        for (zone, pieces) in &self.stub_zones {
+            if pieces.contains(&edge)
+                && !pieces.contains(&mouth)
+                && let Some(others) = traffic.zone_holders(number, STUB_ZONE_SET, zone)
+            {
+                holders.extend(others);
+            }
+        }
+        holders.into_iter().collect()
     }
 
     /// A robot `ask` stands on its node and a stub holds it back: the robots that hold the
@@ -1451,7 +1490,7 @@ impl TrafficPolicy for TrafficAdapter {
         by_robot.into_values().collect()
     }
 
-    fn blocker(&self, robot: usize, _route: &Plan, _released_through: usize) -> Option<usize> {
+    fn blocker(&self, robot: usize, route: &Plan, released_through: usize) -> Option<usize> {
         let known = self.robots.get(robot)?.as_ref()?;
         let traffic = self.module.get();
         let held_back = traffic.blockers(known.number);
@@ -1462,7 +1501,14 @@ impl TrafficPolicy for TrafficAdapter {
             held_back
         };
         let holder = traffic.next_holder(known.number);
-        let other = holder.or_else(|| others.into_iter().find(|&o| o != known.number))?;
+        let other = holder
+            .or_else(|| others.into_iter().find(|&o| o != known.number))
+            // kept short of a held stub (`short_of_held_stub`): the module holds nothing back
+            .or_else(|| {
+                self.mouth_holders(known.number, route, released_through + 1)
+                    .first()
+                    .copied()
+            })?;
         self.robots
             .iter()
             .position(|r| r.as_ref().is_some_and(|r| r.number == other))
@@ -1481,15 +1527,42 @@ mod tests {
     /// The layout: `A → B → D → F` and the other way `A → E → D`. `B` is a charger
     /// bow (a charger station on `B`) when `charger`.
     fn lif(charger: bool) -> Lif {
+        let stations = if charger {
+            r#"[{"stationId":"S","interactionNodeIds":["B"],"stationType":"charger"}]"#
+        } else {
+            "[]"
+        };
+        lif_of(
+            &[
+                ("A", 0.0, 0.0),
+                ("B", 10.0, 0.0),
+                ("D", 20.0, 0.0),
+                ("F", 30.0, 0.0),
+                ("E", 15.0, 10.0),
+            ],
+            &[("A", "B"), ("B", "D"), ("D", "F"), ("A", "E"), ("E", "D")],
+            stations,
+        )
+    }
+
+    /// The one-way road `A → B → M → F` with the dead-end stall `S` at `M`, driven both
+    /// ways: `M` is the stall's mouth.
+    fn spur_lif() -> Lif {
+        lif_of(
+            &[
+                ("A", 0.0, 0.0),
+                ("B", 10.0, 0.0),
+                ("M", 20.0, 0.0),
+                ("F", 30.0, 0.0),
+                ("S", 20.0, 5.0),
+            ],
+            &[("A", "B"), ("B", "M"), ("M", "F"), ("M", "S"), ("S", "M")],
+            "[]",
+        )
+    }
+
+    fn lif_of(nodes: &[(&str, f64, f64)], edges: &[(&str, &str)], stations: &str) -> Lif {
         let ty = r#"{"mobileRobotTypes":[{"manufacturer":"ACME","seriesName":"X1"}]"#;
-        let nodes = [
-            ("A", 0.0, 0.0),
-            ("B", 10.0, 0.0),
-            ("D", 20.0, 0.0),
-            ("F", 30.0, 0.0),
-            ("E", 15.0, 10.0),
-        ];
-        let edges = [("A", "B"), ("B", "D"), ("D", "F"), ("A", "E"), ("E", "D")];
         let nodes: Vec<String> = nodes
             .iter()
             .map(|(id, x, y)| {
@@ -1509,11 +1582,6 @@ mod tests {
                 )
             })
             .collect();
-        let stations = if charger {
-            r#"[{"stationId":"S","interactionNodeIds":["B"],"stationType":"charger"}]"#
-        } else {
-            "[]"
-        };
         serde_json::from_str(&format!(
             r#"{{"metaInformation":{{"lifId":"t","creator":"t","exportTimestamp":"2026-11-20T10:00:00.000Z","lifVersion":"2.0.0"}},
             "origins":[{{"originId":"O","layouts":[{{"layoutId":"L","layoutVersion":"1",
@@ -1545,7 +1613,10 @@ mod tests {
 
     /// A started adapter with two robots: robot 0 (the waiter) and robot 1 (the holder).
     fn started(charger: bool) -> (Graph, TrafficAdapter) {
-        let layout = lif(charger);
+        started_on(lif(charger))
+    }
+
+    fn started_on(layout: Lif) -> (Graph, TrafficAdapter) {
         let graph = Graph::from_lif(&layout).unwrap();
         let mut adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
         let types = ["ACME/X1".to_string()];
@@ -1582,6 +1653,58 @@ mod tests {
         adapter.robots[robot].as_ref().unwrap().number
     }
 
+    /// The plan along the nodes `ids`.
+    fn plan(graph: &Graph, ids: &[&str]) -> Plan {
+        let nodes: Vec<NodeIdx> = ids.iter().map(|id| node(graph, id)).collect();
+        let edges = nodes
+            .windows(2)
+            .map(|w| {
+                graph
+                    .edges
+                    .iter()
+                    .position(|e| e.start == w[0] && e.end == w[1])
+                    .unwrap()
+            })
+            .collect();
+        Plan {
+            actions: vec![Vec::new(); nodes.len()],
+            nodes,
+            edges,
+        }
+    }
+
+    #[test]
+    fn a_robot_waits_short_of_a_held_stubs_mouth_and_the_robot_inside_can_leave() {
+        let (graph, mut a) = started_on(spur_lif());
+        assert_eq!(a.stub_zones.len(), 1, "the stall is a stub");
+        // robot 1 stands in the stall and leaves for F, robot 0 wants into the stall
+        let out = plan(&graph, &["S", "M", "F"]);
+        let into = plan(&graph, &["A", "B", "M", "S"]);
+        let past = plan(&graph, &["A", "B", "M", "F"]);
+        let route = a.route(1, &out).unwrap();
+        a.enter(1, route, None);
+        let route = a.route(0, &into).unwrap();
+        a.enter(0, route, None);
+        let (waiter, inside) = (number(&a, 0), number(&a, 1));
+
+        // short of the mouth M (node 2 of its route), and it says who it waits for
+        assert_eq!(a.short_of_held_stub(waiter, &into, 0, 3), 1);
+        assert_eq!(a.module.change().release(waiter, 1).unwrap().through, 1);
+        assert_eq!(a.blocker(0, &into, 1), Some(1));
+        // a robot that only passes the mouth is not kept off it
+        assert_eq!(a.short_of_held_stub(waiter, &past, 0, 3), 3);
+
+        // the robot inside leaves past the waiting one, which may then go in
+        assert_eq!(a.module.change().release(inside, 2).unwrap().through, 2);
+        a.module.change().cycle_start(&[Report {
+            robot: inside,
+            reached: 2,
+            released: 2,
+        }]);
+        assert_eq!(a.short_of_held_stub(waiter, &into, 1, 3), 3);
+        assert_eq!(a.module.change().release(waiter, 3).unwrap().through, 3);
+    }
+
     /// Robot 0 is on the route `nodes` (its order, no order sent: it is entered as
     /// the controller does at the start of a route); robot 1 stands on `B` if
     /// `holder`. Both have stood since 0 s, and it is 100 s now.
@@ -1602,22 +1725,7 @@ mod tests {
         if holder && holder_first {
             adapter.idle(1, node(&graph, "B"));
         }
-        let nodes: Vec<NodeIdx> = nodes.iter().map(|id| node(&graph, id)).collect();
-        let edges = nodes
-            .windows(2)
-            .map(|w| {
-                graph
-                    .edges
-                    .iter()
-                    .position(|e| e.start == w[0] && e.end == w[1])
-                    .unwrap()
-            })
-            .collect();
-        let plan = Plan {
-            actions: vec![Vec::new(); nodes.len()],
-            nodes,
-            edges,
-        };
+        let plan = plan(&graph, nodes);
         let route = adapter.route(0, &plan).unwrap();
         adapter.enter(0, route, None);
         // the waiter is released to its first node, as the controller does at the start

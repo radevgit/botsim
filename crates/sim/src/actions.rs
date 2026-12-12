@@ -13,11 +13,13 @@
 //!
 //! Not yet: failing actions, paused actions, instant actions, edge actions.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use botsim_link::ids::{ActionId, ActionType};
+use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::order::Blocking;
 use botsim_link::state::{ActionState, ActionStatus};
+use botsim_model::graph::NodeIdx;
 
 use crate::jobs::Rng;
 
@@ -33,6 +35,35 @@ pub struct ActionTimes {
     pub by_type: HashMap<String, f64>,
     /// Random extra time per action (S38), if disturbances are on.
     pub noise: Option<DurationNoise>,
+    /// Extra time for a `pick` or `drop` at a shelf, if the robot has a lift.
+    pub shelf: Option<ShelfLift>,
+}
+
+/// A `pick` or `drop` at a shelf node also takes the time of the fork going up to
+/// the shelf and down again. The shelf height belongs to the job: it is drawn
+/// evenly from the seed, the job (the order id without the `-r` of a re-planned
+/// order) and the action type, so the same job has the same height whichever
+/// robot takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShelfLift {
+    /// The nodes where a `pick` or `drop` is at a shelf.
+    pub nodes: Arc<HashSet<NodeIdx>>,
+    /// Seconds up and down for the highest shelf.
+    pub highest_seconds: f64,
+    pub seed: u64,
+    /// The job of the current order (empty without an order).
+    pub job: String,
+}
+
+impl ShelfLift {
+    /// The extra seconds of an action of this type at `node`.
+    pub fn seconds(&self, node: NodeIdx, action_type: &str) -> f64 {
+        if !matches!(action_type, "pick" | "drop") || !self.nodes.contains(&node) {
+            return 0.0;
+        }
+        let name = format!("shelf-{}-{action_type}", self.job);
+        Rng::stream(self.seed, &name).next_f64() * self.highest_seconds
+    }
 }
 
 /// Each action takes its base time times `1 + u × variation`, with `u` drawn
@@ -49,6 +80,7 @@ impl ActionTimes {
             default,
             by_type: HashMap::new(),
             noise: None,
+            shelf: None,
         }
     }
 
@@ -67,6 +99,18 @@ impl ActionTimes {
             order.rng = Rng::new(master.rng.next_u64());
         }
         t
+    }
+
+    /// These times for the order `id`: shelf heights are those of its job.
+    pub fn for_order(mut self, id: &OrderId) -> ActionTimes {
+        if let Some(shelf) = self.shelf.as_mut() {
+            let mut job = id.as_str();
+            while let Some(first) = job.strip_suffix("-r") {
+                job = first;
+            }
+            shelf.job = job.to_string();
+        }
+        self
     }
 
     pub fn with(mut self, action_type: &str, seconds: f64) -> ActionTimes {
@@ -94,7 +138,21 @@ impl ActionTimes {
     /// Decide the duration of an action (with random extra time if noise is on;
     /// each call draws one number).
     pub fn plan(&mut self, a: &ActionSpec) -> PlannedAction {
-        let base = self.duration(a.action_type.as_str());
+        self.plan_extra(a, 0.0)
+    }
+
+    /// Like [`ActionTimes::plan`] for an action done at `node`: at a shelf the
+    /// time of the lift is added.
+    pub fn plan_at(&mut self, a: &ActionSpec, node: NodeIdx) -> PlannedAction {
+        let lift = self
+            .shelf
+            .as_ref()
+            .map_or(0.0, |s| s.seconds(node, a.action_type.as_str()));
+        self.plan_extra(a, lift)
+    }
+
+    fn plan_extra(&mut self, a: &ActionSpec, extra: f64) -> PlannedAction {
+        let base = self.duration(a.action_type.as_str()) + extra;
         let duration = match self.noise.as_mut() {
             Some(n) => base * (1.0 + n.rng.next_f64() * n.variation),
             None => base,
