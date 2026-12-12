@@ -101,3 +101,32 @@ fn a_small_hall_is_drawn_as_before() {
     // 0.08 m at ~86 px/m is about 7 pixels
     assert!((6..=9).contains(&painted), "{painted}");
 }
+
+/// How many pixels of the whole frame are not the background.
+fn painted_total(p: &Pixmap) -> usize {
+    (0..p.width())
+        .map(|x| painted_in_column(p, x))
+        .sum()
+}
+
+#[test]
+fn the_roads_can_be_drawn_as_thin_lines_or_left_out() {
+    let layout = hall();
+    let mut r = Renderer::new(&layout, 0, 1920, 1080).unwrap();
+    let (mid, _) = r.view().to_px(100.0, 0.0);
+    let arrows = painted_total(&r.empty_frame());
+
+    r.set_roads(botsim_export::Roads::Lines);
+    let frame = r.empty_frame();
+    // one pixel wide (two with the anti-aliasing), and fewer pixels in all (no arrowhead,
+    // small dots)
+    assert!((1..=2).contains(&painted_in_column(&frame, mid as u32)));
+    let lines = painted_total(&frame);
+    assert!(0 < lines && lines < arrows, "{lines} vs {arrows}");
+
+    r.set_roads(botsim_export::Roads::Off);
+    assert_eq!(painted_total(&r.empty_frame()), 0);
+
+    r.set_roads(botsim_export::Roads::Arrows);
+    assert_eq!(painted_total(&r.empty_frame()), arrows);
+}

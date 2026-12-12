@@ -50,6 +50,18 @@ const HELD_SELECTED_WIDTH: f64 = 0.14;
 const HELD_NODE: f64 = 0.7;
 const HELD_SELECTED_NODE: f64 = 1.2;
 
+/// How the roads of the track graph are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Roads {
+    /// Lines with arrowheads (one-way edges and curves) and node circles.
+    #[default]
+    Arrows,
+    /// Thin plain lines (one pixel) and small dots, no arrowheads: the direction is not shown.
+    Lines,
+    /// No roads: the geometry and the robots only.
+    Off,
+}
+
 /// Draws the frames of one floor of a recording. The geometry and the track
 /// graph never change, so they are drawn once; every frame starts from that
 /// picture and adds the robots.
@@ -58,6 +70,12 @@ pub struct Renderer {
     view: View,
     map: usize,
     base: Pixmap,
+    /// The floor with thin plain lines for roads, and the floor without roads: each drawn
+    /// when first asked for (see [`Renderer::set_roads`]).
+    lines: Option<Pixmap>,
+    plain: Option<Pixmap>,
+    /// How the roads are drawn in the base picture (see [`Renderer::set_roads`]).
+    roads: Roads,
     /// The font of the text in the frames (the clock, the name); `None` while no
     /// text is wanted.
     clock: Option<Clock>,
@@ -112,7 +130,7 @@ impl Renderer {
         let mut base = Pixmap::new(width, height).ok_or(ViewError::NoPixels)?;
         base.fill(color(palette::BACKGROUND));
         draw_geometry(&mut base, layout, &view, map);
-        draw_graph(&mut base, layout, &view, map);
+        draw_graph(&mut base, layout, &view, map, false);
         // the name ends a few metres inside the right wall of the building (and never
         // outside the image)
         let right_wall = View::content_bounds(layout, map).map_or(width as f64, |b| {
@@ -135,6 +153,9 @@ impl Renderer {
             view,
             map,
             base,
+            lines: None,
+            plain: None,
+            roads: Roads::Arrows,
             clock: None,
             show_clock: false,
             digital_clock: false,
@@ -279,6 +300,45 @@ impl Renderer {
         self.show_zones = on;
     }
 
+    /// How the roads (the nodes and edges of the track graph) are drawn, see [`Roads`]:
+    /// with arrows at first. A dense graph hides the floor under arrowheads; `Lines` or
+    /// `Off` keep it readable. The picture for a style is drawn the first time it is asked
+    /// for (quick: the geometry is drawn again, and the graph only for `Lines`).
+    pub fn set_roads(&mut self, roads: Roads) {
+        self.roads = roads;
+        let slot = match roads {
+            Roads::Arrows => return,
+            Roads::Lines => &self.lines,
+            Roads::Off => &self.plain,
+        };
+        if slot.is_some() {
+            return;
+        }
+        let Some(mut pixmap) = Pixmap::new(self.view.width, self.view.height) else {
+            // (no memory for another picture: the roads stay as they were drawn first)
+            self.roads = Roads::Arrows;
+            return;
+        };
+        pixmap.fill(color(palette::BACKGROUND));
+        draw_geometry(&mut pixmap, &self.layout, &self.view, self.map);
+        if roads == Roads::Lines {
+            draw_graph(&mut pixmap, &self.layout, &self.view, self.map, true);
+            self.lines = Some(pixmap);
+        } else {
+            self.plain = Some(pixmap);
+        }
+    }
+
+    /// The picture every frame starts from: the floor with the roads as chosen.
+    fn ground(&self) -> &Pixmap {
+        let chosen = match self.roads {
+            Roads::Arrows => None,
+            Roads::Lines => self.lines.as_ref(),
+            Roads::Off => self.plain.as_ref(),
+        };
+        chosen.unwrap_or(&self.base)
+    }
+
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
         let words = self.show_clock && !self.digital_clock;
@@ -324,7 +384,7 @@ impl Renderer {
         selected: Option<&str>,
         figures: Option<&Figures>,
     ) -> Pixmap {
-        let mut pixmap = self.base.clone();
+        let mut pixmap = self.ground().clone();
         if self.show_zones {
             let size = (self.view.height as f32 / 60.0).clamp(9.0, 16.0);
             draw_zones(
@@ -438,7 +498,7 @@ impl Renderer {
 
     /// The floor without robots.
     pub fn empty_frame(&self) -> Pixmap {
-        self.base.clone()
+        self.ground().clone()
     }
 }
 
@@ -529,10 +589,11 @@ fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usi
 }
 
 /// Track edges (a two-way pair as one line, a one-way edge with an arrowhead),
-/// then the nodes. Edges between maps are not drawn.
-fn draw_graph(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
-    draw_edges(pixmap, layout, view, map);
-    draw_nodes(pixmap, layout, view, map);
+/// then the nodes. Edges between maps are not drawn. `thin`: one-pixel lines, small dots,
+/// no arrowheads (see [`Roads::Lines`]).
+fn draw_graph(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize, thin: bool) {
+    draw_edges(pixmap, layout, view, map, thin);
+    draw_nodes(pixmap, layout, view, map, thin);
 }
 
 /// The fill and the name colour of an area (Z1): a kept-clear area has one tint; an area
@@ -807,10 +868,22 @@ fn distinct_paths(edge: &EdgeRecord) -> Vec<&EdgePath> {
     distinct
 }
 
-/// A curve as a line with an arrowhead along its last piece.
-fn draw_edge_path(pixmap: &mut Pixmap, view: &View, points: &[[f64; 2]], c: Rgb, width: f64) {
+/// A curve as a line with an arrowhead along its last piece (`thin`: a one-pixel line, no
+/// arrowhead).
+fn draw_edge_path(
+    pixmap: &mut Pixmap,
+    view: &View,
+    points: &[[f64; 2]],
+    c: Rgb,
+    width: f64,
+    thin: bool,
+) {
     let points: Vec<(f64, f64)> = points.iter().map(|p| (p[0], p[1])).collect();
     if let Some(path) = polyline(view, &points, false) {
+        if thin {
+            line(pixmap, &path, c, MIN_LINE_PX);
+            return;
+        }
         // a wider line (the selected curve) keeps its proportion at the minimum
         let min_px = MIN_ROAD_PX * (width / EDGE_WIDTH) as f32;
         line(pixmap, &path, c, view.px(width).max(min_px));
@@ -834,7 +907,7 @@ fn node_radius(view: &View) -> f64 {
 
 /// An edge with curves: the one curve, or all of them dimmed if the types of
 /// robots follow different ones.
-fn draw_curved_edge(pixmap: &mut Pixmap, view: &View, edge: &EdgeRecord) {
+fn draw_curved_edge(pixmap: &mut Pixmap, view: &View, edge: &EdgeRecord, thin: bool) {
     let distinct = distinct_paths(edge);
     let colour = if distinct.len() == 1 {
         palette::GRAPH
@@ -842,7 +915,7 @@ fn draw_curved_edge(pixmap: &mut Pixmap, view: &View, edge: &EdgeRecord) {
         palette::GRAPH_DIM
     };
     for path in distinct {
-        draw_edge_path(pixmap, view, &path.points, colour, EDGE_WIDTH);
+        draw_edge_path(pixmap, view, &path.points, colour, EDGE_WIDTH, thin);
     }
 }
 
@@ -873,6 +946,7 @@ fn draw_selected_curves(
                 &path.points,
                 palette::GRAPH_SELECTED,
                 EDGE_WIDTH * 1.5,
+                false,
             );
             drawn = true;
         }
@@ -880,11 +954,11 @@ fn draw_selected_curves(
     // the strong lines end in the middle of the nodes: draw the nodes again (only
     // then: drawing them twice changes the anti-aliased rim)
     if drawn {
-        draw_nodes(pixmap, layout, view, map);
+        draw_nodes(pixmap, layout, view, map, false);
     }
 }
 
-fn draw_edges(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
+fn draw_edges(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize, thin: bool) {
     for (i, e) in layout.edges.iter().enumerate() {
         // an edge that names a node the recording does not have is left out
         let (Some(a), Some(b)) = (layout.nodes.get(e.start), layout.nodes.get(e.end)) else {
@@ -894,7 +968,7 @@ fn draw_edges(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize)
             continue;
         }
         if !e.paths.is_empty() {
-            draw_curved_edge(pixmap, view, e);
+            draw_curved_edge(pixmap, view, e, thin);
             continue;
         }
         let reverse = layout
@@ -905,23 +979,31 @@ fn draw_edges(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize)
             // a two-way pair: drawn once, by the edge that comes first
             Some(j) if j < i => continue,
             Some(_) => {}
-            None => draw_arrow_head(pixmap, view, (a.x, a.y), (b.x, b.y)),
+            None if !thin => draw_arrow_head(pixmap, view, (a.x, a.y), (b.x, b.y)),
+            None => {}
         }
         if let Some(path) = polyline(view, &[(a.x, a.y), (b.x, b.y)], false) {
-            line(
-                pixmap,
-                &path,
-                palette::GRAPH,
-                view.px(EDGE_WIDTH).max(MIN_ROAD_PX),
-            );
+            let width = if thin {
+                MIN_LINE_PX
+            } else {
+                view.px(EDGE_WIDTH).max(MIN_ROAD_PX)
+            };
+            line(pixmap, &path, palette::GRAPH, width);
         }
     }
 }
 
-fn draw_nodes(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
+fn draw_nodes(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize, thin: bool) {
     let rim = node_radius(view);
     for n in layout.nodes.iter().filter(|n| n.map == map) {
         let (x, y) = view.to_px(n.x, n.y);
+        if thin {
+            // a small dot of the road colour
+            if let Some(path) = PathBuilder::from_circle(x, y, 1.5) {
+                fill(pixmap, &path, palette::GRAPH);
+            }
+            continue;
+        }
         for (radius, c) in [(rim, palette::GRAPH), (rim / 2.0, palette::NODE_CENTRE)] {
             if let Some(path) = PathBuilder::from_circle(x, y, view.px(radius).max(1.0)) {
                 fill(pixmap, &path, c);

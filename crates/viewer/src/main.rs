@@ -12,7 +12,7 @@ use std::process::ExitCode;
 
 use botsim_check::{Finding, Level, Options, run_scenario};
 use botsim_export::{
-    Renderer, View, digital_text, jobs_done_by_snapshot, palette, recorded_index, sample_on_roads,
+    Renderer, Roads, View, digital_text, jobs_done_by_snapshot, palette, recorded_index, sample_on_roads,
 };
 use botsim_record::{
     LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, read_recording_partial,
@@ -115,7 +115,7 @@ const WAIT_REASONS: [(WaitReasonRecord, &str); 5] = [
 
 /// What the texture of the viewer shows (see `ViewerApp::shown`): time, view, selected
 /// robot, the waits, held and blocking overlays, and the zones.
-type Shown = (f64, View, Option<String>, bool, bool, bool, bool);
+type Shown = (f64, View, Option<String>, bool, bool, bool, bool, Roads);
 
 struct ViewerApp {
     /// The check still running, if any.
@@ -168,6 +168,9 @@ struct ViewerApp {
     show_blocking: bool,
     /// The areas of the scenario are drawn as light discs (Z1; off at the start, key Z).
     show_zones: bool,
+    /// How the roads are drawn: with arrows at the start; key R goes on to thin lines, then
+    /// off. A dense road graph hides the floor under arrowheads.
+    roads: Roads,
     /// Some snapshot of the recording has a wait (older recordings have none).
     has_waits: bool,
     /// Zoomed in: how many times closer than the whole floor, and the world point in
@@ -218,6 +221,7 @@ impl ViewerApp {
             show_held: false,
             show_blocking: false,
             show_zones: false,
+            roads: Roads::Arrows,
             has_waits: recording
                 .snapshots
                 .iter()
@@ -566,6 +570,14 @@ impl eframe::App for ViewerApp {
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Z)) {
                 self.show_zones = !self.show_zones;
             }
+            // R: the roads with arrows -> thin lines -> off
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::R)) {
+                self.roads = match self.roads {
+                    Roads::Arrows => Roads::Lines,
+                    Roads::Lines => Roads::Off,
+                    Roads::Off => Roads::Arrows,
+                };
+            }
         }
         self.playback.advance(dt);
         if self.playback.is_playing() {
@@ -624,6 +636,22 @@ impl eframe::App for ViewerApp {
                 if let Some(message) = &self.jump_message {
                     ui.colored_label(egui::Color32::from_rgb(220, 30, 30), message);
                 }
+                egui::ComboBox::from_id_salt("roads")
+                    .selected_text(match self.roads {
+                        Roads::Arrows => "Roads: arrows",
+                        Roads::Lines => "Roads: lines",
+                        Roads::Off => "Roads: off",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.roads, Roads::Arrows, "arrows");
+                        ui.selectable_value(&mut self.roads, Roads::Lines, "thin lines");
+                        ui.selectable_value(&mut self.roads, Roads::Off, "off");
+                    })
+                    .response
+                    .on_hover_text(
+                        "R: arrows -> thin lines (one pixel, no arrowheads, direction not shown) \
+                         -> off (walls, racks and robots only). For a dense road graph.",
+                    );
                 ui.checkbox(&mut self.show_waits, "Waits").on_hover_text(
                     "W: who waits for whom, coloured by reason, instead of the blocking arrows; \
                      a ring: the blocker is unknown",
@@ -1010,6 +1038,7 @@ impl eframe::App for ViewerApp {
             renderer.set_held(self.show_held);
             renderer.set_blocking(self.show_blocking);
             renderer.set_zones(self.show_zones);
+            renderer.set_roads(self.roads);
             let wanted = (
                 time,
                 view,
@@ -1018,6 +1047,7 @@ impl eframe::App for ViewerApp {
                 self.show_held,
                 self.show_blocking,
                 self.show_zones,
+                self.roads,
             );
             if self.shown.as_ref() != Some(&wanted) {
                 // the selected robot's own curves are drawn strong

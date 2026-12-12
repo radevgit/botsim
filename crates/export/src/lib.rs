@@ -20,7 +20,7 @@ pub use export::{
 pub use fleet::{
     Figures, is_job, jobs_done_by_snapshot, jobs_in_progress, median_charge, recorded_index,
 };
-pub use render::Renderer;
+pub use render::{Renderer, Roads};
 pub use sample::{sample, sample_on_roads};
 pub use view::{View, ViewError};
 
