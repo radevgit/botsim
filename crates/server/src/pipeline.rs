@@ -1573,8 +1573,11 @@ fn step_aside(
             }
         }
     }
+    // a node the rest of the route passes is not aside: a robot that stood there would
+    // stand in the way of those that follow it (a one-way lane)
+    let ahead = plan.nodes.get(at + 1..)?;
     for x in candidates {
-        if stalls.contains(&x) || transit.contains(&x) || near_stall(x) {
+        if ahead.contains(&x) || stalls.contains(&x) || transit.contains(&x) || near_stall(x) {
             continue;
         }
         let blocked = blocked_for_target(stalls, transit, x);
@@ -1839,6 +1842,40 @@ mod tests {
             edges,
             actions: vec![Vec::new(); ids.len()],
         }
+    }
+
+    /// Where a robot that stands on `A` with the route A B D F steps aside to; `None` if
+    /// it does not step aside.
+    fn aside_from_a(g: &Graph) -> Option<String> {
+        let routing = TypeRouting::new(g, Kinematics::Differential, "ACME", "X1", &[]);
+        let lifts = LiftDesk::new(g, &[]);
+        let doors = DoorDesk::new(&[]);
+        let none = std::collections::HashSet::new();
+        let (stepped, _) = step_aside(
+            g,
+            &none,
+            &none,
+            &lifts,
+            &doors,
+            &routing.mover(),
+            0,
+            &route_abdf(g),
+            0,
+        )?;
+        Some(g.nodes[*stepped.nodes.last()?].id.clone())
+    }
+
+    #[test]
+    fn a_robot_does_not_step_aside_along_its_own_route() {
+        // a one-way line: every free node ahead is on the route, so a robot that stood
+        // there would stand in the way of those behind it
+        assert_eq!(aside_from_a(&graph(false, false)), None);
+    }
+
+    #[test]
+    fn a_robot_steps_aside_to_a_node_off_its_route() {
+        // B is nearer in the search, but the route passes it
+        assert_eq!(aside_from_a(&graph(true, false)).as_deref(), Some("E"));
     }
 
     #[test]

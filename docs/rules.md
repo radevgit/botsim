@@ -1198,7 +1198,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   dead-end spur that holds a station form one zone; only a robot whose route goes into
   the stub is let in, and only one robot at a time. (2) **Step aside:** a robot on the
   mouth of a stub, while another robot needs to pass it, steps to a free node nearby
-  and comes back when the way is clear. The order is cancelled first and sent again
+  that the rest of its route does not pass, and comes back when the way is clear; with
+  no such node it waits where it is. The order is cancelled first and sent again
   with the step, and the job stays with the robot. (3) **Junction zone:** a junction
   (two nodes sharing at least two exits, each of which conflicts with the other's
   exits) is derived from the conflict map and the graph, and only one robot at a time
