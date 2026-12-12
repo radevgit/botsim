@@ -69,7 +69,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 - The view is fitted once to the floor and stays the same in all frames.
 - Errors go to stderr with exit code 1; a wrong command line gives exit code 2.
 
-### The movie file: the held road, the digital clock, the arrows and the zones
+### The movie file: what the frames show
 
 Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
 `.jsonl` replaced) sets what the frames show. Its keys:
@@ -79,7 +79,21 @@ held_road = true      # draw the held road under the robots (default false)
 digital_clock = true  # the clock as digits hh:mm:ss, e.g. 00:31:05 (default false: words)
 wait_arrows = false   # no red arrows from a waiting robot to its blocker (default true)
 zones = true          # the areas of the scenario as light discs (default false)
+depth = true          # soft shadows and bevelled edges (default false)
+name = false          # no name "botsim" in the frames (default true)
+roads = "lines"       # plain lines and small dots; "off": no roads (default "arrows")
 ```
+
+For a plain picture of the hall: `depth = true`, `name = false`, `roads = "lines"` and
+`wait_arrows = false` in the movie file, `--no-clock` on the command line, and a `--size`
+in the shape of the floor (the view keeps a margin of 5% on each side; a floor of
+150 m × 95 m fills `1696x1080`).
+
+- `depth = true` keeps the view straight from above and only suggests height: walls,
+  racks, shelves and robots cast a soft low shadow to the lower right, and their edges
+  are bevelled (lit upper left, darker lower right), with rounded corners on boxes. Stations
+  and other shapes lie flat. The effect is some pixels wide, so a larger `--size` shows
+  it better.
 
 - `zones = true` draws each area of the scenario (Z1, from the layout line of the
   recording) on this floor as a light translucent disc round each of its nodes, under
@@ -97,10 +111,11 @@ zones = true          # the areas of the scenario as light discs (default false)
   and rings of the waits are drawn as they are, whatever this key says: `--waits` puts
   them in place of the red arrows, so with both set the key changes nothing.
 - A file that cannot be read, is not TOML, has a key other than `held_road`,
-  `digital_clock`, `wait_arrows` and `zones`, or has a value that is not `true` or
-  `false` stops the export with exit code 1 and a message that names the file. Nothing
-  is drawn. The message for a wrong key lists the four keys; for a wrong value it says
-  which key must be `true` or `false`, and what it was.
+  `digital_clock`, `wait_arrows`, `zones`, `depth`, `name` and `roads`, or has a wrong
+  value (`roads` takes one of its three words, the others `true` or `false`) stops the
+  export with exit code 1 and a message that names the file. Nothing is drawn. The
+  message for a wrong key lists the keys; for a wrong value it says which key it is, what
+  it must be and what it was.
 - `digital_clock = true` puts the clock of the frames in seven-segment digits
   (`hh:mm:ss`, whole seconds, the hour field grows beyond 99 hours) in the bottom right
   corner, and the name `botsim` in the bottom left corner. Both are in the bottom strip

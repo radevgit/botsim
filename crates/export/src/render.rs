@@ -1,13 +1,14 @@
 //! Drawing one frame: geometry, track graph and robots of one floor.
 
 use botsim_record::{
-    AreaNodeRecord, AreaPolygonRecord, AreaRecord, EdgePath, EdgeRecord, GeometryKind, LayoutLine,
-    DEFAULT_LABEL_SIZE, Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine,
-    StatusRecord,
+    AreaNodeRecord, AreaPolygonRecord, AreaRecord, DEFAULT_LABEL_SIZE, EdgePath, EdgeRecord,
+    GeometryKind, LayoutLine, Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine,
+    StaticShape, StatusRecord,
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use crate::clock::{Clock, Digital, NoFont, Plate, digital_in_image, overlaps};
+use crate::depth::{self, Shadows};
 use crate::fleet::Figures;
 use crate::palette::{self, Rgb};
 use crate::view::{View, ViewError};
@@ -77,6 +78,8 @@ pub struct Renderer {
     plain: Option<Pixmap>,
     /// How the roads are drawn in the base picture (see [`Renderer::set_roads`]).
     roads: Roads,
+    /// Draw soft shadows and bevelled edges (see [`Renderer::set_depth`]).
+    depth: bool,
     /// The font of the text in the frames (the clock, the name); `None` while no
     /// text is wanted.
     clock: Option<Clock>,
@@ -131,15 +134,17 @@ impl Renderer {
             return Err(ViewError::NoSuchMap(map));
         }
         let (width, height) = (view.width, view.height);
-        let mut base = Pixmap::new(width, height).ok_or(ViewError::NoPixels)?;
-        base.fill(color(palette::BACKGROUND));
-        draw_geometry(&mut base, layout, &view, map);
-        draw_graph(&mut base, layout, &view, map, false);
         // the labels need a font, which is looked for only if some shape has a label
         let label_font = has_labels(layout, map).then(|| Clock::new().ok()).flatten();
-        if let Some(font) = &label_font {
-            draw_labels(&mut base, layout, &view, map, font);
-        }
+        let base = floor(
+            layout,
+            &view,
+            map,
+            Roads::Arrows,
+            false,
+            label_font.as_ref(),
+        )
+        .ok_or(ViewError::NoPixels)?;
         // the name ends a few metres inside the right wall of the building (and never
         // outside the image)
         let right_wall = View::content_bounds(layout, map).map_or(width as f64, |b| {
@@ -165,6 +170,7 @@ impl Renderer {
             lines: None,
             plain: None,
             roads: Roads::Arrows,
+            depth: false,
             clock: None,
             label_font,
             show_clock: false,
@@ -324,24 +330,48 @@ impl Renderer {
         if slot.is_some() {
             return;
         }
-        let Some(mut pixmap) = Pixmap::new(self.view.width, self.view.height) else {
+        let Some(pixmap) = self.floor(roads) else {
             // (no memory for another picture: the roads stay as they were drawn first)
             self.roads = Roads::Arrows;
             return;
         };
-        pixmap.fill(color(palette::BACKGROUND));
-        draw_geometry(&mut pixmap, &self.layout, &self.view, self.map);
-        if roads == Roads::Lines {
-            draw_graph(&mut pixmap, &self.layout, &self.view, self.map, true);
-        }
-        if let Some(font) = &self.label_font {
-            draw_labels(&mut pixmap, &self.layout, &self.view, self.map, font);
-        }
         if roads == Roads::Lines {
             self.lines = Some(pixmap);
         } else {
             self.plain = Some(pixmap);
         }
+    }
+
+    /// The depth look: when on, the view stays straight from above, walls, racks, shelves
+    /// and robots cast a soft low shadow to the lower right, and their edges are bevelled
+    /// (lit upper left, darker lower right). Off at first. Walls, racks and shelves are
+    /// drawn once, so a frame costs only the robots' shadows and edges more.
+    pub fn set_depth(&mut self, on: bool) {
+        if self.depth == on {
+            return;
+        }
+        self.depth = on;
+        let Some(base) = self.floor(Roads::Arrows) else {
+            // (no memory for another picture: the floor stays as it was)
+            self.depth = !on;
+            return;
+        };
+        self.base = base;
+        self.lines = None;
+        self.plain = None;
+        self.set_roads(self.roads);
+    }
+
+    /// A new picture of the floor without robots, with the roads drawn as `roads` says.
+    fn floor(&self, roads: Roads) -> Option<Pixmap> {
+        floor(
+            &self.layout,
+            &self.view,
+            self.map,
+            roads,
+            self.depth,
+            self.label_font.as_ref(),
+        )
     }
 
     /// The picture every frame starts from: the floor with the roads as chosen.
@@ -356,8 +386,8 @@ impl Renderer {
 
     /// The font is looked for once, and only if some text is wanted.
     fn load_font(&mut self) -> Result<(), NoFont> {
-        let words = self.show_clock && !self.digital_clock;
-        if !(words || self.show_brand) {
+        // (the digital clock needs no font, the figures beside it do)
+        if !(self.show_clock || self.show_brand) {
             self.clock = None;
         } else if self.clock.is_none() {
             self.clock = Some(Clock::new()?);
@@ -437,8 +467,14 @@ impl Renderer {
         // a robot in a lift cabin is not on any floor (its pose is where it got in)
         let on_floor =
             |robot: &RobotRecord| robot.map == self.map && robot.status != StatusRecord::RidingLift;
+        // (all shadows first, so that none falls on a neighbour's body)
+        if self.depth {
+            for robot in snapshot.robots.iter().filter(|r| on_floor(r)) {
+                draw_robot_shadow(&mut pixmap, &self.view, robot);
+            }
+        }
         for robot in snapshot.robots.iter().filter(|r| on_floor(r)) {
-            draw_robot(&mut pixmap, &self.view, robot);
+            draw_robot(&mut pixmap, &self.view, robot, self.depth);
         }
         // the lists of the snapshot refer to robots by position; one that is not
         // on this floor (or does not exist) is left out
@@ -574,31 +610,113 @@ fn polyline(view: &View, points: &[(f64, f64)], closed: bool) -> Option<Path> {
     pb.finish()
 }
 
+/// A new picture of floor `map` without robots: the geometry, the roads and the labels.
+/// `None` if there is no memory for it.
+fn floor(
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    roads: Roads,
+    deep: bool,
+    font: Option<&Clock>,
+) -> Option<Pixmap> {
+    let mut pixmap = Pixmap::new(view.width, view.height)?;
+    pixmap.fill(color(palette::BACKGROUND));
+    if deep {
+        draw_deep_geometry(&mut pixmap, layout, view, map);
+    } else {
+        draw_geometry(&mut pixmap, layout, view, map);
+    }
+    if roads != Roads::Off {
+        draw_graph(&mut pixmap, layout, view, map, roads == Roads::Lines);
+    }
+    if let Some(font) = font {
+        draw_labels(&mut pixmap, layout, view, map, font);
+    }
+    Some(pixmap)
+}
+
 fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
     for shape in layout.geometry.iter().filter(|s| s.map == map) {
+        draw_shape(pixmap, view, shape);
+    }
+}
+
+/// The geometry in the depth look (see [`Renderer::set_depth`]): what lies on the floor
+/// (stations and other shapes) as usual, then the shadows of walls, racks and shelves,
+/// then those with bevelled edges.
+fn draw_deep_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
+    let on_map = || layout.geometry.iter().filter(move |s| s.map == map);
+    for shape in on_map().filter(|s| depth::height(s.kind).is_none()) {
+        draw_shape(pixmap, view, shape);
+    }
+    let raised: Vec<(&StaticShape, f64, Path)> = on_map()
+        .filter_map(|shape| {
+            let height = depth::height(shape.kind)?;
+            let points: Vec<(f64, f64)> = shape.vertices.iter().map(|v| (v.x, v.y)).collect();
+            let path = match shape.shape {
+                Outline::Polygon => {
+                    let corners: Vec<(f32, f32)> =
+                        points.iter().map(|&(x, y)| view.to_px(x, y)).collect();
+                    depth::rounded(&corners, view.px(depth::SHAPE_CORNER))?
+                }
+                Outline::Polyline => polyline(view, &points, false)?,
+            };
+            Some((shape, height, path))
+        })
+        .collect();
+    let blur = view.px(depth::BLUR);
+    if let Some(mut shadows) = Shadows::whole(pixmap) {
+        for (shape, height, path) in &raised {
+            let stroked = (shape.shape == Outline::Polyline)
+                .then(|| view.px(line_width(shape)).max(MIN_LINE_PX));
+            shadows.cast(path, view.px(*height), stroked);
+        }
+        shadows.lay(pixmap, blur);
+    }
+    for (shape, _, path) in &raised {
         let style = palette::kind(shape.kind);
-        let points: Vec<(f64, f64)> = shape.vertices.iter().map(|v| (v.x, v.y)).collect();
         match shape.shape {
             Outline::Polygon => {
-                let Some(path) = polyline(view, &points, true) else {
-                    continue;
-                };
                 if let Some(fill_colour) = style.fill {
-                    fill(pixmap, &path, fill_colour);
+                    fill(pixmap, path, fill_colour);
+                    depth::bevel(pixmap, path, view.px(depth::BEVEL));
                 }
-                line(pixmap, &path, style.line, view.px(OUTLINE_WIDTH));
+                line(pixmap, path, style.line, view.px(OUTLINE_WIDTH));
             }
-            Outline::Polyline => {
-                let Some(path) = polyline(view, &points, false) else {
-                    continue;
-                };
-                let width = if shape.kind == GeometryKind::Wall {
-                    WALL_WIDTH
-                } else {
-                    OUTLINE_WIDTH
-                };
-                line(pixmap, &path, style.line, view.px(width));
+            Outline::Polyline => line(pixmap, path, style.line, view.px(line_width(shape))),
+        }
+    }
+}
+
+/// The width of a shape that is a line, metres.
+fn line_width(shape: &StaticShape) -> f64 {
+    if shape.kind == GeometryKind::Wall {
+        WALL_WIDTH
+    } else {
+        OUTLINE_WIDTH
+    }
+}
+
+/// One shape of the geometry, flat.
+fn draw_shape(pixmap: &mut Pixmap, view: &View, shape: &StaticShape) {
+    let style = palette::kind(shape.kind);
+    let points: Vec<(f64, f64)> = shape.vertices.iter().map(|v| (v.x, v.y)).collect();
+    match shape.shape {
+        Outline::Polygon => {
+            let Some(path) = polyline(view, &points, true) else {
+                return;
+            };
+            if let Some(fill_colour) = style.fill {
+                fill(pixmap, &path, fill_colour);
             }
+            line(pixmap, &path, style.line, view.px(OUTLINE_WIDTH));
+        }
+        Outline::Polyline => {
+            let Some(path) = polyline(view, &points, false) else {
+                return;
+            };
+            line(pixmap, &path, style.line, view.px(line_width(shape)));
         }
     }
 }
@@ -1178,7 +1296,33 @@ fn body_reach(robot: &RobotRecord, (ux, uy): (f64, f64)) -> f64 {
     }
 }
 
-fn draw_robot(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord) {
+/// The body of a robot as it is drawn: in the depth look a box has rounded corners.
+fn drawn_body(view: &View, robot: &RobotRecord, deep: bool) -> Option<Path> {
+    match robot.shape {
+        ShapeRecord::Rect([cx, cy, half_length, half_width]) if deep => {
+            let corners = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(l, w)| {
+                let (x, y) = to_world(robot, cx + l * half_length, cy + w * half_width);
+                view.to_px(x, y)
+            });
+            depth::rounded(&corners, view.px(depth::ROBOT_CORNER))
+        }
+        _ => body_path(view, robot, 0.0),
+    }
+}
+
+/// The soft shadow of a robot in the depth look.
+fn draw_robot_shadow(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord) {
+    let Some(path) = drawn_body(view, robot, true) else {
+        return;
+    };
+    let (reach, blur) = (view.px(depth::ROBOT_HEIGHT), view.px(depth::BLUR));
+    if let Some(mut shadow) = Shadows::around(pixmap, &path, reach, blur) {
+        shadow.cast(&path, reach, None);
+        shadow.lay(pixmap, blur);
+    }
+}
+
+fn draw_robot(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord, deep: bool) {
     let world = |lx: f64, ly: f64| to_world(robot, lx, ly);
     let fill_colour = palette::status(robot.status);
     // a charging robot has the steady orange border, a little thicker (V4)
@@ -1188,8 +1332,11 @@ fn draw_robot(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord) {
         (palette::darker(fill_colour), view.px(ROBOT_OUTLINE))
     };
 
-    if let Some(path) = body_path(view, robot, 0.0) {
+    if let Some(path) = drawn_body(view, robot, deep) {
         fill(pixmap, &path, fill_colour);
+        if deep {
+            depth::bevel(pixmap, &path, view.px(depth::BEVEL));
+        }
         line(pixmap, &path, outline, outline_px);
     }
 

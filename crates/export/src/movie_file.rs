@@ -10,18 +10,28 @@
 //!   blocker (see [`Renderer::set_blocking`]); on by default.
 //! - `zones = true` or `false`: draw the areas of the scenario as light discs (see
 //!   [`Renderer::set_zones`]).
+//! - `depth = true` or `false`: draw soft shadows and bevelled edges, the view still
+//!   straight from above (see [`Renderer::set_depth`]).
+//! - `name = true` or `false`: write the name `botsim` in the frames (see
+//!   [`Renderer::with_brand`]).
+//! - `roads = "arrows"`, `"lines"` or `"off"`: how the roads are drawn (see [`Roads`]).
 //!
-//! No file, or no key, means the defaults (`held_road`, `digital_clock` and `zones` off,
-//! `wait_arrows` on). A file that cannot be read or is not TOML, a key that is not known, or
+//! No file, or no key, means the defaults (`held_road`, `digital_clock`, `zones` and
+//! `depth` off, `wait_arrows` and `name` on, `roads` `"arrows"`). A file that cannot be read or is not TOML, a key that is not known, or
 //! a value of the wrong type is an error: the export draws nothing and says why.
 //!
 //! [`Renderer::set_held`]: crate::Renderer::set_held
 //! [`Renderer::set_blocking`]: crate::Renderer::set_blocking
+//! [`Renderer::set_depth`]: crate::Renderer::set_depth
 //! [`Renderer::set_zones`]: crate::Renderer::set_zones
 //! [`Renderer::with_digital_clock`]: crate::Renderer::with_digital_clock
+//! [`Renderer::with_brand`]: crate::Renderer::with_brand
+//! [`Roads`]: crate::Roads
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+use crate::Roads;
 
 /// The file name ending of a movie file, after the name of its recording.
 pub const SUFFIX: &str = ".movie.toml";
@@ -37,6 +47,12 @@ pub struct MovieSettings {
     pub wait_arrows: bool,
     /// Draw the areas of the scenario as light discs (Z1).
     pub zones: bool,
+    /// Draw soft shadows and bevelled edges.
+    pub depth: bool,
+    /// Write the name `botsim` in the frames.
+    pub name: bool,
+    /// How the roads are drawn.
+    pub roads: Roads,
 }
 
 impl Default for MovieSettings {
@@ -46,6 +62,9 @@ impl Default for MovieSettings {
             digital_clock: false,
             wait_arrows: true,
             zones: false,
+            depth: false,
+            name: true,
+            roads: Roads::Arrows,
         }
     }
 }
@@ -88,6 +107,38 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
             ("digital_clock", toml::Value::Boolean(on)) => settings.digital_clock = *on,
             ("wait_arrows", toml::Value::Boolean(on)) => settings.wait_arrows = *on,
             ("zones", toml::Value::Boolean(on)) => settings.zones = *on,
+            ("depth", toml::Value::Boolean(on)) => settings.depth = *on,
+            ("depth", other) => {
+                return Err(format!(
+                    "depth must be true or false, not {}",
+                    describe(other)
+                ));
+            }
+            ("name", toml::Value::Boolean(on)) => settings.name = *on,
+            ("name", other) => {
+                return Err(format!(
+                    "name must be true or false, not {}",
+                    describe(other)
+                ));
+            }
+            ("roads", value) => {
+                settings.roads = match value.as_str() {
+                    Some("arrows") => Roads::Arrows,
+                    Some("lines") => Roads::Lines,
+                    Some("off") => Roads::Off,
+                    Some(other) => {
+                        return Err(format!(
+                            "roads must be \"arrows\", \"lines\" or \"off\", not \"{other}\""
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "roads must be \"arrows\", \"lines\" or \"off\", not {}",
+                            describe(value)
+                        ));
+                    }
+                };
+            }
             ("zones", other) => {
                 return Err(format!(
                     "zones must be true or false, not {}",
@@ -114,7 +165,7 @@ pub fn parse(text: &str) -> Result<MovieSettings, String> {
             }
             (unknown, _) => {
                 return Err(format!(
-                    "unknown key '{unknown}' (the keys are held_road, digital_clock, wait_arrows and zones)"
+                    "unknown key '{unknown}' (the keys are held_road, digital_clock, wait_arrows, zones, depth, name and roads)"
                 ));
             }
         }

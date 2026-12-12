@@ -996,7 +996,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   is no hourly cap: the first request for a robot always passes, so a route that cannot
   be placed is re-routed at once. Fix B and the charger rule (R1, R2) still apply after
   it, each with its own bound. The checksum part for this history is added only once a
-  request has been made.
+  request has been made. A request that asks for a step aside (below) is not counted
+  when no step aside can be made: it is asked again in the next cycle.
 - **Ring ask keeps the refused way (traffic module, `wish`):** when a robot on a ring of
   waiting robots is asked to keep clear of its next node, the ask also keeps the way the
   module refused it, so the next re-route does not come back to that way. Test
@@ -1198,8 +1199,9 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   dead-end spur that holds a station form one zone; only a robot whose route goes into
   the stub is let in, and only one robot at a time. (2) **Step aside:** a robot on the
   mouth of a stub, while another robot needs to pass it, steps to a free node nearby
-  that the rest of its route does not pass, and comes back when the way is clear; with
-  no such node it waits where it is. The order is cancelled first and sent again
+  that the rest of its route does not pass, and comes back when the way is clear; with no
+  such node it waits where it is. Neither that node nor one on the way to it may be one
+  another robot keeps: a node it holds and stands on, or a dead end it holds. The order is cancelled first and sent again
   with the step, and the job stays with the robot. (3) **Junction zone:** a junction
   (two nodes sharing at least two exits, each of which conflicts with the other's
   exits) is derived from the conflict map and the graph, and only one robot at a time

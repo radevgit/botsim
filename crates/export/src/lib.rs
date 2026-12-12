@@ -2,6 +2,7 @@
 //! with tiny-skia; the colours are in [`palette`] and are the viewer's too.
 
 mod clock;
+mod depth;
 mod export;
 mod fleet;
 pub mod movie_file;

@@ -32,7 +32,7 @@ fn the_digital_clock_key_is_read_and_off_by_default() {
     // the unknown-key message names all four keys
     let error = parse("clock = true\n").unwrap_err();
     assert!(
-        error.contains("held_road, digital_clock, wait_arrows and zones"),
+        error.contains("held_road, digital_clock, wait_arrows, zones, depth, name and roads"),
         "{error}"
     );
 }

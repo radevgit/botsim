@@ -234,7 +234,18 @@ impl Clock {
         let (mx, my) = (bw as f32 / 2.0, baseline - 0.35 * size);
         // the direction of the text on the picture (y points down) and across it
         let (dx, dy) = (angle.cos(), -angle.sin());
+        // a level or upright text (a quarter turn) has its pixels on the pixels of the
+        // picture: each is taken as it is, not mixed with its neighbours, or the text blurs
+        let quarters = angle / std::f32::consts::FRAC_PI_2;
+        let straight = (quarters - quarters.round()).abs() < 1e-3;
+        let (dx, dy) = if straight {
+            (dx.round(), dy.round())
+        } else {
+            (dx, dy)
+        };
         let (ax, ay) = (-dy, dx);
+        // (rounded half up everywhere, so that no row or column is taken twice or left out)
+        let on_pixel = |a: f32| if straight { (a + 0.5).floor() } else { a };
         let reach = bw.max(bh) as f32;
         let (x0, x1) = ((x - reach).floor() as i64, (x + reach).ceil() as i64);
         let (y0, y1) = ((y - reach).floor() as i64, (y + reach).ceil() as i64);
@@ -249,8 +260,8 @@ impl Clock {
             for px in x0..=x1 {
                 // the pixel's centre, back in the buffer
                 let (rx, ry) = (px as f32 + 0.5 - x, py as f32 + 0.5 - y);
-                let u = rx * dx + ry * dy + mx - 0.5;
-                let v = rx * ax + ry * ay + my - 0.5;
+                let u = on_pixel(rx * dx + ry * dy + mx - 0.5);
+                let v = on_pixel(rx * ax + ry * ay + my - 0.5);
                 let (fu, fv) = (u.floor(), v.floor());
                 let (tu, tv) = (u - fu, v - fv);
                 let (iu, iv) = (fu as i64, fv as i64);

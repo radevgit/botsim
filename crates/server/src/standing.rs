@@ -124,6 +124,17 @@ impl Standing {
         )
     }
 
+    /// Takes back the request [`Standing::ask_release`] counted at `now`: what it was made
+    /// for did not happen, so the robot may be asked again without the wait. A request of
+    /// an earlier time stays counted.
+    pub fn give_back_release(&mut self, robot: usize, now: f64) {
+        if let Some(asks) = self.release_asks.get_mut(&robot)
+            && asks.last() == Some(&now)
+        {
+            asks.pop();
+        }
+    }
+
     /// R4: may the module's own re-route be requested for the robot now? Only the
     /// cooldown of [`RELEASE_COOLDOWN_SECONDS`] applies: no hourly cap, so the first
     /// request always passes. Counted when it is made. Other kinds do not count here.
@@ -305,6 +316,20 @@ mod tests {
         assert!(s.ask_release(1, 0.0));
         assert!(!s.ask_release(1, 59.9));
         assert!(s.ask_release(1, 60.0));
+    }
+
+    #[test]
+    fn a_request_given_back_at_once_may_be_made_again() {
+        let mut s = Standing::default();
+        assert!(s.ask_release(1, 0.0));
+        s.give_back_release(1, 0.0);
+        assert!(s.ask_release(1, 0.05), "given back: no wait");
+        // a later time gives back nothing: the request of 0.05 s stays counted
+        s.give_back_release(1, 1.0);
+        assert!(!s.ask_release(1, 1.0));
+        // a robot with no request: nothing to give back
+        s.give_back_release(2, 1.0);
+        assert!(s.ask_release(2, 1.0));
     }
 
     #[test]

@@ -493,10 +493,17 @@ fn carry_on_robot<P: TrafficPolicy>(
         // no route round the nodes: a yield, if the rules ask for one of a robot that
         // stands on the node it was released to
         if other.is_none() && wish_aside && at == from && rt == from && notes.aside.is_none() {
+            let taken = |n: NodeIdx| {
+                writes.policy.node_holder(n).is_some_and(|h| {
+                    let holder_at = reads.reports.node.get(h).copied().flatten();
+                    h != i && keeps(&reads.site.graph, n, holder_at)
+                })
+            };
             if let Some((stepped, aside)) = step_aside(
                 &reads.site.graph,
                 &stalls,
                 &transit,
+                &taken,
                 writes.lifts,
                 writes.doors,
                 &mover,
@@ -506,6 +513,8 @@ fn carry_on_robot<P: TrafficPolicy>(
             ) {
                 other = Some(stepped);
                 aside_now = Some(aside);
+            } else {
+                writes.policy.aside_refused(i);
             }
         }
     }
@@ -1516,9 +1525,27 @@ fn reroute(
 /// free one.
 const ASIDE_SEARCH: usize = 12;
 
+/// Does another robot keep `node`, which it holds and whose last reached node is
+/// `holder_at`? It does if it stands on it, or if the node is a dead end: a held dead end
+/// is gone into to stop there. A node it only passes it will have left.
+fn keeps(graph: &Graph, node: NodeIdx, holder_at: Option<NodeIdx>) -> bool {
+    let mut neighbours = graph.edges.iter().filter_map(|e| {
+        if e.start == node {
+            Some(e.end)
+        } else if e.end == node {
+            Some(e.start)
+        } else {
+            None
+        }
+    });
+    let first = neighbours.next();
+    holder_at == Some(node) || neighbours.all(|n| Some(n) == first)
+}
+
 /// The plan of a step aside (a yield) of robot `robot`, which stands on node `at` of
 /// `plan`, the node it was released to: its route goes to a free neighbour of that node
-/// (one that the plan does not pass, and that `stalls` and `transit` do not hold), and
+/// (one that the plan does not pass, that `stalls` and `transit` do not hold, and that
+/// is reached over no node another robot keeps, as `taken` says), and
 /// ends there. What the job still does is kept in the [`Aside`] (see
 /// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot or the
 /// rest of its route needs a lift or a door.
@@ -1527,6 +1554,7 @@ fn step_aside(
     graph: &Graph,
     stalls: &std::collections::HashSet<NodeIdx>,
     transit: &std::collections::HashSet<NodeIdx>,
+    taken: &dyn Fn(NodeIdx) -> bool,
     lifts: &LiftDesk,
     doors: &DoorDesk,
     mover: &Mover,
@@ -1584,6 +1612,11 @@ fn step_aside(
         let Some(out) = plan_path(graph, mover, arrival, here, x, &blocked, special) else {
             continue;
         };
+        // a robot sent to a node it cannot reach (a dead end another stands in) would wait
+        // at its mouth, shut the other in, and could not step aside again
+        if out.iter().any(|&f| taken(graph.edges[f].end)) {
+            continue;
+        }
         // the new route starts where the robot stands
         let mut nodes = vec![here];
         let mut edges = Vec::new();
@@ -1847,6 +1880,12 @@ mod tests {
     /// Where a robot that stands on `A` with the route A B D F steps aside to; `None` if
     /// it does not step aside.
     fn aside_from_a(g: &Graph) -> Option<String> {
+        aside_from_a_held(g, &[])
+    }
+
+    /// [`aside_from_a`] while another robot holds the nodes `held`.
+    fn aside_from_a_held(g: &Graph, held: &[&str]) -> Option<String> {
+        let held: Vec<NodeIdx> = held.iter().filter_map(|id| g.node_idx(id)).collect();
         let routing = TypeRouting::new(g, Kinematics::Differential, "ACME", "X1", &[]);
         let lifts = LiftDesk::new(g, &[]);
         let doors = DoorDesk::new(&[]);
@@ -1855,6 +1894,7 @@ mod tests {
             g,
             &none,
             &none,
+            &|n| held.contains(&n),
             &lifts,
             &doors,
             &routing.mover(),
@@ -1876,6 +1916,20 @@ mod tests {
     fn a_robot_steps_aside_to_a_node_off_its_route() {
         // B is nearer in the search, but the route passes it
         assert_eq!(aside_from_a(&graph(true, false)).as_deref(), Some("E"));
+    }
+
+    #[test]
+    fn a_robot_does_not_step_aside_to_a_node_another_keeps() {
+        assert_eq!(aside_from_a_held(&graph(true, false), &["E"]), None);
+    }
+
+    #[test]
+    fn a_held_node_is_kept_if_its_robot_stands_on_it_or_it_is_a_dead_end() {
+        let g = graph(false, false);
+        let [b, d, f] = ["B", "D", "F"].map(|id| g.node_idx(id).unwrap());
+        assert!(!keeps(&g, b, Some(d)), "a robot on D only passes B");
+        assert!(keeps(&g, b, Some(b)), "a robot stands on B");
+        assert!(keeps(&g, f, Some(d)), "F leads nowhere else");
     }
 
     #[test]

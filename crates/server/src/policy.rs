@@ -232,6 +232,10 @@ pub trait TrafficPolicy: Debug {
         true
     }
 
+    /// The step aside asked for in this cycle (see [`Reroute::aside`]) was not made: it
+    /// may be asked again without a wait.
+    fn aside_refused(&mut self, _robot: usize) {}
+
     /// The route is given up (the robot refused the order or an update, or its
     /// cancelling is over). `released_through` is the last node it had been given.
     /// `order` is the order's id, or `None` if no message of the route was ever sent.
@@ -346,6 +350,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn may_step_back(&self, robot: usize, node: NodeIdx) -> bool {
         (**self).may_step_back(robot, node)
+    }
+    fn aside_refused(&mut self, robot: usize) {
+        (**self).aside_refused(robot);
     }
     fn route_dropped(
         &mut self,

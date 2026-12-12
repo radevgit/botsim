@@ -1108,6 +1108,15 @@ impl TrafficPolicy for TrafficAdapter {
         self.answer(ask)
     }
 
+    fn aside_refused(&mut self, robot: usize) {
+        // the module's ask of this cycle is not used up: the free node a robot needs can
+        // be taken for a moment only
+        if let Some(Some(known)) = self.robots.get(robot) {
+            let number = known.number;
+            self.standing.give_back_release(number, self.now);
+        }
+    }
+
     fn may_step_back(&self, robot: usize, node: NodeIdx) -> bool {
         // a robot that stepped aside may not step back onto a node a stub holds for
         // another robot (the stub is where two robots would swap places)

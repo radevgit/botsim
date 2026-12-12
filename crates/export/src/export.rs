@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use botsim_record::Recording;
 
 use crate::{
-    DEFAULT_FPS, DEFAULT_HEIGHT, DEFAULT_WIDTH, Figures, Renderer, ViewError,
+    DEFAULT_FPS, DEFAULT_HEIGHT, DEFAULT_WIDTH, Figures, Renderer, Roads, ViewError,
     jobs_done_by_snapshot, median_charge, recorded_index, sample,
 };
 
@@ -40,6 +40,15 @@ pub struct ExportOptions {
     /// Draw the areas of the scenario as light discs (see [`crate::Renderer::set_zones`]);
     /// off by default.
     pub zones: bool,
+    /// Draw soft shadows and bevelled edges (see [`crate::Renderer::set_depth`]); off by
+    /// default.
+    pub depth: bool,
+    /// Write the name `botsim` in the frames (see [`crate::Renderer::with_brand`]); on by
+    /// default.
+    pub name: bool,
+    /// How the roads are drawn (see [`crate::Renderer::set_roads`]); with arrows by
+    /// default.
+    pub roads: Roads,
 }
 
 impl Default for ExportOptions {
@@ -58,6 +67,9 @@ impl Default for ExportOptions {
             held_road: false,
             wait_arrows: true,
             zones: false,
+            depth: false,
+            name: true,
+            roads: Roads::Arrows,
         }
     }
 }
@@ -189,14 +201,16 @@ pub fn export_frames(
             .with_clock(options.clock)
             .map_err(|e| ExportError::BadOption(e.to_string()))?
     };
-    // the name `botsim` is in every frame
+    // the name `botsim` is in every frame, unless it is turned off
     let mut renderer = renderer
-        .with_brand(true)
+        .with_brand(options.name)
         .map_err(|e| ExportError::BadOption(e.to_string()))?;
+    renderer.set_roads(options.roads);
     renderer.set_waits(options.waits);
     renderer.set_held(options.held_road);
     renderer.set_blocking(options.wait_arrows);
     renderer.set_zones(options.zones);
+    renderer.set_depth(options.depth);
 
     let from = options.from.unwrap_or(first.time);
     let to = options.to.unwrap_or(last.time);
