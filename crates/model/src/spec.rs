@@ -55,6 +55,11 @@ pub struct RobotSpec {
     pub series_name: String,
     pub kinematics: Kinematics,
     pub limits: Limits,
+    /// The top speed (m/s) while the robot carries a load, from the scenario (the
+    /// factsheet has one `maximumSpeed`); `None`: the same as without a load. Always
+    /// above 0 and not above `limits.max_speed`. A robot carries a load from a
+    /// finished `pick` action to the next finished `drop`.
+    pub loaded_speed: Option<f64>,
     /// True if `limits.max_angular_speed` is the simulator default, not a factsheet value.
     /// Reported in the run summary.
     pub angular_speed_is_default: bool,
@@ -179,6 +184,7 @@ impl RobotSpec {
             series_name: f.type_specification.series_name.clone(),
             kinematics,
             limits,
+            loaded_speed: None,
             angular_speed_is_default,
             min_speed: if p.minimum_speed.is_finite() && p.minimum_speed > 0.0 {
                 p.minimum_speed
@@ -195,6 +201,7 @@ impl RobotSpec {
         assert!(factor > 0.0 && factor <= 1.0, "speed factor {factor}");
         let mut s = self.clone();
         s.limits.max_speed *= factor;
+        s.loaded_speed = s.loaded_speed.map(|v| v * factor);
         s
     }
 }

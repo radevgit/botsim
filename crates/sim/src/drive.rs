@@ -751,10 +751,16 @@ impl Driver {
         limit(cur).min(limit(next)).min(stoppable)
     }
 
-    /// The fastest the robot may drive on a segment: the lowest of its own maximum,
-    /// the edge's `maximumSpeed` for its type, and the speed the curve allows (S70).
+    /// The fastest the robot may drive on a segment: the lowest of its own maximum
+    /// (the loaded one while it carries a load), the edge's `maximumSpeed` for its
+    /// type, and the speed the curve allows (S70).
     fn segment_speed_limit(&self, s: &Segment) -> f64 {
         let mut v = self.limits.max_speed;
+        if let Some(l) = self.spec.loaded_speed
+            && self.queue.carrying()
+        {
+            v = v.min(l);
+        }
         if let Some(m) = s.max_speed {
             v = v.min(m);
         }

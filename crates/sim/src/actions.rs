@@ -238,6 +238,22 @@ impl ActionQueue {
         })
     }
 
+    /// Does the robot carry a load? From a finished `pick` to the next finished
+    /// `drop`, in queue order (a failed or cancelled one changes nothing).
+    pub fn carrying(&self) -> bool {
+        let mut load = false;
+        for i in &self.items {
+            if i.status == ActionStatus::Finished {
+                match i.action.action_type.as_str() {
+                    "pick" => load = true,
+                    "drop" => load = false,
+                    _ => {}
+                }
+            }
+        }
+        load
+    }
+
     /// No unfinished action left (finished and failed ones are done).
     pub fn is_idle(&self) -> bool {
         self.items.iter().all(|i| is_done(i.status))

@@ -12,7 +12,7 @@ mod snapshot;
 mod writer;
 
 pub use geometry::{
-    GEOMETRY_VERSION, GeometryError, GeometryFile, GeometryKind, GeometryShape, Outline,
+    DEFAULT_LABEL_SIZE, GEOMETRY_VERSION, GeometryError, GeometryFile, GeometryKind, GeometryShape, Outline,
     StaticShape, Vertex,
 };
 pub use layout::{

@@ -134,8 +134,11 @@ fn a_short_wait_is_not_re_routed() {
 
 #[test]
 fn without_another_way_the_job_waits() {
-    // no way round: no route passes the idle robot (R3), so the job is not given out;
-    // nothing breaks, nothing is "re-routed"
+    // no way round: no route passes the idle robot (R3) while it is closed. The route is
+    // then tried through it (the dispatcher's fallback, so that idle robots cannot block
+    // each other's only routes for ever): R-1 is given the job, does the pick on A and
+    // waits for B, where R-2 stands. Nothing breaks, nothing is "re-routed" (there is
+    // no other way), and the robots do not touch.
     let g = streets(false, false);
     let j = job(&g, 1, "A", "D");
     let mut w = world(g, &["A", "B"]);
@@ -143,7 +146,11 @@ fn without_another_way_the_job_waits() {
     let done = run(&mut w, &mut c, vec![j], 90.0);
     assert!(done.is_empty());
     assert_eq!(c.reroutes(), 0);
-    assert_eq!(c.busy(), 0);
+    assert_eq!(c.busy(), 1, "R-1 has the job and waits for B");
+    let p = w.pose(&id(1)).unwrap();
+    assert_eq!((p.x, p.y), (0.0, 0.0), "R-1 did not leave A");
+    let q = w.pose(&id(2)).unwrap();
+    assert_eq!((q.x, q.y), (5.0, 0.0), "R-2 never moved");
     assert!(w.collisions().is_empty());
 }
 

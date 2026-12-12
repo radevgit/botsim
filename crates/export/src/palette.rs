@@ -69,7 +69,8 @@ pub fn status(s: StatusRecord) -> Rgb {
 /// How a geometry kind is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KindStyle {
-    /// Inside of a polygon; `None` for a kind that is only a line (walls).
+    /// Inside of a polygon (a wall drawn as a polygon, such as a fire wall, is filled grey; a
+    /// wall drawn as a polyline has no inside).
     pub fill: Option<Rgb>,
     /// The outline of a polygon, or the colour of a polyline.
     pub line: Rgb,
@@ -78,7 +79,7 @@ pub struct KindStyle {
 pub fn kind(k: GeometryKind) -> KindStyle {
     match k {
         GeometryKind::Wall => KindStyle {
-            fill: None,
+            fill: Some([0x8A, 0x8F, 0x97]),
             line: [0x4A, 0x4F, 0x57],
         },
         GeometryKind::Rack => KindStyle {

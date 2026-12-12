@@ -70,7 +70,21 @@ pub struct GeometryShape {
     pub kind: GeometryKind,
     pub shape: Outline,
     pub vertices: Vec<Vertex>,
+    /// A name the viewer writes over the middle of the shape's box; optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The direction of the label, degrees counter-clockwise in the map's frame; 0 (the
+    /// default) reads left to right, 90 reads upwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_angle: Option<f64>,
+    /// The height of the label's text in metres (it scales with the picture); the default
+    /// is [`DEFAULT_LABEL_SIZE`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_size: Option<f64>,
 }
+
+/// The height of a label's text in metres when the shape gives none.
+pub const DEFAULT_LABEL_SIZE: f64 = 2.0;
 
 /// The geometry file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,6 +104,15 @@ pub struct StaticShape {
     pub kind: GeometryKind,
     pub shape: Outline,
     pub vertices: Vec<Vertex>,
+    /// See [`GeometryShape::label`]; absent in recordings made before labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// See [`GeometryShape::label_angle`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_angle: Option<f64>,
+    /// See [`GeometryShape::label_size`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_size: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -114,6 +137,10 @@ pub enum GeometryError {
     NotFinite {
         shape: String,
     },
+    /// The label's angle is not a finite number, or its size is not a finite number above 0.
+    BadLabel {
+        shape: String,
+    },
     /// The shape is on a map that the layout does not have.
     UnknownMap {
         shape: String,
@@ -136,6 +163,10 @@ impl fmt::Display for GeometryError {
             GeometryError::NotFinite { shape } => {
                 write!(f, "geometry {shape}: a vertex is not a finite number")
             }
+            GeometryError::BadLabel { shape } => write!(
+                f,
+                "geometry {shape}: label_angle must be a finite number of degrees and label_size a finite number of metres above 0"
+            ),
             GeometryError::UnknownMap { shape, map_id } => {
                 write!(f, "geometry {shape}: the layout has no map '{map_id}'")
             }
@@ -187,6 +218,11 @@ impl GeometryFile {
             {
                 return Err(GeometryError::NotFinite { shape: name });
             }
+            let angle_ok = s.label_angle.is_none_or(f64::is_finite);
+            let size_ok = s.label_size.is_none_or(|m| m.is_finite() && m > 0.0);
+            if !(angle_ok && size_ok) {
+                return Err(GeometryError::BadLabel { shape: name });
+            }
         }
         Ok(())
     }
@@ -210,6 +246,9 @@ impl GeometryFile {
                     kind: s.kind,
                     shape: s.shape,
                     vertices: s.vertices.clone(),
+                    label: s.label.clone(),
+                    label_angle: s.label_angle,
+                    label_size: s.label_size,
                 })
             })
             .collect()

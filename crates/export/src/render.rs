@@ -2,7 +2,8 @@
 
 use botsim_record::{
     AreaNodeRecord, AreaPolygonRecord, AreaRecord, EdgePath, EdgeRecord, GeometryKind, LayoutLine,
-    Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine, StatusRecord,
+    DEFAULT_LABEL_SIZE, Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine,
+    StatusRecord,
 };
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
@@ -79,6 +80,9 @@ pub struct Renderer {
     /// The font of the text in the frames (the clock, the name); `None` while no
     /// text is wanted.
     clock: Option<Clock>,
+    /// The font of the labels of the geometry; `None` if no shape on this floor has a label,
+    /// or the system has no usable font (the labels are then left out).
+    label_font: Option<Clock>,
     show_clock: bool,
     /// The clock as seven-segment digits (`hh:mm:ss`) instead of the words; no font
     /// needed (see [`Renderer::with_digital_clock`]).
@@ -131,6 +135,11 @@ impl Renderer {
         base.fill(color(palette::BACKGROUND));
         draw_geometry(&mut base, layout, &view, map);
         draw_graph(&mut base, layout, &view, map, false);
+        // the labels need a font, which is looked for only if some shape has a label
+        let label_font = has_labels(layout, map).then(|| Clock::new().ok()).flatten();
+        if let Some(font) = &label_font {
+            draw_labels(&mut base, layout, &view, map, font);
+        }
         // the name ends a few metres inside the right wall of the building (and never
         // outside the image)
         let right_wall = View::content_bounds(layout, map).map_or(width as f64, |b| {
@@ -157,6 +166,7 @@ impl Renderer {
             plain: None,
             roads: Roads::Arrows,
             clock: None,
+            label_font,
             show_clock: false,
             digital_clock: false,
             show_brand: false,
@@ -323,6 +333,11 @@ impl Renderer {
         draw_geometry(&mut pixmap, &self.layout, &self.view, self.map);
         if roads == Roads::Lines {
             draw_graph(&mut pixmap, &self.layout, &self.view, self.map, true);
+        }
+        if let Some(font) = &self.label_font {
+            draw_labels(&mut pixmap, &self.layout, &self.view, self.map, font);
+        }
+        if roads == Roads::Lines {
             self.lines = Some(pixmap);
         } else {
             self.plain = Some(pixmap);
@@ -585,6 +600,36 @@ fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usi
                 line(pixmap, &path, style.line, view.px(width));
             }
         }
+    }
+}
+
+/// Whether some shape on floor `map` has a label to write.
+fn has_labels(layout: &LayoutLine, map: usize) -> bool {
+    layout
+        .geometry
+        .iter()
+        .any(|s| s.map == map && s.label.as_deref().is_some_and(|t| !t.is_empty()))
+}
+
+/// The labels of the geometry on floor `map`: each written over the middle of its shape's
+/// box, `label_size` metres high (see [`DEFAULT_LABEL_SIZE`]), turned `label_angle` degrees
+/// counter-clockwise, in the dark text colour. Drawn over the roads.
+fn draw_labels(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize, font: &Clock) {
+    for shape in layout.geometry.iter().filter(|s| s.map == map) {
+        let Some(text) = shape.label.as_deref().filter(|t| !t.is_empty()) else {
+            continue;
+        };
+        let Some(first) = shape.vertices.first() else {
+            continue;
+        };
+        let init = (first.x, first.y, first.x, first.y);
+        let (x0, y0, x1, y1) = shape.vertices.iter().fold(init, |b, v| {
+            (b.0.min(v.x), b.1.min(v.y), b.2.max(v.x), b.3.max(v.y))
+        });
+        let middle = view.to_px((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let size = view.px(shape.label_size.unwrap_or(DEFAULT_LABEL_SIZE));
+        let angle = shape.label_angle.unwrap_or(0.0).to_radians() as f32;
+        font.draw_label_turned(pixmap, text, middle, size, angle, crate::clock::CLOCK_TEXT);
     }
 }
 

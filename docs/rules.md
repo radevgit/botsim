@@ -161,6 +161,15 @@ each lift and door by its number.
   circle) is taken from the factsheet and turns with the heading.
 - Speed and acceleration limits come from the factsheet. If the factsheet has
   no maximum angular speed, 1.0 rad/s is used (**S7**).
+- **Loaded speed.** A real robot is often slower with a load (a pallet robot: 2.0
+  m/s empty, 1.5 m/s loaded). The factsheet has one `maximumSpeed`, so the
+  scenario gives the speed with a load, `loaded_speed` of the `[[robot]]` group
+  (above 0, not above `maximumSpeed`, else the scenario is refused). A robot
+  carries a load from a **finished `pick` action** to the next finished `drop`
+  action; while it does, its top speed is the loaded speed (the lower of it and
+  the edge's and the curve's limits). A new order starts without a load. The
+  acceleration limits stay the same. A robot without `loaded_speed` drives the
+  same with and without a load. A random speed factor (**S36**) scales both.
 - On an edge the robot accelerates, cruises and brakes to stop at the end
   node, unless it drives through the node (next point).
 - **Driving through nodes (S66).** With `drive_through_nodes` (scenario, default

@@ -54,6 +54,7 @@
 //! action_time = 2.0              # seconds an action takes, unless listed below
 //! zone_requests = "on_release"   # optional: when to request a RELEASE zone:
 //!                                # "on_release" (default) or "on_horizon"
+//! # loaded_speed = 1.5           # optional: top speed (m/s) while carrying a load
 //! [robot.action_times]           # optional, per action type
 //! pick = 3.0
 //! ```
@@ -637,6 +638,11 @@ pub struct RobotGroup {
     pub action_time: f64,
     #[serde(default)]
     pub action_times: BTreeMap<String, f64>,
+    /// Top speed (m/s) while a robot carries a load, from a finished `pick` to the
+    /// next finished `drop`; the factsheet's `maximumSpeed` is the speed without a
+    /// load. Above 0 and not above `maximumSpeed`. Default: no difference.
+    #[serde(default)]
+    pub loaded_speed: Option<f64>,
     /// When these robots request a RELEASE zone (S41): `"on_release"` (default,
     /// when the edge that enters the zone is released) or `"on_horizon"` (as soon
     /// as it is in the order). A real fleet may contain both kinds.
@@ -924,6 +930,9 @@ impl Scenario {
             g.battery_spec()
                 .map_err(|m| ScenarioError::Invalid(at(&m)))?;
             non_negative(&at("action_time"), g.action_time)?;
+            if let Some(v) = g.loaded_speed {
+                positive(&at("loaded_speed"), v)?;
+            }
             for (t, v) in &g.action_times {
                 non_negative(&at(&format!("action_times.{t}")), *v)?;
             }
@@ -1339,6 +1348,17 @@ impl Scenario {
                 path: path.clone(),
                 message: e.to_string(),
             })?;
+            let mut spec = spec;
+            if let Some(v) = g.loaded_speed {
+                if v > spec.limits.max_speed {
+                    return invalid(format!(
+                        "robot group {}: loaded_speed {v} m/s is above the factsheet's maximumSpeed {} m/s",
+                        gi + 1,
+                        spec.limits.max_speed
+                    ));
+                }
+                spec.loaded_speed = Some(v);
+            }
             // transport jobs use `pick` and `drop`: 5 s unless the scenario says otherwise
             let mut times = ActionTimes::new(g.action_time)
                 .with("pick", DEFAULT_PICK_DROP_SECONDS)

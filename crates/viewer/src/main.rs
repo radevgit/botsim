@@ -168,8 +168,8 @@ struct ViewerApp {
     show_blocking: bool,
     /// The areas of the scenario are drawn as light discs (Z1; off at the start, key Z).
     show_zones: bool,
-    /// How the roads are drawn: with arrows at the start; key R goes on to thin lines, then
-    /// off. A dense road graph hides the floor under arrowheads.
+    /// How the roads are drawn: as thin lines at the start; key R goes on to off, then
+    /// arrows. A dense road graph hides the floor under arrowheads.
     roads: Roads,
     /// Some snapshot of the recording has a wait (older recordings have none).
     has_waits: bool,
@@ -221,7 +221,7 @@ impl ViewerApp {
             show_held: false,
             show_blocking: false,
             show_zones: false,
-            roads: Roads::Arrows,
+            roads: Roads::Lines,
             has_waits: recording
                 .snapshots
                 .iter()

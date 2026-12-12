@@ -54,6 +54,7 @@ Examples are in [scenarios/](../../scenarios).
 | `start_headings` | instead: one heading per start node |
 | `action_time` | seconds an action takes |
 | `[robot.action_times]` | seconds per action type; `pick` and `drop` take 5 s unless listed here |
+| `loaded_speed` | top speed in m/s while the robot carries a load, from a finished `pick` to the next finished `drop`; the factsheet's `maximumSpeed` is the speed without a load. Above 0 and not above `maximumSpeed`. Default: the same speed with and without a load |
 | `zone_requests` | `"on_release"` (default) or `"on_horizon"`: when a RELEASE zone is requested |
 | `battery_wh` | battery capacity; without it no battery model |
 | `drive_wh_per_m`, `idle_w`, `work_w` | energy use (default 0); need `battery_wh` |

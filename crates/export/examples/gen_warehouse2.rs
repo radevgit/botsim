@@ -1866,6 +1866,9 @@ impl Shapes {
             kind,
             shape: outline,
             vertices,
+            label: None,
+            label_angle: None,
+            label_size: None,
         });
     }
 

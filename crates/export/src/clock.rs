@@ -183,6 +183,88 @@ impl Clock {
         self.draw_glyphs(pixmap, text, (x - width / 2.0, y + 0.35 * size), size, c);
     }
 
+    /// Text without a plate, in any direction (a label on the geometry): `size` pixels high,
+    /// its middle at `(x, y)` (pixels), turned `angle` radians counter-clockwise on the
+    /// picture (0 reads left to right, a quarter turn reads upwards). The text is drawn
+    /// straight into a small buffer first, and that buffer is turned and smoothed on to the
+    /// picture. Text under 4 pixels high is not drawn (it would not be readable).
+    pub fn draw_label_turned(
+        &self,
+        pixmap: &mut Pixmap,
+        text: &str,
+        (x, y): (f32, f32),
+        size: f32,
+        angle: f32,
+        c: Rgb,
+    ) {
+        if !(size >= 4.0 && size.is_finite() && angle.is_finite() && x.is_finite() && y.is_finite())
+        {
+            return;
+        }
+        let scale = PxScale::from(size);
+        let scaled = self.font.as_scaled(scale);
+        let width = self.text_width(text, size);
+        let height = scaled.height();
+        // the buffer, a pixel of margin all round
+        let (bw, bh) = ((width.ceil() as usize) + 2, (height.ceil() as usize) + 2);
+        if bw == 0 || bh == 0 || bw.saturating_mul(bh) > 4_000_000 {
+            return;
+        }
+        let mut cover = vec![0.0f32; bw * bh];
+        let mut caret = 1.0;
+        let baseline = 1.0 + scaled.ascent();
+        for ch in text.chars() {
+            let id = scaled.glyph_id(ch);
+            let glyph = id.with_scale_and_position(scale, point(caret, baseline));
+            caret += scaled.h_advance(id);
+            if let Some(outlined) = self.font.outline_glyph(glyph) {
+                let bounds = outlined.px_bounds();
+                outlined.draw(|gx, gy, coverage| {
+                    let px = bounds.min.x as i64 + gx as i64;
+                    let py = bounds.min.y as i64 + gy as i64;
+                    if px >= 0 && py >= 0 && (px as usize) < bw && (py as usize) < bh {
+                        let cell = &mut cover[py as usize * bw + px as usize];
+                        *cell = cell.max(coverage);
+                    }
+                });
+            }
+        }
+        // the text's middle: halfway along the line, and the middle of the lower-case letters
+        // (as `draw_label` puts it)
+        let (mx, my) = (bw as f32 / 2.0, baseline - 0.35 * size);
+        // the direction of the text on the picture (y points down) and across it
+        let (dx, dy) = (angle.cos(), -angle.sin());
+        let (ax, ay) = (-dy, dx);
+        let reach = bw.max(bh) as f32;
+        let (x0, x1) = ((x - reach).floor() as i64, (x + reach).ceil() as i64);
+        let (y0, y1) = ((y - reach).floor() as i64, (y + reach).ceil() as i64);
+        let at = |sx: i64, sy: i64| -> f32 {
+            if sx < 0 || sy < 0 || sx as usize >= bw || sy as usize >= bh {
+                0.0
+            } else {
+                cover[sy as usize * bw + sx as usize]
+            }
+        };
+        for py in y0..=y1 {
+            for px in x0..=x1 {
+                // the pixel's centre, back in the buffer
+                let (rx, ry) = (px as f32 + 0.5 - x, py as f32 + 0.5 - y);
+                let u = rx * dx + ry * dy + mx - 0.5;
+                let v = rx * ax + ry * ay + my - 0.5;
+                let (fu, fv) = (u.floor(), v.floor());
+                let (tu, tv) = (u - fu, v - fv);
+                let (iu, iv) = (fu as i64, fv as i64);
+                let value = at(iu, iv) * (1.0 - tu) * (1.0 - tv)
+                    + at(iu + 1, iv) * tu * (1.0 - tv)
+                    + at(iu, iv + 1) * (1.0 - tu) * tv
+                    + at(iu + 1, iv + 1) * tu * tv;
+                if value > 0.0 {
+                    blend(pixmap, px, py, c, value);
+                }
+            }
+        }
+    }
+
     /// Text on a plate; `(x, y)` is the top-left corner of the plate.
     fn draw_text(&self, pixmap: &mut Pixmap, text: &str, (x, y): (f32, f32), size: f32, c: Rgb) {
         self.draw_text_padded(pixmap, text, (x, y), size, size * PADDING, c);
