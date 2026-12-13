@@ -29,7 +29,8 @@
 //! | 16 | [`reservations`] | whether watched, rules | (its result) |
 
 use botsim_dispatcher::{
-    Answer, Blocked, Control, Cycle, Dispatcher, KeepClear, Purpose, Site as DispatchSite, Task,
+    Answer, Blocked, Control, Cycle, Dispatcher, KeepClear, Purpose, Site as DispatchSite,
+    StopAction, Task,
 };
 use botsim_link::device::FromLift;
 use botsim_link::ids::{ActionId, OrderId};
@@ -52,7 +53,7 @@ use crate::cycle::{Known, Message};
 use crate::doors::DoorDesk;
 use crate::fleet::{Aside, Cancelling, Fixed, OrderNotes, Outgoing, Reports, Sent, Tasks, Then};
 use crate::lifts::{LiftDesk, LiftRobot};
-use crate::order_builder::{OrderHeader, Plan, build_order_with};
+use crate::order_builder::{DROP, OrderHeader, PICK, Plan, build_order_with};
 use crate::policy::{ActiveRoute, Ask, Fleet, TrafficPolicy, ZoneWait};
 use crate::site::Site;
 
@@ -319,6 +320,43 @@ fn avoid_set(
     (stalls, transit)
 }
 
+/// On a trip with several totes a job is done when its tote is dropped: count the
+/// jobs whose `drop` the state shows as finished (the id ends in the job's number,
+/// see [`crate::order_builder`]).
+fn count_drops<P: TrafficPolicy>(i: usize, state: &State, reads: Reads, writes: &mut Writes<P>) {
+    let waiting_seconds = writes.tasks.waiting(i);
+    let Some((_, order)) = writes.tasks.get_mut(i) else {
+        return;
+    };
+    let assigned = order.assigned;
+    let Some(totes) = order.totes.as_mut() else {
+        return;
+    };
+    for action in &state.actions {
+        if action.status != ActionStatus::Finished {
+            continue;
+        }
+        let Some(dropped) = dropped_job(action.id.as_str()) else {
+            continue;
+        };
+        if let Some(k) = totes.iter().position(|j| j.id == dropped) {
+            writes.records.completed.push(Completed {
+                job: totes.remove(k),
+                robot: reads.names[i].clone(),
+                assigned,
+                finished: reads.clock,
+                waiting_seconds,
+            });
+        }
+    }
+}
+
+/// The job of an action id `drop-<node>-<job>`.
+fn dropped_job(id: &str) -> Option<u64> {
+    let (_, job) = id.strip_prefix("drop-")?.split_once('-')?;
+    job.parse().ok()
+}
+
 /// Release more of the route, or finish the job, for robot `i`.
 fn carry_on_robot<P: TrafficPolicy>(
     i: usize,
@@ -330,6 +368,7 @@ fn carry_on_robot<P: TrafficPolicy>(
 ) {
     let elapsed = reads.reports.pace[i].elapsed;
     let robot = &reads.fixed[i];
+    count_drops(i, state, reads, writes);
     let Some((route, order)) = writes.tasks.get(i) else {
         return;
     };
@@ -392,13 +431,16 @@ fn carry_on_robot<P: TrafficPolicy>(
             // the robot stands on its place now
             Purpose::Park => return,
         }
-        writes.records.completed.push(Completed {
-            job: order.job,
-            robot: reads.names[i].clone(),
-            assigned: order.assigned,
-            finished: reads.clock,
-            waiting_seconds: ended.waiting_seconds,
-        });
+        // (on a trip with several totes, those not counted at their drop)
+        for job in order.unfinished() {
+            writes.records.completed.push(Completed {
+                job,
+                robot: reads.names[i].clone(),
+                assigned: order.assigned,
+                finished: reads.clock,
+                waiting_seconds: ended.waiting_seconds,
+            });
+        }
         return;
     }
 
@@ -901,6 +943,57 @@ pub(crate) fn reservations<P: TrafficPolicy>(
     watched.then(|| policy.reservations())
 }
 
+/// Do the stops of a trip with several totes fit its route? They are in route order,
+/// each at the node of its job's pickup or drop, the first a pick after `pickup_at`
+/// edges, the last at the end of the route; every job is picked once and dropped once,
+/// later, and the task's job is one of them.
+fn stops_fit(graph: &Graph, task: &Task) -> bool {
+    // the node after each number of edges (the route connects: checked by the caller)
+    let mut nodes = vec![task.from];
+    nodes.extend(
+        task.edges
+            .iter()
+            .filter_map(|&e| graph.edges.get(e))
+            .map(|e| e.end),
+    );
+    let mut before = 0;
+    // the jobs picked: (id, dropped)
+    let mut picked: Vec<(u64, bool)> = Vec::new();
+    for stop in &task.stops {
+        let id = stop.job.id;
+        let node = match stop.action {
+            StopAction::Pick => stop.job.pickup,
+            StopAction::Drop => stop.job.drop,
+        };
+        if stop.at < before || nodes.get(stop.at) != Some(&node) {
+            return false;
+        }
+        before = stop.at;
+        match (stop.action, picked.iter_mut().find(|(j, _)| *j == id)) {
+            (StopAction::Pick, None) => picked.push((id, false)),
+            (StopAction::Drop, Some((_, dropped))) if !*dropped => *dropped = true,
+            _ => return false,
+        }
+    }
+    task.stops
+        .first()
+        .is_some_and(|s| s.action == StopAction::Pick && s.at == task.pickup_at)
+        && task.stops.last().is_some_and(|s| s.at == task.edges.len())
+        && picked.iter().all(|&(_, dropped)| dropped)
+        && picked.iter().any(|&(id, _)| id == task.job.id)
+}
+
+/// The jobs of a trip with several totes; `None` for a task with one job.
+fn totes_of(task: &Task) -> Option<Vec<Job>> {
+    (!task.stops.is_empty()).then(|| {
+        task.stops
+            .iter()
+            .filter(|s| s.action == StopAction::Pick)
+            .map(|s| s.job)
+            .collect()
+    })
+}
+
 /// What the controller does for the dispatcher during step 14: it answers its
 /// questions and carries out its tasks (see [`Control`]).
 struct Orders<'a, P: TrafficPolicy> {
@@ -929,6 +1022,9 @@ impl<P: TrafficPolicy> Orders<'_, P> {
                 pickup = Some(here);
             }
         }
+        if !task.stops.is_empty() {
+            return task.purpose == Purpose::Job && stops_fit(&self.reads.site.graph, task);
+        }
         task.purpose != Purpose::Job || (pickup == Some(task.job.pickup) && here == task.job.drop)
     }
 
@@ -936,13 +1032,34 @@ impl<P: TrafficPolicy> Orders<'_, P> {
     fn plan(&self, task: Task) -> Option<Plan> {
         let graph = &self.reads.site.graph;
         match task.purpose {
+            Purpose::Job if !task.stops.is_empty() => {
+                let stops: Vec<(usize, &str, u64)> = task
+                    .stops
+                    .iter()
+                    .map(|s| {
+                        let kind = match s.action {
+                            StopAction::Pick => PICK,
+                            StopAction::Drop => DROP,
+                        };
+                        (s.at, kind, s.job.id)
+                    })
+                    .collect();
+                Plan::for_stops(graph, task.from, task.edges, &stops)
+            }
             Purpose::Job => Plan::for_edges(graph, task.from, task.edges, task.pickup_at),
             Purpose::Charge | Purpose::Park => Some(Plan::new(graph, task.from, task.edges)),
         }
     }
 
     /// Place the route of a free robot with the traffic rules and send the order.
-    fn assign(&mut self, i: usize, job: Job, mut plan: Plan, purpose: Purpose) -> Answer {
+    fn assign(
+        &mut self,
+        i: usize,
+        job: Job,
+        totes: Option<Vec<Job>>,
+        mut plan: Plan,
+        purpose: Purpose,
+    ) -> Answer {
         let order_id = OrderId::new(format!("{}-{}", order_prefix(purpose), job.id));
         let wanted = plan.released_through(0, self.writes.policy.window());
         let wanted = self.writes.lifts.window(i, &plan, 0, 0, wanted);
@@ -1023,7 +1140,8 @@ impl<P: TrafficPolicy> Orders<'_, P> {
                     released_through,
                     cancelling: false,
                 };
-                let order = OrderNotes::new(job, purpose, order_id, self.reads.clock, order);
+                let mut order = OrderNotes::new(job, purpose, order_id, self.reads.clock, order);
+                order.totes = totes;
                 self.writes
                     .tasks
                     .begin(i, route, order, self.writes.changes);
@@ -1033,11 +1151,13 @@ impl<P: TrafficPolicy> Orders<'_, P> {
             None => {
                 self.writes.give_back(i, &plan, released_through, None);
                 if purpose == Purpose::Job {
-                    self.writes.records.rejected.push(Rejected {
-                        job,
-                        robot: self.reads.names[i].clone(),
-                        reason: ErrorType::ValidationFailure,
-                    });
+                    for job in totes.unwrap_or_else(|| vec![job]) {
+                        self.writes.records.rejected.push(Rejected {
+                            job,
+                            robot: self.reads.names[i].clone(),
+                            reason: ErrorType::ValidationFailure,
+                        });
+                    }
                 }
                 Answer::Refused
             }
@@ -1092,8 +1212,9 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             return Answer::Invalid;
         }
         let (job, purpose) = (task.job, task.purpose);
+        let totes = totes_of(&task);
         match self.plan(task) {
-            Some(plan) => self.assign(i, job, plan, purpose),
+            Some(plan) => self.assign(i, job, totes, plan, purpose),
             None => Answer::Invalid,
         }
     }
@@ -1127,6 +1248,7 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             return Answer::Invalid;
         }
         let job = task.job;
+        let totes = totes_of(&task);
         let Some(then) = self.plan(task) else {
             return Answer::Invalid;
         };
@@ -1163,6 +1285,7 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             return Answer::Invalid;
         };
         order.job = job;
+        order.totes = totes;
         order.purpose = Purpose::Job;
         order.assigned = self.reads.clock;
         order.update_id += 1;
@@ -1248,11 +1371,14 @@ impl<P: TrafficPolicy> Writes<'_, P> {
             Some(&order.order_id),
         );
         if order.purpose == Purpose::Job {
-            self.records.rejected.push(Rejected {
-                job: order.job,
-                robot: name.clone(),
-                reason,
-            });
+            // (totes already dropped are done; the others are lost with the order)
+            for job in order.unfinished() {
+                self.records.rejected.push(Rejected {
+                    job,
+                    robot: name.clone(),
+                    reason,
+                });
+            }
         }
         dispatcher.given_up(robot, order.purpose);
     }
@@ -1748,7 +1874,7 @@ fn send_fresh_order<P: TrafficPolicy>(
         return;
     };
     let purpose = order.purpose;
-    let job = order.job.clone();
+    let jobs = order.unfinished();
     let next_id = OrderId::new(format!("{}-r", order.order_id));
     let graph = &reads.site.graph;
     let wanted = plan.released_through(0, writes.policy.window());
@@ -1788,11 +1914,13 @@ fn send_fresh_order<P: TrafficPolicy>(
         let _ = writes.tasks.end(i, writes.changes);
         writes.give_back(i, &plan, released_through, None);
         if purpose == Purpose::Job {
-            writes.records.rejected.push(Rejected {
-                job,
-                robot: reads.names[i].clone(),
-                reason: ErrorType::ValidationFailure,
-            });
+            for job in jobs {
+                writes.records.rejected.push(Rejected {
+                    job,
+                    robot: reads.names[i].clone(),
+                    reason: ErrorType::ValidationFailure,
+                });
+            }
         }
         dispatcher.given_up(i, purpose);
         return;

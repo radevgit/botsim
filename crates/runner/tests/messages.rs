@@ -267,6 +267,7 @@ impl Dispatcher for Charging {
                     from: node("N0"),
                     edges: vec![site.graph.edge_idx("N0-N1").unwrap()],
                     pickup_at: 0,
+                    stops: Vec::new(),
                 };
                 assert_eq!(c.give(0, task), Answer::Taken);
             }

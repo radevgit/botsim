@@ -39,7 +39,7 @@ fn recording(name: &str, traffic: bool, seconds: f64) -> Vec<u8> {
     let mut scenario = Scenario::load(&file).unwrap();
     scenario.duration = seconds;
     // jobs from the start
-    scenario.jobs.as_mut().unwrap().rate_per_hour = 3600.0;
+    scenario.jobs.as_mut().unwrap().rate_per_hour = Some(3600.0);
     if traffic {
         // (the traffic module answers no zone request yet)
         scenario.zone_set = None;

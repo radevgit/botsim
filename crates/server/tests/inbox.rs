@@ -479,6 +479,7 @@ impl Dispatcher for Pushing {
             from: node("F"),
             edges: vec![site.graph.edge_idx("F-G").unwrap()],
             pickup_at: 0,
+            stops: Vec::new(),
         };
         let answer = c.give(1, task);
         let mut seen = self.0.borrow_mut();

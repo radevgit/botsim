@@ -33,9 +33,10 @@ use botsim_model::time::Millis;
 use botsim_router::lift::{route_through_waiting, route_through_waiting_avoiding};
 use botsim_router::route::{Arrival, Mover, distances_to, distances_to_any};
 
+use crate::trip::{Trip, TripRules, plan_trip};
 use crate::{
     Answer, Blocked, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot,
-    Site, Task, TypeEnergy, Work,
+    Site, Stop, Task, TypeEnergy, Work,
 };
 
 /// What the dispatcher remembers of a robot.
@@ -136,9 +137,16 @@ pub struct BaselineDispatcher {
     energy_charge_trips: usize,
     /// Jobs given after the fallback, to a robot whose charge did not cover them (I1b).
     energy_fallback_jobs: usize,
+    /// Several totes per trip: how many each robot type carries, by type index (none
+    /// listed: one job per trip), and how many of the oldest waiting jobs a trip is made
+    /// of at most (`None`: all).
+    trays: Vec<usize>,
+    trip_window: Option<usize>,
+    /// The nodes of the stations of type `shelf`.
+    shelf_nodes: HashSet<NodeIdx>,
 }
 
-/// The chargers a robot's route was refused to, from one place and heading.
+///The chargers a robot's route was refused to, from one place and heading.
 #[derive(Debug, Clone, PartialEq)]
 struct Refusals {
     node: NodeIdx,
@@ -323,11 +331,12 @@ impl BaselineDispatcher {
             && self.energy.iter().any(Option::is_some)
     }
 
-    /// The energy rule (I1b) for robot `i`, `d` metres from the pickup of `job`: its
-    /// charge must cover the way to the pickup, pickup to drop, drop to the nearest
-    /// charger, the work of the job and the reserve. A type without a usable battery
-    /// model keeps the old rules (`Open`); so does a job whose drop no charger reaches
-    /// only when the trip alone is covered. See [`Gate`].
+    /// The energy rule (I1b) for robot `i`, `d` metres from the first pickup of `trip`:
+    /// its charge must cover the way there, the trip to its last drop (for a single job
+    /// pickup to drop), from there to the nearest charger, the work of its jobs and the
+    /// reserve. A type without a usable battery model keeps the old rules (`Open`); so
+    /// does a job whose drop no charger reaches only when the trip alone is covered. See
+    /// [`Gate`]. `drop_dist` keeps the distances to the drops of this cycle.
     #[allow(clippy::too_many_arguments)]
     fn energy_gate(
         &mut self,
@@ -335,8 +344,8 @@ impl BaselineDispatcher {
         robot: &Robot,
         i: usize,
         d: f64,
-        job: &Job,
-        drop_dist: &mut [Option<Vec<f64>>],
+        trip: &Trip,
+        drop_dist: &mut BTreeMap<(usize, NodeIdx), Vec<f64>>,
         now: Millis,
     ) -> Gate {
         if !self.energy_on() {
@@ -358,14 +367,15 @@ impl BaselineDispatcher {
             return Gate::Open;
         }
         let kind = &site.types[t];
-        if drop_dist[t].is_none() {
-            drop_dist[t] = Some(distances_to(site.graph, &kind.into, &kind.cost, job.drop));
-        }
-        let to_drop = drop_dist[t]
-            .as_ref()
-            .and_then(|v| v.get(job.pickup))
-            .copied()
-            .unwrap_or(f64::INFINITY);
+        let to_drop = match trip.jobs.as_slice() {
+            [job] => drop_dist
+                .entry((t, job.drop))
+                .or_insert_with(|| distances_to(site.graph, &kind.into, &kind.cost, job.drop))
+                .get(job.pickup)
+                .copied()
+                .unwrap_or(f64::INFINITY),
+            _ => trip.length,
+        };
         if !to_drop.is_finite() {
             return Gate::Open; // (an unserviceable job is dealt with elsewhere)
         }
@@ -379,11 +389,11 @@ impl BaselineDispatcher {
         }
         let to_charger = self.to_charger[t]
             .as_ref()
-            .and_then(|v| v.get(job.drop))
+            .and_then(|v| v.get(trip.end))
             .copied()
             .unwrap_or(f64::INFINITY);
-        // percent of the battery for `metres` driven and the work of the job
-        let work_wh = e.work_w * e.work_seconds / 3600.0;
+        // percent of the battery for `metres` driven and the work of the jobs
+        let work_wh = e.work_w * e.work_seconds * trip.jobs.len() as f64 / 3600.0;
         let percent = |metres: f64| 100.0 * (e.drive_wh_per_m * metres + work_wh) / e.capacity_wh;
         let reserve = self.energy_reserve;
         if to_charger.is_finite() {
@@ -486,6 +496,7 @@ impl BaselineDispatcher {
             from: node,
             edges,
             pickup_at: 0,
+            stops: Vec::new(),
         };
         let answer = control.give(i, task);
         self.settle(i, Purpose::Charge, answer);
@@ -609,7 +620,7 @@ impl BaselineDispatcher {
         let mut short: BTreeSet<usize> = BTreeSet::new();
         let mut fallback: BTreeSet<usize> = BTreeSet::new();
         let mut assigned: BTreeSet<usize> = BTreeSet::new();
-        let mut drop_dist: Vec<Option<Vec<f64>>> = vec![None; site.types.len()];
+        let mut drop_dist: BTreeMap<(usize, NodeIdx), Vec<f64>> = BTreeMap::new();
         while let Some(job) = self.pending.pop_front() {
             // nobody to give it to (no search needed), or a job outside the layout
             if candidates.is_empty() || job.pickup >= nodes || job.drop >= nodes {
@@ -621,6 +632,8 @@ impl BaselineDispatcher {
             // a job costs one search per robot type, not one per free robot. A
             // type may drive only some of the edges (S55), so its lengths differ.
             let mut dist: Vec<Option<Vec<f64>>> = vec![None; site.types.len()];
+            // the jobs a robot of each type would take with this one
+            let mut trips: Vec<Option<Trip>> = vec![None; site.types.len()];
             let mut order: Vec<(i64, usize, usize)> = Vec::new();
             // the robots that may take this job by the fallback of the energy rule (I1b)
             let mut job_fallback: Vec<usize> = Vec::new();
@@ -664,7 +677,16 @@ impl BaselineDispatcher {
                 };
                 let d = dist_t[c.from] + c.ahead;
                 if d.is_finite() {
-                    match self.energy_gate(site, &robots[i], i, d, &job, &mut drop_dist, cycle.now)
+                    let trip = trips[t].get_or_insert_with(|| {
+                        let rules = TripRules {
+                            trays: self.trays.get(t).copied().unwrap_or(1),
+                            window: self.trip_window,
+                            shelves: &self.shelf_nodes,
+                            unserviceable: &self.unserviceable,
+                        };
+                        plan_trip(site, t, job, &self.pending, &rules)
+                    });
+                    match self.energy_gate(site, &robots[i], i, d, trip, &mut drop_dist, cycle.now)
                     {
                         Gate::Open => {}
                         Gate::Short => {
@@ -687,7 +709,15 @@ impl BaselineDispatcher {
             let first_route = |blocked: &Blocked| {
                 order.iter().find_map(|&(_, i, k)| {
                     let c = candidates[k];
-                    let task = job_task(site, &robots[i], &c, job, control, blocked)?;
+                    let trip = trips[robots[i].type_idx].as_ref()?;
+                    let route =
+                        |trip: &Trip| job_task(site, &robots[i], &c, trip, control, blocked);
+                    // (no route over all the stops: the oldest job alone)
+                    let task = route(trip).or_else(|| {
+                        (trip.jobs.len() > 1)
+                            .then(|| route(&Trip::single(job)))
+                            .flatten()
+                    })?;
                     Some((k, task))
                 })
             };
@@ -702,12 +732,20 @@ impl BaselineDispatcher {
             };
             let c = candidates.remove(k);
             let by_fallback = job_fallback.contains(&c.robot);
+            // the other jobs of the trip: they leave the queue if the task is not invalid
+            let with: BTreeSet<u64> = task
+                .stops
+                .iter()
+                .map(|s| s.job.id)
+                .filter(|&id| id != job.id)
+                .collect();
             if c.parking {
                 let answer = control.extend(c.robot, task);
                 if answer == Answer::Invalid {
                     waiting.push_back(job);
                     continue;
                 }
+                self.pending.retain(|j| !with.contains(&j.id));
                 // taken or refused: the job is gone from the queue, and the robot is
                 // no longer on its way to the place
                 self.forget_target(c.robot, Purpose::Park);
@@ -723,6 +761,7 @@ impl BaselineDispatcher {
                 if answer == Answer::Invalid {
                     waiting.push_back(job);
                 } else {
+                    self.pending.retain(|j| !with.contains(&j.id));
                     assigned.insert(c.robot);
                     if by_fallback {
                         self.energy_fallback_jobs += 1;
@@ -952,6 +991,7 @@ impl BaselineDispatcher {
                 from: node,
                 edges,
                 pickup_at: 0,
+                stops: Vec::new(),
             };
             let answer = control.give(i, task);
             self.settle(i, Purpose::Park, answer);
@@ -972,6 +1012,12 @@ impl Dispatcher for BaselineDispatcher {
         self.robots = vec![Memory::default(); robots];
         self.charger_nodes = station_nodes(graph, "charger");
         self.parking_nodes = station_nodes(graph, "parking");
+        self.shelf_nodes = station_nodes(graph, "shelf").into_iter().collect();
+    }
+
+    fn set_trays(&mut self, trays: Vec<usize>, window: Option<usize>) {
+        self.trays = trays;
+        self.trip_window = window;
     }
 
     fn set_energy(&mut self, reserve: f64, types: Vec<Option<TypeEnergy>>) {
@@ -1187,6 +1233,10 @@ impl Dispatcher for BaselineDispatcher {
             energy_since,
             energy_charge_trips,
             energy_fallback_jobs,
+            // (the trays and the window are the set-up, the shelves the layout's)
+            trays: _,
+            trip_window: _,
+            shelf_nodes: _,
         } = self;
         let h = &mut hasher;
         pending.hash(h);
@@ -1303,13 +1353,13 @@ fn closed_for(robot: &Robot, closed: &Blocked) -> (HashSet<NodeIdx>, HashSet<Nod
     (stalls, transit)
 }
 
-/// The task of `job` for candidate `c`: to the pickup, then to the drop; `None` if
-/// one of the two cannot be reached.
+/// The task of `trip` for candidate `c`: from stop to stop, for a single job to the
+/// pickup, then to the drop; `None` if one of the stops cannot be reached.
 fn job_task(
     site: &Site,
     robot: &Robot,
     c: &Candidate,
-    job: Job,
+    trip: &Trip,
     control: &dyn Control,
     closed: &Blocked,
 ) -> Option<Task> {
@@ -1324,11 +1374,6 @@ fn job_task(
         Some(cost) => kind.mover_with(cost),
         None => kind.mover_area(),
     };
-    // the route areas (A1): a leg whose pickup or drop is in an area pays nothing for
-    // that leg, so the leg to the pickup pays nothing if the pickup is in one, and the leg
-    // from the pickup to the drop if either is
-    let pickup_in_area = kind.in_area(job.pickup);
-    let drop_in_area = kind.in_area(job.drop);
     // the robot's heading matters if it cannot turn on the spot (S73): on a trip,
     // the way it will arrive at the last released node
     let arrival = match c.arrival {
@@ -1341,22 +1386,38 @@ fn job_task(
             site.graph, mover, site.rides, arrival, from, to, &stalls, &transit,
         )
     };
-    let to_pickup = if pickup_in_area { &plain } else { &with_areas };
-    let to_drop = if pickup_in_area || drop_in_area {
-        &plain
-    } else {
-        &with_areas
-    };
-    let mut edges = path(c.from, arrival, job.pickup, to_pickup)?;
-    let pickup_at = edges.len();
-    let then = edges.last().map_or(arrival, |&e| Arrival::Edge(e));
-    edges.extend(path(job.pickup, then, job.drop, to_drop)?);
+    let mut edges = Vec::new();
+    let mut stops = Vec::new();
+    let mut here = c.from;
+    let mut before: Option<NodeIdx> = None;
+    for (target, job, action) in trip.stops() {
+        // the route areas (A1): a leg that starts or ends at a stop in an area pays
+        // nothing for that leg (the leg to the first stop: if that stop is in one)
+        let pays_nothing = before.is_some_and(|n| kind.in_area(n)) || kind.in_area(target);
+        let mover = if pays_nothing { &plain } else { &with_areas };
+        if before != Some(target) {
+            let then = edges.last().map_or(arrival, |&e| Arrival::Edge(e));
+            edges.extend(path(here, then, target, mover)?);
+        }
+        stops.push(Stop {
+            at: edges.len(),
+            job,
+            action,
+        });
+        here = target;
+        before = Some(target);
+    }
+    let pickup_at = stops.first()?.at;
+    if trip.jobs.len() == 1 {
+        stops.clear(); // one job: `pickup_at` says where it is picked
+    }
     Some(Task {
-        job,
+        job: *trip.jobs.first()?,
         purpose: Purpose::Job,
         from: c.from,
         edges,
         pickup_at,
+        stops,
     })
 }
 

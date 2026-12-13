@@ -83,6 +83,12 @@ pub enum Call {
         reserve: f64,
         types: Vec<(String, String, TypeEnergy)>,
     },
+    /// [`Controller::set_trays`]: the window, and the trays of each robot type that
+    /// carries more than one tote, by manufacturer and series name.
+    Trays {
+        window: Option<usize>,
+        types: Vec<(String, String, usize)>,
+    },
     /// [`TrafficPolicy::conflicts`]
     Conflicts(Vec<ConflictInput>),
     /// [`TrafficPolicy::node_conflicts`]
@@ -101,6 +107,7 @@ pub fn apply<P: TrafficPolicy>(controller: &mut Controller<P>, calls: &[Call]) {
                 controller.set_charging(*policy);
             }
             Call::Energy { reserve, types } => controller.set_energy(*reserve, types),
+            Call::Trays { window, types } => controller.set_trays(*window, types),
             Call::Conflicts(list) => controller.policy_mut().conflicts(list),
             Call::NodeConflicts(list) => controller.policy_mut().node_conflicts(list),
             Call::NodeNodeConflicts(list) => controller.policy_mut().node_node_conflicts(list),
@@ -331,6 +338,15 @@ fn write_call(e: &mut Encoder, call: &Call) {
                 e.float(energy.drive_wh_per_m);
                 e.float(energy.work_w);
                 e.float(energy.work_seconds);
+            });
+        }
+        Call::Trays { window, types } => {
+            e.byte(7);
+            e.option(*window, |e, window| e.index(window));
+            e.list(types, |e, (manufacturer, series, trays)| {
+                e.text(manufacturer);
+                e.text(series);
+                e.index(*trays);
             });
         }
         Call::Conflicts(list) => {
@@ -610,6 +626,10 @@ fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
                     },
                 ))
             })?,
+        },
+        7 => Call::Trays {
+            window: d.option(Decoder::index)?,
+            types: d.list(|d| Ok((d.string()?, d.string()?, d.index()?)))?,
         },
         3 => Call::Conflicts(d.list(|d| {
             Ok(ConflictInput {

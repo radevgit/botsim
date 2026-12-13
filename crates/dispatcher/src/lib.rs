@@ -32,6 +32,7 @@ use botsim_model::time::Millis;
 use botsim_router::types::TypeRouting;
 
 pub mod baseline;
+mod trip;
 
 /// What stays the same during a run.
 ///
@@ -112,6 +113,23 @@ pub enum Purpose {
     Park,
 }
 
+/// What a robot does at a [`Stop`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopAction {
+    Pick,
+    Drop,
+}
+
+/// One pick or drop of a trip that carries several totes (see [`Task::stops`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stop {
+    /// The robot is there after this many of the task's edges.
+    pub at: usize,
+    /// The job whose tote is picked or dropped.
+    pub job: Job,
+    pub action: StopAction,
+}
+
 /// A route a robot is to drive, and what it is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
@@ -128,6 +146,12 @@ pub struct Task {
     /// pickup node after those edges, its drop node at the end. Not used for a
     /// trip.
     pub pickup_at: usize,
+    /// Empty: the one [`job`](Task::job), as [`pickup_at`](Task::pickup_at) says.
+    /// Else a [`Purpose::Job`] trip with several totes, in route order: each job is
+    /// picked once and, later, dropped once, at its own nodes; the first stop is a
+    /// pick after `pickup_at` edges, the last one ends the route, and
+    /// [`job`](Task::job) is one of them (the oldest).
+    pub stops: Vec<Stop>,
 }
 
 /// What became of a task given to the controller.
@@ -290,6 +314,11 @@ pub trait Dispatcher: Debug {
     /// a type without a battery model: the old rules for it) and the reserve (percent).
     /// Works only with chargers (see [`Dispatcher::set_charging`]). By default nothing.
     fn set_energy(&mut self, _reserve: f64, _types: Vec<Option<TypeEnergy>>) {}
+
+    /// Several totes per trip: how many each robot type carries (by type index, 1 for
+    /// one job per trip), and how many of the oldest waiting jobs a trip may be made
+    /// of (`None`: all). By default nothing: one job per trip.
+    fn set_trays(&mut self, _trays: Vec<usize>, _window: Option<usize>) {}
 
     /// A new transport job.
     fn add_job(&mut self, job: Job);

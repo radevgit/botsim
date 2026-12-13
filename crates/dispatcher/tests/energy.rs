@@ -158,3 +158,24 @@ fn a_type_without_a_battery_keeps_the_old_rules() {
     assert_eq!(rig.script.summary(&rig.graph), [(ROBOT, Purpose::Job, d)]);
     assert_eq!(rig.dispatcher.counts().energy_charge_trips, 0);
 }
+
+/// Two jobs given in one dispatch: the need of the second is worked out with its own
+/// drop, not with the first one's. The line A – B – C – D – E, 10 m apart, the charger
+/// at C, 100 Wh, 1 % a metre and a reserve of 10 %. A → B needs 30 %, A → E 70 %.
+#[test]
+fn each_job_of_a_dispatch_is_checked_with_its_own_drop() {
+    let mut rig = Rig::new(line(&[("charger", C)]), 2);
+    rig.dispatcher.set_charging(LIMITS);
+    let battery = TypeEnergy {
+        capacity_wh: 100.0,
+        ..BATTERY
+    };
+    rig.dispatcher.set_energy(10.0, vec![Some(battery)]);
+    rig.jobs(&[job(1, A, B), job(2, A, E)]);
+    rig.dispatch(&[low(A, 50.0), low(A, 50.0)]);
+    assert_eq!(rig.pending(), [2], "50 % does not cover the far job");
+    assert_eq!(
+        rig.script.summary(&rig.graph),
+        [(0, Purpose::Job, B), (1, Purpose::Charge, C)]
+    );
+}

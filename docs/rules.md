@@ -769,6 +769,23 @@ how the controller uses them. Not enforced by the simulator yet.)
   The seed in the scenario fixes the sequence; the job random stream is
   separate from any future random feature.
 - At most one job per step is created.
+- **A rate that changes over the day.** Instead of `rate_per_hour`, `[jobs]`
+  can give `demand_per_hour = [...]`: the average rate in each period of
+  `demand_period` seconds (default 1800, a whole number of time steps), from the
+  start of the run. The list must cover `duration`; a list with the same value
+  everywhere gives the same jobs as that `rate_per_hour`. The kinds of job keep
+  their shares all run long. The summary then has `periods`, one entry per
+  period, with its `start` (seconds into the run) and `demand_per_hour`:
+  - `arrived`, `done` (finished in this period, whenever they arrived) and
+    `fulfilment` = `done / arrived` (above 1 while a queue is cleared; `null`
+    if none arrived);
+  - `queue_at_end`: jobs no robot has taken yet at the end of the period;
+  - of the jobs that **arrived in this period** (a wait belongs there, however
+    late it ends): `order_wait_avg_seconds` and `order_wait_max_seconds`, from
+    arrival until a robot got the job (a job never taken counts up to the end of
+    the run, a refused job not at all); `delivery_max_seconds`, from arrival to
+    done, of those done; `not_done`, those not done when the run ended.
+  These waits are the order's, not the robot's standstill of "Waiting" in §10.
 - **Pickup and drop lists (U11):** instead of `nodes` or `stations`, `[jobs]` can
   give `pickup_stations` and `drop_stations` (both; no station in both): a job is
   picked up at one of the first and dropped at one of the second, each drawn
@@ -805,6 +822,32 @@ how the controller uses them. Not enforced by the simulator yet.)
     LIF says they may be), and stations are not in the observer's snapshots or
     the result. Not yet: stations that are busy or hold loads, a choice of the
     interaction node by the controller, edges' load restrictions.
+
+- **Several totes per trip.** A `[[robot]]` group with `trays` above 1 takes
+  several jobs in one trip (default 1: one job per trip, and a run is exactly as
+  without the setting). The jobs of a trip share one end, a station: their totes are
+  all brought there from the racks, or all loaded there and taken to the racks. The
+  baseline dispatcher takes the oldest waiting job, then, until the trays are full,
+  the waiting job of the same station node whose rack is nearest (by route length)
+  to the rack before; the racks are visited in that order. A robot does not wait for
+  more jobs. `[jobs] trip_window = n` makes a trip of the `n` oldest waiting jobs at
+  most (the oldest and the `n - 1` after it); without it every waiting job can
+  join.
+  - A **rack** is a node of a station of type `shelf`. If neither end of the oldest
+    job is one (or the layout has none), the shared end is the one more waiting
+    jobs have. A job from rack to rack goes alone.
+  - The order has a `pick` and a `drop` for every job, with the action ids
+    `<type>-<node>-<job>`. Each pick and drop takes its own action time, at a shelf
+    with its own shelf height (the one the job would have alone).
+  - **A job is done when its tote is dropped** (throughput and job time count jobs,
+    not trips; the job time counts from when the robot got the trip, the waiting is
+    the trip's up to the drop). If the order is given up, the jobs not yet dropped
+    are rejected.
+  - The energy rule (I1b) asks the charge for the whole trip and the work of all its
+    jobs. A re-route of a trip pays the route areas as the oldest job would.
+  - If no route leads over all the stops now, the oldest job goes alone.
+  - Not yet: dropping and loading at a station in one trip, waiting to fill the
+    trays. The viewer's and export's "jobs done" count orders, so trips.
 
 ## 9. Baseline controller
 

@@ -43,7 +43,9 @@ pub struct ActionTimes {
 /// the shelf and down again. The shelf height belongs to the job: it is drawn
 /// evenly from the seed, the job (the order id without the `-r` of a re-planned
 /// order) and the action type, so the same job has the same height whichever
-/// robot takes it.
+/// robot takes it. In an order with several jobs the action id names the job,
+/// `<type>-<node>-<job>`, and the job is then `job-<job>`, the order id that job
+/// has alone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShelfLift {
     /// The nodes where a `pick` or `drop` is at a shelf.
@@ -56,12 +58,21 @@ pub struct ShelfLift {
 }
 
 impl ShelfLift {
-    /// The extra seconds of an action of this type at `node`.
-    pub fn seconds(&self, node: NodeIdx, action_type: &str) -> f64 {
+    /// The extra seconds of the action `action_id` of this type at `node`.
+    pub fn seconds(&self, node: NodeIdx, action_id: &str, action_type: &str) -> f64 {
         if !matches!(action_type, "pick" | "drop") || !self.nodes.contains(&node) {
             return 0.0;
         }
-        let name = format!("shelf-{}-{action_type}", self.job);
+        // `<type>-<node>-<job>`: a tote of an order with several jobs
+        let tote = action_id
+            .strip_prefix(action_type)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .and_then(|rest| rest.split_once('-'))
+            .and_then(|(_, job)| job.parse::<u64>().ok());
+        let name = match tote {
+            Some(job) => format!("shelf-job-{job}-{action_type}"),
+            None => format!("shelf-{}-{action_type}", self.job),
+        };
         Rng::stream(self.seed, &name).next_f64() * self.highest_seconds
     }
 }
@@ -144,10 +155,9 @@ impl ActionTimes {
     /// Like [`ActionTimes::plan`] for an action done at `node`: at a shelf the
     /// time of the lift is added.
     pub fn plan_at(&mut self, a: &ActionSpec, node: NodeIdx) -> PlannedAction {
-        let lift = self
-            .shelf
-            .as_ref()
-            .map_or(0.0, |s| s.seconds(node, a.action_type.as_str()));
+        let lift = self.shelf.as_ref().map_or(0.0, |s| {
+            s.seconds(node, a.action_id.as_str(), a.action_type.as_str())
+        });
         self.plan_extra(a, lift)
     }
 
@@ -296,20 +306,20 @@ impl ActionQueue {
         })
     }
 
-    /// Does the robot carry a load? From a finished `pick` to the next finished
-    /// `drop`, in queue order (a failed or cancelled one changes nothing).
+    /// Does the robot carry a load? While it has more finished `pick`s than finished
+    /// `drop`s, counted in queue order (a failed or cancelled one changes nothing).
     pub fn carrying(&self) -> bool {
-        let mut load = false;
+        let mut load = 0_usize;
         for i in &self.items {
             if i.status == ActionStatus::Finished {
                 match i.action.action_type.as_str() {
-                    "pick" => load = true,
-                    "drop" => load = false,
+                    "pick" => load += 1,
+                    "drop" => load = load.saturating_sub(1),
                     _ => {}
                 }
             }
         }
-        load
+        load > 0
     }
 
     /// No unfinished action left (finished and failed ones are done).

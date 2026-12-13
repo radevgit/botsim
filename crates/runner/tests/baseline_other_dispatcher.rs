@@ -71,6 +71,7 @@ fn task(purpose: Purpose, from: NodeIdx, edges: Vec<EdgeIdx>, pickup_at: usize) 
         from,
         edges,
         pickup_at,
+        stops: Vec::new(),
     }
 }
 

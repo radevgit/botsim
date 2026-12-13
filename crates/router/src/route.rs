@@ -253,6 +253,42 @@ pub fn in_edges(graph: &Graph, ok: &[bool]) -> Vec<Vec<EdgeIdx>> {
     into
 }
 
+/// The route length from `from` to **every** node (infinite if it cannot be
+/// reached), over the edges of `into` (see [`in_edges`]) with the costs of
+/// [`distances_to`]: one Dijkstra search forwards.
+///
+/// `from` must be a node of the graph, `into` must be the [`in_edges`] of this
+/// graph, and `cost` must have an entry for each edge; else it may panic.
+pub fn distances_from(
+    graph: &Graph,
+    into: &[Vec<EdgeIdx>],
+    cost: &[f64],
+    from: NodeIdx,
+) -> Vec<f64> {
+    let mut out = vec![Vec::new(); graph.nodes.len()];
+    for &e in into.iter().flatten() {
+        out[graph.edges[e].start].push(e);
+    }
+    let mut dist = vec![f64::INFINITY; graph.nodes.len()];
+    let mut heap = BinaryHeap::new();
+    dist[from] = 0.0;
+    heap.push(Reverse((0.0_f64.to_bits(), from)));
+    while let Some(Reverse((bits, node))) = heap.pop() {
+        if f64::from_bits(bits) > dist[node] {
+            continue;
+        }
+        for &e in &out[node] {
+            let end = graph.edges[e].end;
+            let d = dist[node] + cost[e];
+            if d < dist[end] {
+                dist[end] = d;
+                heap.push(Reverse((d.to_bits(), end)));
+            }
+        }
+    }
+    dist
+}
+
 /// The route length from **every** node to `target` (infinite if it cannot be
 /// reached), found with one Dijkstra search backwards from `target`. `into` comes
 /// from [`in_edges`], `cost[e]` is the cost of edge `e` ([`travel_lengths`] or

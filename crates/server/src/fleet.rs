@@ -25,7 +25,7 @@ use botsim_model::robot::{RobotId, RobotNo};
 
 use crate::changes::Changes;
 use crate::cycle::Known;
-use crate::order_builder::Plan;
+use crate::order_builder::{Plan, PlanAction};
 use crate::policy::ActiveRoute;
 
 /// The robots, one array for each use (see the module text).
@@ -124,6 +124,9 @@ pub(crate) struct OrderNotes {
     /// Set while the robot steps aside (a yield): its order ends at the node it
     /// stepped to, and the job goes on from there with a new order.
     pub aside: Option<Aside>,
+    /// On a trip with several totes: the jobs whose totes are not dropped yet (a job
+    /// is counted as done when its drop is). `None`: the order has the one job `job`.
+    pub totes: Option<Vec<Job>>,
 }
 
 /// A step aside in progress (see [`OrderNotes::aside`]): what the job still has to
@@ -132,8 +135,8 @@ pub(crate) struct OrderNotes {
 pub(crate) struct Aside {
     /// The node the robot stepped away from: the one it steps back onto.
     pub back: NodeIdx,
-    /// The stops of the job after that node, as (node, action types), in order.
-    pub rest: Vec<(NodeIdx, Vec<String>)>,
+    /// The stops of the job after that node, as (node, actions), in order.
+    pub rest: Vec<(NodeIdx, Vec<PlanAction>)>,
 }
 
 impl OrderNotes {
@@ -155,7 +158,13 @@ impl OrderNotes {
             cancelling: None,
             extension_refused: false,
             aside: None,
+            totes: None,
         }
+    }
+
+    /// The jobs of the order that are not done yet.
+    pub(crate) fn unfinished(&self) -> Vec<Job> {
+        self.totes.clone().unwrap_or_else(|| vec![self.job])
     }
 
     /// The robot refused an update of the order (S70, e.g. a car-like robot that
@@ -206,6 +215,7 @@ impl Hash for OrderNotes {
             cancelling,
             extension_refused,
             aside,
+            totes,
         } = self;
         job.hash(h);
         // (the purpose is the dispatcher's type, which has no `Hash`)
@@ -227,6 +237,9 @@ impl Hash for OrderNotes {
         }
         if let Some(aside) = aside {
             aside.hash(h);
+        }
+        if let Some(totes) = totes {
+            totes.hash(h);
         }
     }
 }
@@ -360,6 +373,11 @@ impl Tasks {
             order,
             waiting_seconds,
         })
+    }
+
+    /// The seconds `robot` has stood still with its task so far.
+    pub(crate) fn waiting(&self, robot: usize) -> f64 {
+        self.waiting_seconds.get(robot).copied().unwrap_or(0.0)
     }
 
     /// Count `seconds` of standing still for the task of `robot`.

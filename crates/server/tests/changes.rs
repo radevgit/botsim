@@ -316,6 +316,7 @@ impl Dispatcher for Extending {
                     from: a,
                     edges: vec![ab, bc],
                     pickup_at: 0,
+                    stops: Vec::new(),
                 };
                 c.give(0, trip)
             }
@@ -326,6 +327,7 @@ impl Dispatcher for Extending {
                     from: c_,
                     edges: vec![cd, de],
                     pickup_at: 1,
+                    stops: Vec::new(),
                 };
                 c.extend(0, task)
             }

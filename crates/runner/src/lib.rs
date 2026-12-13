@@ -6,6 +6,7 @@
 
 pub use botsim_scenario as scenario;
 pub mod connect;
+pub mod periods;
 pub mod summary;
 pub mod traffic_setup;
 pub mod vda_route;

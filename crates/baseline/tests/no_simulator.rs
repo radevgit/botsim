@@ -387,6 +387,7 @@ impl Dispatcher for ParkThenJob {
                     from: A,
                     edges: edges(0, 2),
                     pickup_at: 0,
+                    stops: Vec::new(),
                 };
                 assert_eq!(c.give(0, task), Answer::Taken);
             }
@@ -397,6 +398,7 @@ impl Dispatcher for ParkThenJob {
                     from: C,
                     edges: edges(2, 4),
                     pickup_at,
+                    stops: Vec::new(),
                 };
                 // the pickup where the update starts would be lost; the job
                 // must fit the route

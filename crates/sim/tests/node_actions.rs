@@ -283,7 +283,7 @@ fn a_pick_at_a_shelf_takes_the_lift_too() {
             .shelf
             .as_ref()
             .unwrap()
-            .seconds(graph().node_idx(node).unwrap(), "pick");
+            .seconds(graph().node_idx(node).unwrap(), "p", "pick");
         assert!(lift > 0.5 && lift < 40.0, "{lift}");
         assert!(close(
             finish_time_with(&order, t),
@@ -304,9 +304,21 @@ fn a_pick_at_a_shelf_takes_the_lift_too() {
 #[test]
 fn the_shelf_height_belongs_to_the_job() {
     let b = graph().node_idx("B").unwrap();
-    let height = |order: &str, action: &str| lifting("B", order).shelf.unwrap().seconds(b, action);
+    let height = |order: &str, action: &str| {
+        lifting("B", order)
+            .shelf
+            .unwrap()
+            .seconds(b, &format!("{action}-3"), action)
+    };
     assert_eq!(height("job-7", "pick"), height("job-7", "pick"));
     assert_eq!(height("job-7", "pick"), height("job-7-r-r", "pick"));
     assert_ne!(height("job-7", "pick"), height("job-8", "pick"));
     assert_ne!(height("job-7", "pick"), height("job-7", "drop"));
+    // in an order with several jobs the action id names the job: its height is the one
+    // it has alone
+    let tote = lifting("B", "job-7")
+        .shelf
+        .unwrap()
+        .seconds(b, "pick-3-8", "pick");
+    assert_eq!(tote, height("job-8", "pick"));
 }

@@ -197,6 +197,33 @@ fn zones_and_a_message_delay_replay() {
     }
 }
 
+#[test]
+fn several_totes_per_trip_replay_and_every_job_is_counted_once() {
+    for policy in BOTH {
+        let run = |trays: &str, name: String| {
+            let file = scenario_file(&name, "ring_jobs.toml", |t| {
+                without_zones(&lasting(&t, 600))
+                    .replace("action_time = 1.0", &format!("{trays}\naction_time = 1.0"))
+                    .replace("rate_per_hour = 60.0", "rate_per_hour = 600.0")
+            });
+            record_and_replay(&file, policy).0
+        };
+        let one = run("", format!("totes-one-{policy:?}"));
+        let three = run("trays = 3", format!("totes-three-{policy:?}"));
+        let j = &three.jobs;
+        let counted = j.done + j.in_progress + j.waiting_for_robot + j.rejected;
+        assert_eq!(counted, j.created, "{policy:?}: {j:?}");
+        assert_eq!(j.rejected, 0, "{policy:?}: {j:?}");
+        assert_eq!(three.collision_count, 0, "{policy:?}");
+        assert!(
+            j.done > one.jobs.done,
+            "{policy:?}: {} jobs with three trays, {} with one",
+            j.done,
+            one.jobs.done
+        );
+    }
+}
+
 /// A door on the first edge of the ring, `width` metres wide.
 fn door(width: f64) -> String {
     let lif = fs::read_to_string(scenarios().join("ring.lif.json")).unwrap();

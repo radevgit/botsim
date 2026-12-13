@@ -22,6 +22,7 @@ use botsim_space::{MapOptions, TypeRef};
 use serde::Serialize;
 
 use crate::connect::{self, Connected, Output};
+use crate::periods::{PeriodSummary, Periods};
 use crate::scenario::{Scenario, ScenarioError};
 use crate::waiting_summary::{WaitingSummary, waiting_summary};
 
@@ -73,6 +74,9 @@ pub struct Summary {
     pub keep_clear: Option<KeepClearSummary>,
     pub jobs: JobsSummary,
     pub metrics: MetricsSummary,
+    /// The figures per period of `[jobs] demand_per_hour`; left out without it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub periods: Vec<PeriodSummary>,
     /// Waiting caused by other robots (U12); left out if no controller runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_for_others: Option<WaitingSummary>,
@@ -302,7 +306,7 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-fn round_micro(x: f64) -> f64 {
+pub(crate) fn round_micro(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
 }
 
@@ -433,6 +437,7 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
         }));
         calls.extend(energy_call(scenario));
     }
+    calls.extend(trays_call(scenario));
     if scenario.conflict_reservation
         && let Some(path) = &scenario.source
     {
@@ -442,6 +447,17 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
         calls.push(Call::NodeNodeConflicts(node_nodes));
     }
     calls
+}
+
+/// The set-up call for robots that carry several totes: `None` if no robot group has
+/// more than one tray, and as [`energy_call`] if the factsheets cannot be read.
+fn trays_call(scenario: &Scenario) -> Option<Call> {
+    let base = scenario.source.as_deref()?.parent()?;
+    let types = scenario.tray_types(base).ok()?;
+    (!types.is_empty()).then(|| Call::Trays {
+        window: scenario.jobs.as_ref().and_then(|j| j.trip_window),
+        types,
+    })
 }
 
 /// The energy rule's set-up call (I1b): the batteries of the robot types, read from the
@@ -493,15 +509,23 @@ fn run_controller<P: TrafficPolicy>(
     let mut created = 0;
     let mut clock = StepClock::default();
     let mut stopped_at_first_deadlock = false;
+    let mut periods = Periods::new(scenario);
+    let start = Millis(world.now_ms());
 
     while world.tick() < ticks {
         // one cycle: new jobs → controller → the world moves
         if let (Some(g), Some(c)) = (generator.as_mut(), controller.as_mut()) {
             let new: Vec<Job> = g.step(Millis(world.now_ms())).into_iter().collect();
             created += new.len();
+            if let Some(p) = periods.as_mut() {
+                p.arrived(world.tick(), &new);
+            }
             clock.time(measure_time, || connect::step(c, &mut world, new));
         }
         world.step();
+        if let (Some(p), Some(c)) = (periods.as_mut(), controller.as_ref()) {
+            p.stepped(world.tick(), || c.pending().count());
+        }
         if scenario.stop_at_first_deadlock && !world.deadlocks().is_empty() {
             stopped_at_first_deadlock = true;
             break;
@@ -611,6 +635,13 @@ fn run_controller<P: TrafficPolicy>(
             duration_seconds: seconds(d.ended_tick.unwrap_or(world.tick()) - d.first_seen_tick, dt),
         })
         .collect();
+    let periods = match (periods, &controller) {
+        (Some(p), Some(c)) => {
+            let end = Millis(world.now_ms());
+            p.finish(c, start, end, world.tick(), world.dt())
+        }
+        _ => Vec::new(),
+    };
     let summary = Summary {
         timing: measure_time.then(|| clock.report()),
         scenario: scenario.name.clone(),
@@ -687,6 +718,7 @@ fn run_controller<P: TrafficPolicy>(
         collisions,
         jobs,
         metrics,
+        periods,
         waiting_for_others: controller.as_ref().map(|_| waiting_summary(&world)),
         seed: scenario.seed,
         duration: scenario.duration,

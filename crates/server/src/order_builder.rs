@@ -18,6 +18,11 @@
 //! the decision node with its actions, as the standard describes; the robot
 //! does not run them again.
 //!
+//! **Trips with several totes** ([`Plan::for_stops`]): a `pick` and a `drop` for
+//! each job, several of them on one node if the jobs share it. Their ids also
+//! name the job, `<type>-<plan node index>-<job id>`, e.g. `drop-7-12`: so they
+//! differ, and the job is known from the action states.
+//!
 //! **Edge orientation** ([`build_order_with`]): for omnidirectional robots each edge
 //! carries the LIF's orientation for the type. Not yet: `maximumSpeed`.
 
@@ -37,14 +42,33 @@ pub const PICK: &str = "pick";
 /// Action type at the drop node.
 pub const DROP: &str = "drop";
 
+/// An action the plan has at a node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PlanAction {
+    /// The action type, e.g. [`PICK`].
+    pub kind: String,
+    /// On a trip with several totes: the job whose tote it is.
+    pub job: Option<u64>,
+}
+
+impl PlanAction {
+    /// The action of a plan with one job.
+    pub fn new(kind: &str) -> PlanAction {
+        PlanAction {
+            kind: kind.to_string(),
+            job: None,
+        }
+    }
+}
+
 /// A whole route: `nodes.len() == edges.len() + 1`.
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct Plan {
     pub nodes: Vec<NodeIdx>,
     pub edges: Vec<EdgeIdx>,
-    /// Action types per node (same length as `nodes`); each runs as a HARD
-    /// action (the robot stands still).
-    pub actions: Vec<Vec<String>>,
+    /// Actions per node (same length as `nodes`); each runs as a HARD action
+    /// (the robot stands still).
+    pub actions: Vec<Vec<PlanAction>>,
 }
 
 impl Plan {
@@ -86,8 +110,36 @@ impl Plan {
         }
         let mut plan = Plan::new(graph, start, edges);
         let drop_at = plan.last();
-        plan.actions[pickup_at].push(PICK.to_string());
-        plan.actions[drop_at].push(DROP.to_string());
+        plan.actions[pickup_at].push(PlanAction::new(PICK));
+        plan.actions[drop_at].push(PlanAction::new(DROP));
+        Some(plan)
+    }
+
+    /// The plan of a trip with several totes along `edges` from `start`: at each
+    /// stop (in route order) after `at` edges, the action of type `kind` for the
+    /// job `job`. `None` if a stop is beyond the route or before the one before it,
+    /// or an edge is not in the graph.
+    pub fn for_stops(
+        graph: &Graph,
+        start: NodeIdx,
+        edges: Vec<EdgeIdx>,
+        stops: &[(usize, &str, u64)],
+    ) -> Option<Plan> {
+        if edges.iter().any(|&e| e >= graph.edges.len()) {
+            return None;
+        }
+        let mut plan = Plan::new(graph, start, edges);
+        let mut before = 0;
+        for &(at, kind, job) in stops {
+            if at < before {
+                return None;
+            }
+            before = at;
+            plan.actions.get_mut(at)?.push(PlanAction {
+                kind: kind.to_string(),
+                job: Some(job),
+            });
+        }
         Some(plan)
     }
 
@@ -191,8 +243,11 @@ pub fn build_order_with(
             actions.push(NodeAction {
                 node: u32::try_from(i - from).ok()?,
                 action: Action {
-                    id: ActionId::new(format!("{t}-{i}")),
-                    kind: ActionType::new(t.as_str()),
+                    id: ActionId::new(match t.job {
+                        Some(job) => format!("{}-{i}-{job}", t.kind),
+                        None => format!("{}-{i}", t.kind),
+                    }),
+                    kind: ActionType::new(t.kind.as_str()),
                     blocking: Blocking::Hard,
                 },
             });

@@ -79,7 +79,7 @@ fn action_nodes(plan: &Plan) -> Vec<(usize, Vec<&str>)> {
         .iter()
         .enumerate()
         .filter(|(_, a)| !a.is_empty())
-        .map(|(i, a)| (i, a.iter().map(String::as_str).collect()))
+        .map(|(i, a)| (i, a.iter().map(|a| a.kind.as_str()).collect()))
         .collect()
 }
 

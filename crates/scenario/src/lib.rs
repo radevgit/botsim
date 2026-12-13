@@ -56,6 +56,8 @@
 //!                                # "on_release" (default) or "on_horizon"
 //! # loaded_speed = 1.5           # optional: top speed (m/s) while carrying a load
 //! # lift_speed = 0.3             # optional: m/s of the fork up its mast, needs [shelves]
+//! # trays = 6                    # optional: totes a robot carries (default 1); a trip
+//! #                              # then takes several jobs of one station
 //! [robot.action_times]           # optional, per action type
 //! pick = 3.0
 //! ```
@@ -69,6 +71,10 @@
 //! ```toml
 //! [jobs]                         # optional: without it no jobs and no controller
 //! rate_per_hour = 60.0           # average new jobs per simulated hour
+//! # demand_per_hour = [0.0, 100.0, 150.0]  # instead: a rate for each period from the
+//! #                               # start of the run, covering `duration`; the summary
+//! #                               # then has figures per period (docs/rules.md §8)
+//! # demand_period = 1800.0        # seconds of one value (default 1800)
 //! nodes = ["A", "C"]             # where jobs start and end (>= 2 different), or
 //! # stations = ["S1", "S2"]       # LIF stations instead (not both); with neither:
 //! #                               # between all the stations of the layout
@@ -79,6 +85,8 @@
 //! # share = 35.0                  # in percent; the shares add up to 100
 //! # from = ["GOODS-IN-1"]         # picked up at one of these, dropped at one of `to`
 //! # to = ["RW00"]                 # (both, or neither: neither draws between `stations`)
+//! # trip_window = 50              # with `trays`: a trip is made of this many of the
+//! #                               # oldest waiting jobs at most (default: of all)
 //! ```
 //!
 //! ```toml
@@ -97,7 +105,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -123,6 +131,10 @@ use vdma_lif::Lif;
 /// How long `pick` and `drop` take if `[robot.action_times]` does not list them
 /// (user decision S30).
 pub const DEFAULT_PICK_DROP_SECONDS: f64 = 5.0;
+
+/// How long one value of `[jobs] demand_per_hour` holds if `demand_period` is not
+/// given: half an hour.
+pub const DEFAULT_DEMAND_PERIOD_SECONDS: f64 = 1800.0;
 
 /// A scenario's `policy`: the traffic rules of a run, who decides which robot may
 /// go.
@@ -543,8 +555,19 @@ impl AreaSpec {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobsConfig {
-    /// Average number of new jobs per simulated hour.
-    pub rate_per_hour: f64,
+    /// Average number of new jobs per simulated hour, the same all run long. Give
+    /// this or `demand_per_hour`.
+    #[serde(default)]
+    pub rate_per_hour: Option<f64>,
+    /// Instead of `rate_per_hour`: the average new jobs per hour in each period of
+    /// `demand_period` seconds, from the start of the run. The list must cover
+    /// `duration`. The summary then has figures per period.
+    #[serde(default)]
+    pub demand_per_hour: Vec<f64>,
+    /// Seconds one value of `demand_per_hour` holds for (default 1800), a whole
+    /// number of time steps.
+    #[serde(default)]
+    pub demand_period: Option<f64>,
     /// Node ids where jobs start and end (at least two different ones).
     #[serde(default)]
     pub nodes: Vec<String>,
@@ -573,6 +596,10 @@ pub struct JobsConfig {
     /// `pickup_stations` or `drop_stations`. Empty: the jobs as before.
     #[serde(default)]
     pub kinds: Vec<JobKindConfig>,
+    /// With robots that have several `trays`: a trip is made of this many of the
+    /// oldest waiting jobs at most. At least 1; default: of all waiting jobs.
+    #[serde(default)]
+    pub trip_window: Option<usize>,
 }
 
 /// One kind of job in `[[jobs.kinds]]`: `share` in percent, `from` and `to` the station
@@ -667,6 +694,11 @@ pub struct RobotGroup {
     /// load. Above 0 and not above `maximumSpeed`. Default: no difference.
     #[serde(default)]
     pub loaded_speed: Option<f64>,
+    /// How many totes a robot carries: with more than one, a trip takes several jobs
+    /// that share a station (see `[jobs] trip_window` and `docs/rules.md` §8). At
+    /// least 1; default 1, one job per trip.
+    #[serde(default)]
+    pub trays: Option<usize>,
     /// How fast (m/s) the fork goes up and down the mast; needs `[shelves]`.
     /// Default: no time for the lift.
     #[serde(default)]
@@ -865,7 +897,10 @@ impl Scenario {
         self.disturbances()?; // checks the values
         self.start_unix_ms()?;
         if let Some(j) = &self.jobs {
-            non_negative("[jobs] rate_per_hour", j.rate_per_hour)?;
+            self.check_demand(j)?;
+            if j.trip_window == Some(0) {
+                return invalid("[jobs] trip_window must be at least 1".into());
+            }
             if !j.nodes.is_empty() && !j.stations.is_empty() {
                 return invalid("[jobs] use nodes or stations, not both".into());
             }
@@ -961,6 +996,9 @@ impl Scenario {
             if let Some(v) = g.loaded_speed {
                 positive(&at("loaded_speed"), v)?;
             }
+            if g.trays == Some(0) {
+                return invalid(at("trays must be at least 1"));
+            }
             for (t, v) in &g.action_times {
                 non_negative(&at(&format!("action_times.{t}")), *v)?;
             }
@@ -1044,16 +1082,85 @@ impl Scenario {
                 route,
             });
         }
-        JobGenerator::mixed(self.seed, &kinds, j.rate_per_hour, self.time_step)
+        let rate = j.rate_per_hour.unwrap_or(0.0);
+        JobGenerator::mixed(self.seed, &kinds, rate, self.time_step)
             .map_err(|e| ScenarioError::Invalid(format!("[jobs] {e}")))
+    }
+
+    /// How many jobs come: a constant `rate_per_hour`, or `demand_per_hour` over the
+    /// whole run.
+    fn check_demand(&self, j: &JobsConfig) -> Result<(), ScenarioError> {
+        match (j.rate_per_hour, j.demand_per_hour.as_slice()) {
+            (Some(rate), []) => {
+                non_negative("[jobs] rate_per_hour", rate)?;
+                if j.demand_period.is_some() {
+                    return invalid("[jobs] demand_period goes with demand_per_hour".into());
+                }
+            }
+            (None, rates @ [_, ..]) => {
+                for &rate in rates {
+                    non_negative("[jobs] demand_per_hour", rate)?;
+                }
+                let period = j.demand_period.unwrap_or(DEFAULT_DEMAND_PERIOD_SECONDS);
+                positive("[jobs] demand_period", period)?;
+                let steps = period / self.time_step;
+                if steps < 0.5 || (steps - steps.round()).abs() > 1e-6 {
+                    return invalid(format!(
+                        "[jobs] demand_period must be a whole number of time steps, got {period} s"
+                    ));
+                }
+                let covered = period * rates.len() as f64;
+                if covered + 1e-6 < self.duration {
+                    return invalid(format!(
+                        "[jobs] demand_per_hour covers {covered} s, the run lasts {} s",
+                        self.duration
+                    ));
+                }
+            }
+            (Some(_), _) => {
+                return invalid("[jobs] use rate_per_hour or demand_per_hour, not both".into());
+            }
+            (None, []) => {
+                return invalid("[jobs] needs rate_per_hour or demand_per_hour".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// With `[jobs] demand_per_hour`: the time steps one value holds for, and the
+    /// values.
+    pub fn demand(&self) -> Option<(NonZeroU64, &[f64])> {
+        let j = self.jobs.as_ref()?;
+        if j.demand_per_hour.is_empty() {
+            return None;
+        }
+        let period = j.demand_period.unwrap_or(DEFAULT_DEMAND_PERIOD_SECONDS);
+        let steps = NonZeroU64::new((period / self.time_step).round() as u64)?;
+        Some((steps, &j.demand_per_hour))
     }
 
     /// The job generator for this scenario's `[jobs]` section (seeded with the
     /// scenario seed), or `None` without that section.
     pub fn job_generator(&self, graph: &Graph) -> Result<Option<JobGenerator>, ScenarioError> {
+        let Some(generator) = self.generator_of_places(graph)? else {
+            return Ok(None);
+        };
+        let Some((period, rates)) = self.demand() else {
+            return Ok(Some(generator));
+        };
+        generator
+            .with_rates(rates, period, self.time_step)
+            .map(Some)
+            .map_err(|e| ScenarioError::Invalid(format!("[jobs] {e}")))
+    }
+
+    /// The generator with the places of `[jobs]`, at its `rate_per_hour` (0 with
+    /// `demand_per_hour`).
+    fn generator_of_places(&self, graph: &Graph) -> Result<Option<JobGenerator>, ScenarioError> {
         let Some(j) = &self.jobs else {
             return Ok(None);
         };
+        let rate = j.rate_per_hour.unwrap_or(0.0);
         let too_few = |e: botsim_sim::jobs::JobError| ScenarioError::Invalid(format!("[jobs] {e}"));
         if !j.kinds.is_empty() {
             return self.job_kinds_generator(graph, j).map(Some);
@@ -1078,7 +1185,7 @@ impl Scenario {
                 &places(&j.pickup_stations)?,
                 &places(&j.drop_stations)?,
                 j.both_directions,
-                j.rate_per_hour,
+                rate,
                 self.time_step,
             )
             .map(Some)
@@ -1110,14 +1217,9 @@ impl Scenario {
                 .iter()
                 .map(|&s| graph.stations[s].interaction_nodes.clone())
                 .collect();
-            return JobGenerator::between_places(
-                self.seed,
-                &places,
-                j.rate_per_hour,
-                self.time_step,
-            )
-            .map(Some)
-            .map_err(too_few);
+            return JobGenerator::between_places(self.seed, &places, rate, self.time_step)
+                .map(Some)
+                .map_err(too_few);
         }
         let mut nodes = Vec::new();
         for id in &j.nodes {
@@ -1126,7 +1228,7 @@ impl Scenario {
                 None => return invalid(format!("[jobs] node \"{id}\" is not in the layout")),
             }
         }
-        JobGenerator::new(self.seed, &nodes, j.rate_per_hour, self.time_step)
+        JobGenerator::new(self.seed, &nodes, rate, self.time_step)
             .map(Some)
             .map_err(too_few)
     }
@@ -1236,6 +1338,8 @@ impl Scenario {
     /// Build the world: read the layout and the factsheets (paths relative to
     /// `base_dir`, normally the scenario file's folder) and place all robots.
     pub fn build_world(&self, base_dir: &Path) -> Result<World, ScenarioError> {
+        // (the controller reads the trays on its own; an error in them is found here)
+        self.tray_types(base_dir)?;
         let lif_path = base_dir.join(&self.lif);
         let lif: Lif = parse_json(&lif_path)?;
         let graph = Graph::from_lif(&lif).map_err(|e| ScenarioError::Input {
@@ -1504,6 +1608,40 @@ impl Scenario {
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
         Ok(world)
+    }
+
+    /// The trays of the robot types that carry more than one tote: the manufacturer
+    /// of the group, the series of its factsheet (in `base_dir`) and the number. Empty
+    /// if no group has more than one. An error if two groups of one type differ.
+    pub fn tray_types(
+        &self,
+        base_dir: &Path,
+    ) -> Result<Vec<(String, String, usize)>, ScenarioError> {
+        if self.robots.iter().all(|g| g.trays.unwrap_or(1) <= 1) {
+            return Ok(Vec::new());
+        }
+        let mut types: Vec<(String, String, usize)> = Vec::new();
+        for (gi, g) in self.robots.iter().enumerate() {
+            let factsheet: Factsheet = parse_json(&base_dir.join(&g.factsheet))?;
+            let series = factsheet.type_specification.series_name.clone();
+            let trays = g.trays.unwrap_or(1);
+            match types
+                .iter()
+                .find(|(m, s, _)| *m == g.manufacturer && *s == series)
+            {
+                Some((_, _, same)) if *same != trays => {
+                    return invalid(format!(
+                        "robot group {}: type {} {series} has another number of trays in another group",
+                        gi + 1,
+                        g.manufacturer
+                    ));
+                }
+                Some(_) => {}
+                None => types.push((g.manufacturer.clone(), series, trays)),
+            }
+        }
+        types.retain(|&(_, _, trays)| trays > 1);
+        Ok(types)
     }
 
     /// The batteries of the robot types, for the energy rule (I1b): one entry for each

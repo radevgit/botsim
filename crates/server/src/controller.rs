@@ -333,6 +333,24 @@ impl<P: TrafficPolicy> Controller<P> {
         self.dispatcher.set_energy(reserve, by_type);
     }
 
+    /// Several totes per trip: how many each robot type carries, by manufacturer and
+    /// series name (a type that is not named carries one), and how many of the oldest
+    /// waiting jobs a trip is made of at most (`None`: all).
+    pub fn set_trays(&mut self, window: Option<usize>, types: &[(String, String, usize)]) {
+        let by_type: Vec<usize> = self
+            .site
+            .type_names
+            .iter()
+            .map(|t| {
+                types
+                    .iter()
+                    .find(|(m, s, _)| *m == t.manufacturer && *s == t.series)
+                    .map_or(1, |(_, _, trays)| *trays)
+            })
+            .collect();
+        self.dispatcher.set_trays(by_type, window);
+    }
+
     /// Trips to a charger started so far.
     pub fn charge_trips(&self) -> usize {
         self.dispatcher.counts().charge_trips
@@ -453,14 +471,32 @@ impl<P: TrafficPolicy> Controller<P> {
         sum.finish()
     }
 
-    /// Number of robots working on a job (a trip to a charger counts, a trip to a
-    /// parking place does not).
+    /// The jobs robots are working on and not yet done, each with the clock at the
+    /// cycle that gave it to the robot.
+    pub fn in_progress(&self) -> impl Iterator<Item = (Job, Millis)> + '_ {
+        self.robots
+            .tasks
+            .orders()
+            .filter(|order| order.purpose == Purpose::Job)
+            .flat_map(|order| {
+                let assigned = order.assigned;
+                order
+                    .unfinished()
+                    .into_iter()
+                    .map(move |job| (job, assigned))
+            })
+    }
+
+    /// Number of jobs the robots are working on (a trip to a charger counts as one,
+    /// a trip to a parking place as none; a trip with several totes as the jobs not
+    /// yet done).
     pub fn busy(&self) -> usize {
         self.robots
             .tasks
             .orders()
             .filter(|order| order.purpose != Purpose::Park)
-            .count()
+            .map(|order| order.totes.as_ref().map_or(1, Vec::len))
+            .sum()
     }
 
     /// One control cycle at the time `now`, with what has arrived since the one

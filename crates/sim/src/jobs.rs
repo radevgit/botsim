@@ -10,8 +10,11 @@
 //!
 //! Jobs are created like events of a Poisson process, approximated per step:
 //! in each tick a job appears with probability `rate × dt`, at most one per tick.
+//! The rate is constant, or changes from period to period
+//! ([`JobGenerator::with_rates`]).
 
 use std::fmt;
+use std::num::NonZeroU64;
 
 use botsim_model::graph::NodeIdx;
 use botsim_model::job::Job;
@@ -132,9 +135,22 @@ pub struct JobGenerator {
     /// With [`JobGenerator::mixed`]: the kinds of job, each with the upper end of its
     /// share as a fraction (the last one is 1); `None` otherwise.
     mix: Option<Vec<(f64, Drawn)>>,
-    /// Probability of a new job in one step.
+    /// Probability of a new job in one step, without a `schedule`.
     p_step: f64,
+    /// With [`JobGenerator::with_rates`]: the probability per period instead.
+    schedule: Option<Schedule>,
+    /// Calls of [`JobGenerator::step`] so far.
+    steps: u64,
     next_id: u64,
+}
+
+/// A rate that changes with time.
+#[derive(Debug, Clone)]
+struct Schedule {
+    /// Steps in one period.
+    period: NonZeroU64,
+    /// Probability of a new job in one step, for each period.
+    p_step: Vec<f64>,
 }
 
 impl JobGenerator {
@@ -178,6 +194,8 @@ impl JobGenerator {
             drops: None,
             mix: None,
             p_step: per_step(rate_per_hour, dt)?,
+            schedule: None,
+            steps: 0,
             next_id: 1,
         })
     }
@@ -214,6 +232,8 @@ impl JobGenerator {
             drops: Some((drops, both_directions)),
             mix: None,
             p_step: per_step(rate_per_hour, dt)?,
+            schedule: None,
+            steps: 0,
             next_id: 1,
         })
     }
@@ -263,14 +283,44 @@ impl JobGenerator {
             drops: None,
             mix: Some(mix),
             p_step: per_step(rate_per_hour, dt)?,
+            schedule: None,
+            steps: 0,
             next_id: 1,
         })
+    }
+
+    /// The rate changes with time instead: `rates_per_hour[k]` in the `k`-th period
+    /// of `period` calls of [`JobGenerator::step`] (steps of `dt` seconds), and no
+    /// jobs after the last one. The rate the generator was made with is not used
+    /// then. One random number is drawn per step, as with a constant rate, so the
+    /// same rate in every period gives the same jobs as that constant rate.
+    pub fn with_rates(
+        mut self,
+        rates_per_hour: &[f64],
+        period: NonZeroU64,
+        dt: f64,
+    ) -> Result<JobGenerator, JobError> {
+        let p_step = rates_per_hour
+            .iter()
+            .map(|&rate| per_step(rate, dt))
+            .collect::<Result<_, _>>()?;
+        self.schedule = Some(Schedule { period, p_step });
+        Ok(self)
     }
 
     /// Call once per step, with the time of the step: a new job (which appeared
     /// at `now`), or none.
     pub fn step(&mut self, now: Millis) -> Option<Job> {
-        if self.rng.next_f64() >= self.p_step {
+        let p_step = match &self.schedule {
+            None => self.p_step,
+            Some(s) => usize::try_from(self.steps / s.period)
+                .ok()
+                .and_then(|k| s.p_step.get(k))
+                .copied()
+                .unwrap_or(0.0),
+        };
+        self.steps += 1;
+        if self.rng.next_f64() >= p_step {
             return None;
         }
         if let Some(mix) = &self.mix {
