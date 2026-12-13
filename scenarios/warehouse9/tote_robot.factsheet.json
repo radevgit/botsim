@@ -1,0 +1,40 @@
+{
+    "headerId": 1,
+    "timestamp": "2026-12-12T10:00:00.000Z",
+    "version": "3.0.1",
+    "manufacturer": "ACME",
+    "serialNumber": "A-001",
+    "typeSpecification": {
+        "seriesName": "T6",
+        "mobileRobotKinematics": "DIFFERENTIAL",
+        "mobileRobotClass": "CARRIER",
+        "maximumLoadMass": 180.0,
+        "localizationTypes": ["NATURAL"],
+        "navigationTypes": ["VIRTUAL_LINE_GUIDED"]
+    },
+    "physicalParameters": {
+        "minimumSpeed": 0.1,
+        "maximumSpeed": 1.8,
+        "maximumAngularSpeed": 1.0,
+        "maximumAcceleration": 0.6,
+        "maximumDeceleration": 0.9,
+        "minimumHeight": 4.36,
+        "maximumHeight": 4.36,
+        "width": 1.0,
+        "length": 1.6
+    },
+    "protocolLimits": {
+        "maximumStringLengths": {},
+        "maximumArrayLengths": {},
+        "timing": {
+            "minimumOrderInterval": 1.0,
+            "minimumStateInterval": 0.5
+        }
+    },
+    "protocolFeatures": {
+        "optionalParameters": [],
+        "mobileRobotActions": []
+    },
+    "mobileRobotGeometry": {},
+    "loadSpecification": {}
+}
