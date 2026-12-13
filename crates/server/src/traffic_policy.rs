@@ -241,42 +241,6 @@ const YIELD_HORIZON: usize = 2;
 /// that drives into a dead-end stop (a station on a spur) and the robot that must
 /// leave it through the same junction cannot swap places there, whatever the
 /// clearance. The zone is the same for every robot type. Before any route is taken.
-/// The spur of a dead-end `place`: the nodes from it up to the first junction (a node with
-/// more than two neighbours) that are not that junction, and the edges that touch them,
-/// both ways. `None` for an unknown place.
-fn spur(graph: &Graph, place: &str) -> Option<(Vec<String>, Vec<String>)> {
-    let neighbours = |n: NodeIdx| -> BTreeSet<NodeIdx> {
-        graph
-            .edges
-            .iter()
-            .filter_map(|e| match (e.start == n, e.end == n) {
-                (true, _) => Some(e.end),
-                (_, true) => Some(e.start),
-                _ => None,
-            })
-            .collect()
-    };
-    let start = graph.nodes.iter().position(|n| n.id == place)?;
-    let mut spur = vec![start];
-    let mut next = 0;
-    while let Some(&n) = spur.get(next) {
-        next += 1;
-        for m in neighbours(n) {
-            if !spur.contains(&m) && neighbours(m).len() <= 2 {
-                spur.push(m);
-            }
-        }
-    }
-    let nodes = spur.iter().map(|&n| graph.nodes[n].id.clone()).collect();
-    let edges = graph
-        .edges
-        .iter()
-        .filter(|e| spur.contains(&e.start) || spur.contains(&e.end))
-        .map(|e| e.id.clone())
-        .collect();
-    Some((nodes, edges))
-}
-
 fn add_stub_zones(
     module: &mut Module,
     lif: &Lif,
@@ -289,7 +253,7 @@ fn add_stub_zones(
     for stub in botsim_check::exit_block::stubs(lif, types, map) {
         // (only the spur itself: the conflicts the checker adds are kept off by the normal
         // rules, so a robot that passes them is not held by the zone)
-        let Some((nodes, edges)) = spur(&graph, &stub.place) else {
+        let Some((nodes, edges)) = botsim_check::exit_block::spur(&graph, &stub.place) else {
             continue;
         };
         let pieces: BTreeSet<Piece> = nodes

@@ -17,12 +17,16 @@
 //!   on is not stuck there.
 //!
 //! It tells which layouts carry the risk of that deadlock; it cannot say whether a
-//! controller ever lets a robot wait there.
+//! controller ever lets a robot wait there. botsim's own traffic rules
+//! (`policy = "traffic"`) are known: while a robot is on a [`spur`], a robot whose
+//! route enters it is not released onto it or onto the junction in front of it
+//! (that is the waiting robot of this check), so for a scenario that uses them a
+//! blocking node there is only information.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 
-use botsim_model::graph::Graph;
+use botsim_model::graph::{Graph, NodeIdx};
 use botsim_space::{Sweep, standing_body, sweep};
 use vdma_lif::{Layout, Lif};
 
@@ -460,7 +464,11 @@ pub fn stubs(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Stub> {
                 let nodes = way_conflicts(&conflicts, &way, &edges, place);
                 let (node_ids, edge_ids) = by_place.entry(g.nodes[place].id.clone()).or_default();
                 node_ids.insert(g.nodes[place].id.clone());
-                node_ids.extend(way.iter().chain(nodes.iter()).map(|&n| g.nodes[n].id.clone()));
+                node_ids.extend(
+                    way.iter()
+                        .chain(nodes.iter())
+                        .map(|&n| g.nodes[n].id.clone()),
+                );
                 edge_ids.extend(edges.iter().map(|&e| g.edges[e].id.clone()));
             }
         }
@@ -475,30 +483,138 @@ pub fn stubs(lif: &Lif, types: &[TypeRef], map: &ConflictMap) -> Vec<Stub> {
         .collect()
 }
 
+/// The spur of a dead-end `place`: the nodes from it up to the first junction (a node with
+/// more than two neighbours) that are not that junction, and the edges that touch them,
+/// both ways. `None` for an unknown place. botsim's traffic rules hold one for the robot
+/// that is on it.
+pub fn spur(graph: &Graph, place: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let neighbours = |n: NodeIdx| -> BTreeSet<NodeIdx> {
+        graph
+            .edges
+            .iter()
+            .filter_map(|e| match (e.start == n, e.end == n) {
+                (true, _) => Some(e.end),
+                (_, true) => Some(e.start),
+                _ => None,
+            })
+            .collect()
+    };
+    let start = graph.nodes.iter().position(|n| n.id == place)?;
+    let mut spur = vec![start];
+    let mut next = 0;
+    while let Some(&n) = spur.get(next) {
+        next += 1;
+        for m in neighbours(n) {
+            if !spur.contains(&m) && neighbours(m).len() <= 2 {
+                spur.push(m);
+            }
+        }
+    }
+    let nodes = spur.iter().map(|&n| graph.nodes[n].id.clone()).collect();
+    let edges = graph
+        .edges
+        .iter()
+        .filter(|e| spur.contains(&e.start) || spur.contains(&e.end))
+        .map(|e| e.id.clone())
+        .collect();
+    Some((nodes, edges))
+}
+
+/// The nodes the traffic rules keep other robots off while a robot is on the spur of
+/// `place`: the spur, and the junction nodes in front of it.
+fn held_nodes(graph: &Graph, place: &str) -> HashSet<String> {
+    let Some((nodes, edges)) = spur(graph, place) else {
+        return HashSet::new();
+    };
+    let edges: HashSet<String> = edges.into_iter().collect();
+    graph
+        .edges
+        .iter()
+        .filter(|e| edges.contains(&e.id))
+        .flat_map(|e| [e.start, e.end])
+        .map(|n| graph.nodes[n].id.clone())
+        .chain(nodes)
+        .collect()
+}
+
+/// Divide `cases` by what botsim's traffic rules do about them: first the blocking nodes
+/// they keep a robot off (see [`held_nodes`], only for a place that is a stub), then the
+/// others.
+fn split_held(
+    lif: &Lif,
+    types: &[TypeRef],
+    map: &ConflictMap,
+    cases: Vec<Case>,
+) -> (Vec<Case>, Vec<Case>) {
+    let Ok(graph) = Graph::from_lif(lif) else {
+        return (Vec::new(), cases);
+    };
+    let locked: HashSet<String> = stubs(lif, types, map)
+        .into_iter()
+        .map(|s| s.place)
+        .collect();
+    let (mut held, mut open) = (Vec::new(), Vec::new());
+    for c in cases {
+        let kept_off = if locked.contains(&c.place) {
+            held_nodes(&graph, &c.place)
+        } else {
+            HashSet::new()
+        };
+        let (inside, outside): (Vec<Blocker>, Vec<Blocker>) = c
+            .blockers
+            .iter()
+            .cloned()
+            .partition(|b| kept_off.contains(&b.node));
+        if !inside.is_empty() {
+            held.push(Case {
+                blockers: inside,
+                ..c.clone()
+            });
+        }
+        if !outside.is_empty() {
+            open.push(Case {
+                blockers: outside,
+                ..c
+            });
+        }
+    }
+    (held, open)
+}
+
 /// One finding per layout and pair of types: the places a waiting robot can block. An
 /// error if one of the places is a waiting bay (`waiting`: the `wait_nodes` of the
 /// scenario) or a stall (a station of type parking or charger); otherwise a warning.
+/// With `traffic` (the scenario uses botsim's traffic rules) the cases those rules
+/// prevent are a finding of their own, information only.
 pub fn check(
     lif: &Lif,
     types: &[TypeRef],
     map: &ConflictMap,
     waiting: &HashSet<String>,
+    traffic: bool,
 ) -> Vec<Finding> {
     let all = cases(lif, types, map);
+    let (held, open) = if traffic {
+        split_held(lif, types, map, all)
+    } else {
+        (Vec::new(), all)
+    };
     let labels: HashMap<String, String> = place_conflict::place_labels(lif, waiting)
         .into_iter()
         .collect();
-    let mut pairs: Vec<(&str, &str)> = Vec::new();
-    for c in &all {
-        let pair = (c.type_place.as_str(), c.type_wait.as_str());
-        if !pairs.contains(&pair) {
-            pairs.push(pair);
-        }
-    }
     let mut out = Vec::new();
-    for pair in pairs {
-        for layout in lif.origins.iter().flat_map(|o| &o.layouts) {
-            report(layout, pair, &all, &labels, &mut out);
+    for (cases, held) in [(&open, false), (&held, true)] {
+        let mut pairs: Vec<(&str, &str)> = Vec::new();
+        for c in cases {
+            let pair = (c.type_place.as_str(), c.type_wait.as_str());
+            if !pairs.contains(&pair) {
+                pairs.push(pair);
+            }
+        }
+        for pair in pairs {
+            for layout in lif.origins.iter().flat_map(|o| &o.layouts) {
+                report(layout, pair, cases, held, &labels, &mut out);
+            }
         }
     }
     out
@@ -508,6 +624,7 @@ fn report(
     layout: &Layout,
     pair: (&str, &str),
     all: &[Case],
+    held: bool,
     labels: &HashMap<String, String>,
     out: &mut Vec<Finding>,
 ) {
@@ -566,14 +683,23 @@ fn report(
         }
     }
     let stall = mine.iter().any(|(c, _)| labels.contains_key(&c.place));
-    let level = if stall { Level::Error } else { Level::Warning };
+    let level = match (held, stall) {
+        (true, _) => Level::Info,
+        (false, true) => Level::Error,
+        (false, false) => Level::Warning,
+    };
+    let outcome = if held {
+        "the traffic rules of the scenario keep the waiting robot off that node, so this is information only"
+    } else {
+        "then neither can move"
+    };
     let idx = LayoutIndex::new(layout);
     out.push(
         Finding::new(
             level,
             CHECK,
             format!(
-                "{} place(s) whose only way out a waiting robot can block ({count} (place, node) case(s)): a robot of {} on the place and one of {} waiting for it, then neither can move; places: {}; first: {name} blocked from {named}{more}, way out {} to {} ({} node(s))",
+                "{} place(s) whose only way out a waiting robot can block ({count} (place, node) case(s)): a robot of {} on the place and one of {} waiting for it, {outcome}; places: {}; first: {name} blocked from {named}{more}, way out {} to {} ({} node(s))",
                 mine.len(),
                 pair.0,
                 pair.1,
@@ -678,7 +804,7 @@ mod tests {
         // far down the way: in it, but a robot there is not waiting for the place
         assert!(!blocker("N0051").expect("N0051").waiting);
 
-        let f = check(&lif, &types, &map, &HashSet::new());
+        let f = check(&lif, &types, &map, &HashSet::new(), false);
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].level, Level::Warning);
         assert!(f[0].ids.contains(&"N0053".to_string()) && f[0].ids.contains(&"N0049".to_string()));
@@ -689,7 +815,7 @@ mod tests {
 
         // the same place as a waiting bay: an error, and the bay is named in the places
         let bay: HashSet<String> = ["N0053".to_string()].into_iter().collect();
-        let f = check(&lif, &types, &map, &bay);
+        let f = check(&lif, &types, &map, &bay, false);
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].level, Level::Error);
         assert!(
@@ -697,6 +823,66 @@ mod tests {
             "{}",
             f[0].text
         );
+
+        // the traffic rules keep a robot off the junction N0052 only: the queue node
+        // further back stays an error
+        let f = check(&lif, &types, &map, &bay, true);
+        assert!(
+            f.iter()
+                .any(|f| f.level == Level::Error && f.ids.contains(&"N0049".to_string())),
+            "{f:?}"
+        );
+    }
+
+    #[test]
+    fn a_blocking_junction_is_information_under_the_traffic_rules() {
+        // a road A - B - C and a two-way spur from B up to the station on P
+        let (mut lif, types) = d001();
+        let l = &mut lif.origins[0].layouts[0];
+        let node = l.nodes[0].clone();
+        l.nodes = [
+            ("A", 0.0, 0.0),
+            ("B", 1.0, 0.0),
+            ("C", 2.0, 0.0),
+            ("P", 1.0, 1.0),
+        ]
+        .iter()
+        .map(|&(id, x, y)| {
+            let mut n = node.clone();
+            n.node_id = id.into();
+            (n.node_position.x, n.node_position.y) = (x, y);
+            n
+        })
+        .collect();
+        let edge = l
+            .edges
+            .iter()
+            .find(|e| e.edge_id == "N0048-N0049")
+            .expect("edge")
+            .clone();
+        l.edges = [("A", "B"), ("B", "C"), ("B", "P"), ("P", "B")]
+            .iter()
+            .map(|&(a, b)| {
+                let mut e = edge.clone();
+                e.edge_id = format!("{a}-{b}");
+                e.start_node_id = a.into();
+                e.end_node_id = b.into();
+                e
+            })
+            .collect();
+        l.stations.as_mut().expect("stations")[0].interaction_node_ids = vec!["P".into()];
+        let map = compute(&lif, &types, &MapOptions::default()).expect("map");
+        let bay: HashSet<String> = ["P".to_string()].into_iter().collect();
+
+        let f = check(&lif, &types, &map, &bay, false);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].level, Level::Error);
+        assert!(f[0].ids.contains(&"B".to_string()), "{f:?}");
+
+        let f = check(&lif, &types, &map, &bay, true);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].level, Level::Info);
+        assert!(f[0].ids.contains(&"B".to_string()), "{f:?}");
     }
 
     #[test]

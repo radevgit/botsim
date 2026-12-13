@@ -175,8 +175,22 @@ pub fn run_layout(
     let none = std::collections::HashMap::new();
     let no_bays = std::collections::HashSet::new();
     // no scenario: the safety stop has its default (on)
-    let (findings, conflict_map) = run_checks(lif, fleet, geometry, &none, &no_bays, true, options);
+    // no scenario: whose traffic rules drive the layout is not known
+    let rules = Rules {
+        safety_stop: true,
+        traffic: false,
+    };
+    let (findings, conflict_map) =
+        run_checks(lif, fleet, geometry, &none, &no_bays, rules, options);
     Report::new(findings, conflict_map)
+}
+
+/// What a run of the scenario does, where a check depends on it.
+#[derive(Clone, Copy)]
+struct Rules {
+    safety_stop: bool,
+    /// The scenario uses botsim's traffic rules (`policy = "traffic"`).
+    traffic: bool,
 }
 
 fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<conflict::ConflictMap>) {
@@ -205,7 +219,10 @@ fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<confli
         inputs.geometry.as_ref(),
         &robots,
         &waiting,
-        inputs.scenario.safety_stop,
+        Rules {
+            safety_stop: inputs.scenario.safety_stop,
+            traffic: inputs.scenario.policy == botsim_scenario::Policy::Traffic,
+        },
         options,
     );
     out.extend(start::check(inputs));
@@ -227,7 +244,7 @@ fn run_checks(
     geometry: Option<&botsim_record::GeometryFile>,
     robots: &std::collections::HashMap<String, usize>,
     waiting: &std::collections::HashSet<String>,
-    safety_stop: bool,
+    rules: Rules,
     options: &Options,
 ) -> (Vec<Finding>, Option<conflict::ConflictMap>) {
     let fleet_types: Vec<String> = fleet.iter().map(|f| f.type_name()).collect();
@@ -262,12 +279,12 @@ fn run_checks(
     };
     if let Some(m) = &map {
         out.extend(conflict::findings(lif, m));
-        out.extend(exit_block::check(lif, &types, m, waiting));
+        out.extend(exit_block::check(lif, &types, m, waiting, rules.traffic));
         // the place check takes the map the simulator's release uses: with the
         // protective field when the scenario has the safety stop (its default)
         let mut place_options = options.map_options();
-        place_options.protective_field = safety_stop;
-        let place_map = if safety_stop {
+        place_options.protective_field = rules.safety_stop;
+        let place_map = if rules.safety_stop {
             conflict::compute(lif, &types, &place_options)
         } else {
             None
