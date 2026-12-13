@@ -2,8 +2,10 @@
 //! and robot type.
 
 use botsim_dispatcher::ChargePolicy;
+use botsim_link::ids::ActionId;
 use botsim_link::instant::InstantKind;
 use botsim_link::message::{FromRobot, ToRobotBody};
+use botsim_link::state::{ActionState, ActionStatus};
 use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::spec::{Kinematics, Shape};
 use botsim_model::waiting::{HeldBack, WaitReason};
@@ -592,4 +594,62 @@ fn a_robot_on_the_mouth_of_a_stub_steps_aside_for_the_one_in_it() {
     cycle(&mut ctl, 1, &standing, []);
     let out = cycle(&mut ctl, 1300, &standing, []);
     assert_eq!(cancelled(&out), [1], "tick 1300: {:?}", out.messages);
+}
+
+/// The stub of the test above, but the way past M goes one way, M → F → Z → M, and the
+/// robot that leaves the stub (R-1) takes it. R-2 on M has to step aside for it. With
+/// `side` there is also the node G beside M, which no route passes. Returns the node R-2
+/// is sent to step to, `None` if it is left where it is.
+fn step_aside_from_a_one_way_road(side: bool) -> Option<&'static str> {
+    let mut nodes = vec![
+        ("P", 0.0, 0.0),
+        ("M", 10.0, 0.0),
+        ("F", 20.0, 0.0),
+        ("Z", 20.0, 10.0),
+    ];
+    let mut edges = vec![("P", "M"), ("M", "P"), ("M", "F"), ("F", "Z"), ("Z", "M")];
+    if side {
+        nodes.push(("G", 10.0, -10.0));
+        edges.extend([("M", "G"), ("G", "M")]);
+    }
+    let layout = with_station(lif(&nodes, &edges), "P", "parking");
+    let g = Graph::from_lif(&layout).unwrap();
+    let [p, m, z] = ["P", "M", "Z"].map(|id| g.node_idx(id).unwrap());
+    let adapter = TrafficAdapter::new(&layout, &[x1()], &MapOptions::default()).unwrap();
+    let mut ctl = Controller::with_policy(&config(g.clone()), adapter);
+
+    let idle = [
+        report(&g, 0, "", &[p], 0, false),
+        report(&g, 1, "", &[m], 0, false),
+    ];
+    cycle(&mut ctl, 0, &idle, [job(1, p, z), job(2, p, p)]);
+    let mut standing = [
+        report(&g, 0, "job-1", &[p], 0, false),
+        report(&g, 1, "job-2", &[m], 0, false),
+    ];
+    cycle(&mut ctl, 1, &standing, []);
+    let out = cycle(&mut ctl, 1300, &standing, []);
+    if cancelled(&out).is_empty() {
+        return None;
+    }
+    assert_eq!(cancelled(&out), [1], "tick 1300: {:?}", out.messages);
+    standing[1].state.instant_actions = vec![ActionState {
+        id: ActionId::new("cancel-job-2"),
+        kind: None,
+        status: ActionStatus::Finished,
+    }];
+    let out = cycle(&mut ctl, 1301, &standing, []);
+    let given = orders(&out);
+    let (_, _, released) = given.iter().find(|(robot, ..)| *robot == 1).unwrap();
+    let to = *released.last().unwrap();
+    ["F", "G", "M", "P"]
+        .into_iter()
+        .find(|id| g.node_idx(id) == Some(to))
+}
+
+#[test]
+fn a_robot_does_not_step_aside_onto_the_road_of_a_robot_waiting_to_pass_it() {
+    // F is where R-1 goes next: from there R-2 would wait for R-1, which waits for it
+    assert_eq!(step_aside_from_a_one_way_road(false), None);
+    assert_eq!(step_aside_from_a_one_way_road(true), Some("G"));
 }

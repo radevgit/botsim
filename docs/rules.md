@@ -1211,7 +1211,7 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   mouth of a stub, while another robot needs to pass it, steps to a free node nearby
   that the rest of its route does not pass, and comes back when the way is clear; with no
   such node it waits where it is. Neither that node nor one on the way to it may be one
-  another robot keeps: a node it holds and stands on, or a dead end it holds. The order is cancelled first and sent again
+  another robot keeps: a node it holds and stands on, or a dead end it holds. Nor is the node one on the road ahead of a robot that waits to pass (its next node beyond what is released to it is the one the stepping robot stands on): from there the stepping robot would wait for the one that waits for it. The order is cancelled first and sent again
   with the step, and the job stays with the robot. (3) **Junction zone:** a junction
   (two nodes sharing at least two exits, each of which conflicts with the other's
   exits) is derived from the conflict map and the graph, and only one robot at a time

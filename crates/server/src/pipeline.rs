@@ -499,10 +499,22 @@ fn carry_on_robot<P: TrafficPolicy>(
                     h != i && keeps(&reads.site.graph, n, holder_at)
                 })
             };
+            // the roads of the robots that wait to pass here: the next node beyond
+            // what is released to them is the one this robot stands on
+            let here = plan.nodes.get(at);
+            let waited_road: std::collections::HashSet<NodeIdx> = (0..reads.fixed.len())
+                .filter(|&h| h != i)
+                .filter_map(|h| writes.tasks.get(h))
+                .filter_map(|(r, _)| r.route.nodes.get(r.released_through + 1..))
+                .filter(|ahead| ahead.first() == here)
+                .flatten()
+                .copied()
+                .collect();
             if let Some((stepped, aside)) = step_aside(
                 &reads.site.graph,
                 &stalls,
                 &transit,
+                &waited_road,
                 &taken,
                 writes.lifts,
                 writes.doors,
@@ -1544,7 +1556,8 @@ fn keeps(graph: &Graph, node: NodeIdx, holder_at: Option<NodeIdx>) -> bool {
 
 /// The plan of a step aside (a yield) of robot `robot`, which stands on node `at` of
 /// `plan`, the node it was released to: its route goes to a free neighbour of that node
-/// (one that the plan does not pass, that `stalls` and `transit` do not hold, and that
+/// (one that the plan does not pass, that `stalls` and `transit` do not hold, that is
+/// not on the road of a robot waiting to pass, `waited_road`, and that
 /// is reached over no node another robot keeps, as `taken` says), and
 /// ends there. What the job still does is kept in the [`Aside`] (see
 /// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot or the
@@ -1554,6 +1567,7 @@ fn step_aside(
     graph: &Graph,
     stalls: &std::collections::HashSet<NodeIdx>,
     transit: &std::collections::HashSet<NodeIdx>,
+    waited_road: &std::collections::HashSet<NodeIdx>,
     taken: &dyn Fn(NodeIdx) -> bool,
     lifts: &LiftDesk,
     doors: &DoorDesk,
@@ -1606,6 +1620,11 @@ fn step_aside(
     let ahead = plan.nodes.get(at + 1..)?;
     for x in candidates {
         if ahead.contains(&x) || stalls.contains(&x) || transit.contains(&x) || near_stall(x) {
+            continue;
+        }
+        // on the road of a robot that waits to pass, this robot would end up waiting
+        // for the one that waits for it
+        if waited_road.contains(&x) {
             continue;
         }
         let blocked = blocked_for_target(stalls, transit, x);
@@ -1892,6 +1911,7 @@ mod tests {
         let none = std::collections::HashSet::new();
         let (stepped, _) = step_aside(
             g,
+            &none,
             &none,
             &none,
             &|n| held.contains(&n),
