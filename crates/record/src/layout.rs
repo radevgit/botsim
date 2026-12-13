@@ -29,7 +29,15 @@ pub struct LayoutLine {
     /// recorded; a recording made before the field has none, so it shows no zones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub areas: Vec<AreaRecord>,
+    /// The time of tick 0 as milliseconds since the Unix epoch (the scenario's
+    /// `start_time`), for a viewer to show the time of day; `None` for a recording made
+    /// before the field, whose clock counts from zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_unix_ms: Option<i64>,
 }
+
+/// Seconds in a day.
+const DAY_SECONDS: f64 = 86_400.0;
 
 /// An area of the scenario (Z1, see `botsim_model::area::Area`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -217,6 +225,40 @@ impl LayoutLine {
             geometry: Vec::new(),
             robots: Vec::new(),
             areas: Vec::new(),
+            start_unix_ms: None,
+        }
+    }
+
+    /// The same line with the time of tick 0.
+    pub fn with_start(mut self, start_unix_ms: i64) -> LayoutLine {
+        self.start_unix_ms = Some(start_unix_ms);
+        self
+    }
+
+    /// The seconds since midnight (UTC) at which the run started, if the line says.
+    fn start_of_day(&self) -> Option<f64> {
+        self.start_unix_ms
+            .map(|ms| ms.rem_euclid(86_400_000) as f64 / 1000.0)
+    }
+
+    /// What a clock shows `seconds` after the start of the run: the time of day (UTC, in
+    /// seconds since midnight, starting again each midnight) if the line says when the run
+    /// started, else `seconds`. A negative or non-finite time is returned as it is.
+    pub fn clock_seconds(&self, seconds: f64) -> f64 {
+        match self.start_of_day() {
+            Some(start) if seconds.is_finite() && seconds >= 0.0 => {
+                (start + seconds).rem_euclid(DAY_SECONDS)
+            }
+            _ => seconds,
+        }
+    }
+
+    /// The seconds after the start of the run at which the clock first shows `clock`
+    /// (the other way round from [`LayoutLine::clock_seconds`], within the first day).
+    pub fn run_seconds(&self, clock: f64) -> f64 {
+        match self.start_of_day() {
+            Some(start) => (clock - start).rem_euclid(DAY_SECONDS),
+            None => clock,
         }
     }
 

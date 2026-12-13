@@ -69,6 +69,7 @@ fn a_charging_robot_is_counted_as_charging_and_not_as_idle() {
             geometry: vec![],
             robots: vec![],
             areas: Vec::new(),
+            start_unix_ms: None,
         },
         snapshots: vec![snapshot(
             0.0,
@@ -96,6 +97,7 @@ fn an_idle_robot_that_is_not_charging_is_not_counted_as_charging() {
             geometry: vec![],
             robots: vec![],
             areas: Vec::new(),
+            start_unix_ms: None,
         },
         snapshots: vec![snapshot(0.0, vec![robot("ACME/R-0", StatusRecord::Idle)])],
     };

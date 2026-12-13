@@ -53,6 +53,7 @@ fn file(snapshot: &SnapshotLine) -> String {
         geometry: vec![],
         robots: vec![],
         areas: Vec::new(),
+        start_unix_ms: None,
     };
     format!(
         "{}\n{}\n",

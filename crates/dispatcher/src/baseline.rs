@@ -4,7 +4,8 @@
 //! Each [`dispatch`](Dispatcher::dispatch) goes in this order:
 //! 1. **Chargers** (only with [`set_charging`](Dispatcher::set_charging)): the free
 //!    robots below the low limit go to free chargers, the pair of a robot and a
-//!    charger with the shortest route first. A charger is free if no robot holds it
+//!    charger with the shortest route first. In the hours of a charging break the
+//!    robots below its limit go to the chargers still free after that. A charger is free if no robot holds it
 //!    and none is on its way there. A free robot below the low limit takes no job,
 //!    whether or not it got a charger: with none free it waits where it stands. A
 //!    robot on a job finishes it first. A robot at 0 % that does not stand on a
@@ -35,8 +36,8 @@ use botsim_router::route::{Arrival, Mover, distances_to, distances_to_any};
 
 use crate::trip::{Trip, TripRules, plan_trip};
 use crate::{
-    Answer, Blocked, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear, Purpose, Robot,
-    Site, Stop, Task, TypeEnergy, Work,
+    Answer, Blocked, ChargeBreak, ChargePolicy, Control, Counts, Cycle, Dispatcher, KeepClear,
+    Purpose, Robot, Site, Stop, Task, TypeEnergy, Work,
 };
 
 /// What the dispatcher remembers of a robot.
@@ -75,6 +76,8 @@ pub struct BaselineDispatcher {
     unserviceable: BTreeSet<(u64, usize)>,
     /// Sending robots to chargers; `None` (default) is off.
     charge_policy: Option<ChargePolicy>,
+    /// The daily charging break; `None` (default): there is none.
+    charge_break: Option<ChargeBreak>,
     /// The nodes of the stations of type `charger`.
     charger_nodes: Vec<NodeIdx>,
     /// Charger node → the robot that is on its way there.
@@ -172,6 +175,9 @@ enum Gate {
     Fallback,
 }
 
+/// Milliseconds of a day, for the hours of the charging break.
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// A refusal is kept for this many cycles (I1); then the robot tries its chargers again.
 const REFUSAL_CYCLES: u64 = 3;
 
@@ -223,10 +229,25 @@ impl BaselineDispatcher {
             }
         }
         free.retain(|&(i, _)| robots[i].charge >= policy.low);
+        // the charging break: after the low robots, free chargers go to the robots
+        // below its limit, waiting jobs or not; those that get none stay free
+        if let Some(b) = self.charge_break
+            && (b.from_ms..b.to_ms).contains(&cycle.now.0.rem_euclid(DAY_MS))
+        {
+            let list: Vec<usize> = free
+                .iter()
+                .map(|&(i, _)| i)
+                .filter(|&i| robots[i].charge < b.below)
+                .collect();
+            if !list.is_empty() {
+                self.charger_trips(site, robots, cycle, free, control, Some(&list));
+            }
+        }
     }
 
     /// Send robots of `free` to the nearest free charger that takes them: the robots
-    /// below the low limit, or with `only`, the listed robots (the energy rule, I1b).
+    /// below the low limit, or with `only`, the listed robots (the energy rule, I1b,
+    /// and the charging break).
     /// Those sent leave `free`. Returns how many were sent.
     fn charger_trips(
         &mut self,
@@ -1035,6 +1056,10 @@ impl Dispatcher for BaselineDispatcher {
         self.charger_nodes.len()
     }
 
+    fn set_charge_break(&mut self, charge_break: ChargeBreak) {
+        self.charge_break = Some(charge_break);
+    }
+
     fn add_job(&mut self, job: Job) {
         self.pending.push_back(job);
     }
@@ -1207,6 +1232,8 @@ impl Dispatcher for BaselineDispatcher {
             robots,
             unserviceable,
             charge_policy,
+            // (set-up, as the trays)
+            charge_break: _,
             // (the layout's stations)
             charger_nodes: _,
             charger_targets,

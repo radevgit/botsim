@@ -25,6 +25,7 @@ fn corridor(areas: Vec<AreaRecord>) -> LayoutLine {
         geometry: Vec::new(),
         robots: vec![],
         areas,
+        start_unix_ms: None,
     }
 }
 

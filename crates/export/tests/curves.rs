@@ -57,6 +57,7 @@ fn two_curves() -> LayoutLine {
             },
         ],
         areas: Vec::new(),
+        start_unix_ms: None,
     }
 }
 

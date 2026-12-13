@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 
-use botsim_dispatcher::{ChargePolicy, TypeEnergy};
+use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
 use botsim_link::message::{FromRobot, Header, Millis};
 use botsim_link::state::{EmergencyStop, LastNode, OperatingMode, Position, Route, State};
 use botsim_link::zone_set::{Zone, ZoneKind, ZoneSet};
@@ -137,6 +137,11 @@ fn full(rules: Rules) -> Setup {
                 low: 25.0,
                 high: 80.0,
                 critical: 10.0,
+            }),
+            Call::ChargeBreak(ChargeBreak {
+                from_ms: 43_200_000,
+                to_ms: 50_400_000,
+                below: 70.0,
             }),
             Call::Energy {
                 reserve: 10.0,

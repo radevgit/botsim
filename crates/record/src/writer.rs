@@ -41,6 +41,7 @@ pub struct Recorder<W: Write> {
     geometry: Option<GeometryFile>,
     robots: Vec<LayoutRobot>,
     areas: Vec<AreaRecord>,
+    start_unix_ms: Option<i64>,
 }
 
 /// Stays with the caller while the [`Recorder`] is inside the world.
@@ -72,6 +73,7 @@ impl<W: Write> Recorder<W> {
                 geometry,
                 robots: Vec::new(),
                 areas: Vec::new(),
+                start_unix_ms: None,
             },
             RecordHandle { shared },
         )
@@ -90,6 +92,13 @@ impl<W: Write> Recorder<W> {
     /// them (Z1); see [`AreaRecord`].
     pub fn with_areas(mut self, areas: Vec<AreaRecord>) -> Recorder<W> {
         self.areas = areas;
+        self
+    }
+
+    /// The layout line also says when tick 0 was (milliseconds since the Unix epoch), so
+    /// that a viewer can show the time of day.
+    pub fn with_start(mut self, start_unix_ms: i64) -> Recorder<W> {
+        self.start_unix_ms = Some(start_unix_ms);
         self
     }
 }
@@ -114,9 +123,10 @@ impl<W: Write> fmt::Debug for Recorder<W> {
 
 impl<W: Write> Observer for Recorder<W> {
     fn on_layout(&mut self, layout: &Graph) {
-        let line = LayoutLine::from_graph(layout)
+        let mut line = LayoutLine::from_graph(layout)
             .with_robots(self.robots.clone())
             .with_areas(self.areas.clone());
+        line.start_unix_ms = self.start_unix_ms;
         let mut shared = self.shared.borrow_mut();
         match &self.geometry {
             None => shared.write_line(&line),

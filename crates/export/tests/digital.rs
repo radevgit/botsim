@@ -26,6 +26,7 @@ fn layout() -> LayoutLine {
         geometry: vec![],
         robots: vec![],
         areas: Vec::new(),
+        start_unix_ms: None,
     }
 }
 
@@ -308,6 +309,25 @@ fn the_digital_clock_is_drawn_in_its_own_corner_only() {
 }
 
 #[test]
+fn the_digital_clock_shows_the_time_of_day_where_the_recording_has_a_start() {
+    let clock = |layout: &LayoutLine| {
+        Renderer::new(layout, 0, 320, 180)
+            .unwrap()
+            .with_digital_clock(true)
+    };
+    // a start at 2026-12-12T07:00:00Z: an hour into the run the clock shows 08:00:00,
+    // which is what a run without a start shows after eight hours
+    let started = clock(&layout().with_start(1_797_058_800_000));
+    let plain = clock(&layout());
+    let a = started.frame(&at_time(3600.0));
+    let area = started.clock_area(3600.0).unwrap();
+    let b = plain.frame(&at_time(8.0 * 3600.0));
+    assert!(differing(&a, &b).iter().all(|&p| !inside(area, p)));
+    let c = plain.frame(&at_time(3600.0));
+    assert!(differing(&a, &c).iter().any(|&p| inside(area, p)));
+}
+
+#[test]
 fn the_digital_clock_needs_no_font_and_follows_the_time_per_second() {
     // no font is asked for: the digits are drawn as shapes
     let digital = Renderer::new(&layout(), 0, 320, 180)
@@ -466,6 +486,7 @@ fn shaped(points: &[(f64, f64)]) -> LayoutLine {
         geometry: vec![],
         robots: vec![],
         areas: Vec::new(),
+        start_unix_ms: None,
     }
 }
 

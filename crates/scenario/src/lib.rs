@@ -69,6 +69,13 @@
 //! ```
 //!
 //! ```toml
+//! [charge_break]                 # optional, needs charger_power_w: in these hours a
+//! from = "12:00"                 # free robot below `below` percent goes to a free
+//! to = "14:00"                   # charger also when jobs are waiting
+//! below = 70.0                   # (above charge_low, at most 80)
+//! ```
+//!
+//! ```toml
 //! [jobs]                         # optional: without it no jobs and no controller
 //! rate_per_hour = 60.0           # average new jobs per simulated hour
 //! # demand_per_hour = [0.0, 100.0, 150.0]  # instead: a rate for each period from the
@@ -239,6 +246,10 @@ pub struct Scenario {
     /// that have a battery (`battery_wh`).
     #[serde(default = "default_charge_reserve")]
     pub charge_reserve: f64,
+    /// The `[charge_break]` section: a daily charging break, see [`ChargeBreakSpec`].
+    /// None (default): no break.
+    #[serde(default)]
+    pub charge_break: Option<ChargeBreakSpec>,
     /// Swept-area reservation: two bodies nearer than this (m), overlap included,
     /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
     #[serde(default = "default_conflict_clearance")]
@@ -273,6 +284,44 @@ pub struct Scenario {
     /// Doors (peripherals with their own command port); see [`DoorConfig`].
     #[serde(default, rename = "door")]
     pub doors: Vec<DoorConfig>,
+}
+
+/// A charging robot gets jobs again from this charge (percent), or from `charge_low`
+/// if that is higher.
+pub const CHARGE_HIGH: f64 = 80.0;
+
+/// The `[charge_break]` section: in these hours of each day (the clock of
+/// `start_time`) a free robot below `below` goes to a free charger, also when jobs are
+/// waiting. Needs `charger_power_w`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChargeBreakSpec {
+    /// Start of the break, "HH:MM".
+    pub from: String,
+    /// End of the break, "HH:MM", later the same day than `from`.
+    pub to: String,
+    /// Percent of charge: above `charge_low`, at most [`CHARGE_HIGH`].
+    pub below: f64,
+}
+
+/// "HH:MM" as milliseconds after midnight.
+fn time_of_day_ms(name: &str, text: &str) -> Result<i64, ScenarioError> {
+    let two_digits = |s: &str, end: i64| {
+        (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<i64>().ok())
+            .flatten()
+            .filter(|&v| v < end)
+    };
+    text.split_once(':')
+        .and_then(|(h, m)| Some((two_digits(h, 24)? * 60 + two_digits(m, 60)?) * 60_000))
+        .map_or_else(
+            || {
+                invalid(format!(
+                    "{name} must be a time of day \"HH:MM\", got \"{text}\""
+                ))
+            },
+            Ok,
+        )
 }
 
 /// The `[shelves]` section: the stations of the layout whose `stationType` is
@@ -895,6 +944,7 @@ impl Scenario {
             ));
         }
         self.disturbances()?; // checks the values
+        self.charge_break()?; // checks the values
         self.start_unix_ms()?;
         if let Some(j) = &self.jobs {
             self.check_demand(j)?;
@@ -1231,6 +1281,34 @@ impl Scenario {
         JobGenerator::new(self.seed, &nodes, rate, self.time_step)
             .map(Some)
             .map_err(too_few)
+    }
+
+    /// The `[charge_break]` section, checked: its start and end in milliseconds after
+    /// midnight, and its limit (percent).
+    pub fn charge_break(&self) -> Result<Option<(i64, i64, f64)>, ScenarioError> {
+        let Some(b) = &self.charge_break else {
+            return Ok(None);
+        };
+        if self.charger_power_w.is_none() {
+            return invalid("[charge_break] needs charger_power_w".into());
+        }
+        let from = time_of_day_ms("[charge_break] from", &b.from)?;
+        let to = time_of_day_ms("[charge_break] to", &b.to)?;
+        if from >= to {
+            return invalid(format!(
+                "[charge_break] from must be before to, got {} to {}",
+                b.from, b.to
+            ));
+        }
+        let high = CHARGE_HIGH.max(self.charge_low);
+        if !(b.below > self.charge_low && b.below <= high) {
+            return invalid(format!(
+                "[charge_break] below must be above charge_low ({}) and at most {high} \
+                 percent, got {}",
+                self.charge_low, b.below
+            ));
+        }
+        Ok(Some((from, to, b.below)))
     }
 
     /// `start_time` as milliseconds since the Unix epoch. It must be a full UTC

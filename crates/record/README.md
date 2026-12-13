@@ -30,7 +30,11 @@ recording made before A12 has no `polygons`: its areas are drawn as discs round 
 A kept-clear area is one an idle robot is sent away from (W1); `factor` is the cost
 factor of its edges (A1), 1.0 for none. A recording made before Z1 has no `areas`, so
 its viewer and exporter show no zones. The format version stays 1: the field is
-optional, like `geometry` and `robots`.
+optional, like `geometry` and `robots`. `start_unix_ms` (optional too) is the time of
+tick 0, from the scenario's `start_time`, in milliseconds since the Unix epoch: with it
+the clock of the viewer and of the videos shows the time of day (UTC); without it, as in
+a recording made before the field, the clock counts from 00:00:00. Snapshot times are
+simulated seconds from the start either way.
 
 **Snapshot** (`"type": "snapshot"`):
 

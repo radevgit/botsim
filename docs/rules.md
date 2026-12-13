@@ -1358,6 +1358,21 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   a job in that cycle is counted for that cycle; the time counted is the robot's,
   §1c).
 
+### Charging break
+
+- On only with a `[charge_break]` section in the scenario (and chargers): `from` and
+  `to` as `"HH:MM"` of the run's clock (`start_time`, UTC), `from` before `to`, `to`
+  not included, and `below` in percent, above `charge_low` and at most the upper
+  limit (80 %, or `charge_low` if that is higher). It holds on every day of the run.
+- In these hours a free robot below `below` goes to a free charger, **also when jobs
+  are waiting**. The robots below `charge_low` are served first; the chargers still
+  free go to the others, the shortest route first.
+- Such a robot charges like any other: no job until the upper limit, also when the
+  break has ended meanwhile.
+- A robot that gets no charger takes jobs as usual: the break makes no robot wait.
+- Its trips count in `charge_trips`; `waiting_for_charger_seconds` counts only the
+  robots below `charge_low`.
+
 ### Energy rule (I1b, the D4 brief)
 
 - On with the charging rules (`charger_power_w`) for the robot types that have a

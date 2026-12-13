@@ -20,7 +20,7 @@ use botsim_record::{
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, band_heights, busiest_edges,
     centre_on_node, chargers_total, describe, find_node, fleet_figures, group_table,
-    groups_from_json, most_waited_nodes, node_info, parse_time, pick_node, pick_robot, point_at,
+    groups_from_json, most_waited_nodes, node_info, parse_clock, pick_node, pick_robot, point_at,
     read_station_kinds, status_colour, status_series, usage_between,
 };
 use eframe::egui;
@@ -589,7 +589,7 @@ impl eframe::App for ViewerApp {
             if self.cut_off {
                 ui.label(format!(
                     "The run was stopped: the recording ends at {}.",
-                    digital_text(self.playback.end())
+                    digital_text(self.recording.layout.clock_seconds(self.playback.end()))
                 ));
             }
             ui.horizontal(|ui| {
@@ -693,14 +693,17 @@ impl eframe::App for ViewerApp {
                 if self.show_heat {
                     // the window of time: a run that freezes says most in its first part
                     let end = self.playback.end();
+                    let layout = &self.recording.layout;
+                    let shown = |value: f64| digital_text(layout.clock_seconds(value));
+                    let typed = |text: &str| parse_clock(text, layout);
                     ui.label("from");
                     heat_changed |= ui
                         .add(
                             egui::DragValue::new(&mut self.heat_window.0)
                                 .range(0.0..=end)
                                 .speed(5.0)
-                                .custom_formatter(|value, _| digital_text(value))
-                                .custom_parser(parse_time),
+                                .custom_formatter(|value, _| shown(value))
+                                .custom_parser(typed),
                         )
                         .changed();
                     ui.label("to");
@@ -709,8 +712,8 @@ impl eframe::App for ViewerApp {
                             egui::DragValue::new(&mut self.heat_window.1)
                                 .range(0.0..=end)
                                 .speed(5.0)
-                                .custom_formatter(|value, _| digital_text(value))
-                                .custom_parser(parse_time),
+                                .custom_formatter(|value, _| shown(value))
+                                .custom_parser(typed),
                         )
                         .changed();
                     if ui.button("all").clicked() {

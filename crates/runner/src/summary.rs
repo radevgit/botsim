@@ -10,7 +10,7 @@
 //!
 //! Not yet: deadlocks, controller time per step.
 
-use botsim_dispatcher::{ChargePolicy, TypeEnergy};
+use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_replay::{Call, Dispatch, Recorder, Rules, Setup, apply};
@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use crate::connect::{self, Connected, Output};
 use crate::periods::{PeriodSummary, Periods};
-use crate::scenario::{Scenario, ScenarioError};
+use crate::scenario::{CHARGE_HIGH, Scenario, ScenarioError};
 use crate::waiting_summary::{WaitingSummary, waiting_summary};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -432,10 +432,18 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
     if scenario.charger_power_w.is_some() {
         calls.push(Call::Charging(ChargePolicy {
             low: scenario.charge_low,
-            high: 80.0_f64.max(scenario.charge_low),
+            high: CHARGE_HIGH.max(scenario.charge_low),
             critical: 10.0,
         }));
         calls.extend(energy_call(scenario));
+        // (checked when the scenario was read)
+        if let Ok(Some((from_ms, to_ms, below))) = scenario.charge_break() {
+            calls.push(Call::ChargeBreak(ChargeBreak {
+                from_ms,
+                to_ms,
+                below,
+            }));
+        }
     }
     calls.extend(trays_call(scenario));
     if scenario.conflict_reservation

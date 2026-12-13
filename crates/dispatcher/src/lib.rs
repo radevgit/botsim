@@ -198,6 +198,19 @@ pub struct ChargePolicy {
     pub critical: f64,
 }
 
+/// A charging break: in these hours of each day a free robot below `below` goes to a
+/// free charger, also when jobs are waiting. It charges as any robot does, up to
+/// [`ChargePolicy::high`]; with no charger free it takes jobs as before.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChargeBreak {
+    /// Start of the break, milliseconds after midnight of the controller's clock.
+    pub from_ms: i64,
+    /// End of the break (not included), as `from_ms`.
+    pub to_ms: i64,
+    /// Percent of charge.
+    pub below: f64,
+}
+
 /// The figures of a dispatcher that reports use.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Counts {
@@ -314,6 +327,10 @@ pub trait Dispatcher: Debug {
     /// a type without a battery model: the old rules for it) and the reserve (percent).
     /// Works only with chargers (see [`Dispatcher::set_charging`]). By default nothing.
     fn set_energy(&mut self, _reserve: f64, _types: Vec<Option<TypeEnergy>>) {}
+
+    /// A daily charging break ([`ChargeBreak`]). Works only with chargers (see
+    /// [`Dispatcher::set_charging`]). By default nothing.
+    fn set_charge_break(&mut self, _charge_break: ChargeBreak) {}
 
     /// Several totes per trip: how many each robot type carries (by type index, 1 for
     /// one job per trip), and how many of the oldest waiting jobs a trip may be made

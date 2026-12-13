@@ -19,7 +19,7 @@ pub use lif::{read_station_kinds, station_kinds};
 pub use node::{NodeInfo, centre_on_node, find_node, node_info, node_number};
 pub use playback::{Playback, SPEEDS};
 pub use select::{NODE_PICK_PX, PICK_TOLERANCE_PX, on_floor, pick_node, pick_robot};
-pub use time::parse_time;
+pub use time::{parse_clock, parse_time};
 pub use usage::{
     Group, GroupRow, Usage, busiest_edges, group_table, groups_from_json, most_waited_nodes, usage,
     usage_between,

@@ -77,7 +77,7 @@
 use std::hash::{Hash, Hasher};
 
 use botsim_dispatcher::baseline::BaselineDispatcher;
-use botsim_dispatcher::{ChargePolicy, Dispatcher, Purpose, TypeEnergy};
+use botsim_dispatcher::{ChargeBreak, ChargePolicy, Dispatcher, Purpose, TypeEnergy};
 use botsim_link::message::Millis;
 use botsim_model::checksum::Checksum;
 use botsim_model::errors::ErrorType;
@@ -313,6 +313,13 @@ impl<P: TrafficPolicy> Controller<P> {
     /// the layout. Returns the number of charger nodes (0: nothing will happen).
     pub fn set_charging(&mut self, policy: ChargePolicy) -> usize {
         self.dispatcher.set_charging(policy)
+    }
+
+    /// A daily charging break: in its hours a free robot below its limit goes to a free
+    /// charger, waiting jobs or not. Works only with chargers (see
+    /// [`Controller::set_charging`]).
+    pub fn set_charge_break(&mut self, charge_break: ChargeBreak) {
+        self.dispatcher.set_charge_break(charge_break);
     }
 
     /// The energy rule (I1b): the battery of each robot type, by manufacturer and series

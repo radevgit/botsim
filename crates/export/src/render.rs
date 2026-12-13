@@ -240,7 +240,12 @@ impl Renderer {
     /// if the name is drawn (it needs the font, and it is left out where it would overlap
     /// the clock).
     fn digital_places(&self, seconds: f64) -> (Digital, Plate, Option<Plate>) {
-        let (digital, (x, y)) = digital_in_image(seconds, self.view.width, self.view.height);
+        // the time of day, where the recording says when it started
+        let (digital, (x, y)) = digital_in_image(
+            self.layout.clock_seconds(seconds),
+            self.view.width,
+            self.view.height,
+        );
         let (w, h) = digital.plate_size();
         let clock = (x, y, w, h);
         let name = match &self.clock {

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use botsim_baseline::baseline_policy::BaselinePolicy;
 use botsim_dispatcher::baseline::BaselineDispatcher;
-use botsim_dispatcher::{ChargePolicy, TypeEnergy};
+use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::{Kinematics, Shape};
@@ -77,6 +77,8 @@ pub enum Call {
     WaitWeight(f64),
     /// [`Controller::set_charging`]
     Charging(ChargePolicy),
+    /// [`Controller::set_charge_break`]
+    ChargeBreak(ChargeBreak),
     /// [`Controller::set_energy`]: the reserve (percent), and the battery of each robot
     /// type by manufacturer and series name.
     Energy {
@@ -106,6 +108,7 @@ pub fn apply<P: TrafficPolicy>(controller: &mut Controller<P>, calls: &[Call]) {
             Call::Charging(policy) => {
                 controller.set_charging(*policy);
             }
+            Call::ChargeBreak(charge_break) => controller.set_charge_break(*charge_break),
             Call::Energy { reserve, types } => controller.set_energy(*reserve, types),
             Call::Trays { window, types } => controller.set_trays(*window, types),
             Call::Conflicts(list) => controller.policy_mut().conflicts(list),
@@ -327,6 +330,17 @@ fn write_call(e: &mut Encoder, call: &Call) {
             e.float(low);
             e.float(high);
             e.float(critical);
+        }
+        Call::ChargeBreak(charge_break) => {
+            e.byte(8);
+            let ChargeBreak {
+                from_ms,
+                to_ms,
+                below,
+            } = *charge_break;
+            e.signed(from_ms);
+            e.signed(to_ms);
+            e.float(below);
         }
         Call::Energy { reserve, types } => {
             e.byte(6);
@@ -611,6 +625,11 @@ fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
             low: d.float()?,
             high: d.float()?,
             critical: d.float()?,
+        }),
+        8 => Call::ChargeBreak(ChargeBreak {
+            from_ms: d.signed()?,
+            to_ms: d.signed()?,
+            below: d.float()?,
         }),
         6 => Call::Energy {
             reserve: d.float()?,

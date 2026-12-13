@@ -36,3 +36,38 @@ fn layout_line_json_round_trip() {
     let back: LayoutLine = serde_json::from_str(&text).unwrap();
     assert_eq!(back, line);
 }
+
+/// 2026-12-12T07:00:00Z
+const SEVEN_O_CLOCK_MS: i64 = 1_797_058_800_000;
+
+#[test]
+fn the_start_of_the_run_is_optional_in_the_line() {
+    let plain = LayoutLine::from_graph(&two_floors());
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("start_unix_ms"), "{text}");
+    assert_eq!(serde_json::from_str::<LayoutLine>(&text).unwrap(), plain);
+
+    let started = plain.with_start(SEVEN_O_CLOCK_MS);
+    let text = serde_json::to_string(&started).unwrap();
+    assert!(text.contains(r#""start_unix_ms":1797058800000"#), "{text}");
+    assert_eq!(serde_json::from_str::<LayoutLine>(&text).unwrap(), started);
+}
+
+#[test]
+fn the_clock_shows_the_time_of_day() {
+    let line = LayoutLine::from_graph(&two_floors()).with_start(SEVEN_O_CLOCK_MS);
+    let hour = 3600.0;
+    assert_eq!(line.clock_seconds(0.0), 7.0 * hour);
+    assert_eq!(line.clock_seconds(4.0 * hour), 11.0 * hour);
+    // past midnight the clock starts again
+    assert_eq!(line.clock_seconds(18.0 * hour), hour);
+    assert_eq!(line.run_seconds(11.0 * hour), 4.0 * hour);
+    assert_eq!(line.run_seconds(hour), 18.0 * hour);
+    // what is not a time stays as it is
+    assert_eq!(line.clock_seconds(-1.0), -1.0);
+    assert!(line.clock_seconds(f64::NAN).is_nan());
+
+    let plain = LayoutLine::from_graph(&two_floors());
+    assert_eq!(plain.clock_seconds(100_000.0), 100_000.0);
+    assert_eq!(plain.run_seconds(100.0), 100.0);
+}

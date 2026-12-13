@@ -40,6 +40,7 @@ fn floor(label: Option<(&str, Option<f64>, Option<f64>)>) -> LayoutLine {
         }],
         robots: vec![],
         areas: Vec::new(),
+        start_unix_ms: None,
     }
 }
 

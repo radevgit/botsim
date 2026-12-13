@@ -620,6 +620,7 @@ mod tests {
             geometry: vec![],
             robots: vec![],
             areas: Vec::new(),
+            start_unix_ms: None,
         }
     }
 
@@ -1083,6 +1084,7 @@ mod tests {
             geometry: vec![],
             robots: vec![],
             areas: Vec::new(),
+            start_unix_ms: None,
         };
         let mut a = robot("ACME/Y-001", 0.0, 0.0, 0.0, StatusRecord::Driving);
         a.planned = RouteRecord {

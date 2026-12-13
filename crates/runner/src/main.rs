@@ -273,6 +273,7 @@ fn run(options: &Options) -> Result<String, String> {
                 .zip(world.route_areas())
                 .map(|(spec, area)| AreaRecord::new(&spec.name, area, world.graph()))
                 .collect::<Result<Vec<_>, String>>()?;
+            let start = scenario.start_unix_ms().map_err(|e| e.to_string())?;
             let out =
                 File::create(file).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
             let (recorder, handle) = match geometry {
@@ -291,7 +292,10 @@ fn run(options: &Options) -> Result<String, String> {
                     })
                 })
                 .collect();
-            let recorder = recorder.with_robots(robots).with_areas(areas);
+            let recorder = recorder
+                .with_robots(robots)
+                .with_areas(areas)
+                .with_start(start);
             world
                 .set_observer_at(Box::new(recorder), options.record_interval)
                 .map_err(|e| e.to_string())?;

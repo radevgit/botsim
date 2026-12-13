@@ -120,6 +120,7 @@ fn an_old_recording_counts_its_charging_robots_as_charging() {
         geometry: vec![],
         robots: vec![],
         areas: Vec::new(),
+        start_unix_ms: None,
     };
     let snapshot = SnapshotLine {
         tick: 0,
