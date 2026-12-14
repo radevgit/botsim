@@ -72,6 +72,13 @@ pub fn controller(world: &World) -> Connected {
     with_controller(world, |config| botsim_baseline::controller(&config))
 }
 
+/// The robots' side of the route alone, for a run without botsim's controller:
+/// what translates, and how many of the world's robots it knows.
+pub(crate) fn robots_only(world: &World) -> (VdaRoute, usize) {
+    let (config, route) = VdaRoute::new(world);
+    (route, config.robots.len())
+}
+
 /// What translates on the route.
 #[derive(Debug)]
 pub(crate) struct VdaRoute {

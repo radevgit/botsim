@@ -5,6 +5,8 @@
 //!   broker (`botsim-mqtt`); the translation is that of [`crate::vda_route`].
 //!   Instant actions that cannot be written are left out, and counted.
 //! - Doors and lifts are outside VDA 5050 and go directly.
+//! - With `fleet = "external"` only the robots are connected: their states go
+//!   out, and somebody else's controller sends what arrives.
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
@@ -17,13 +19,16 @@ use botsim_mqtt::{Event, Fleet, FleetEvent, Robots};
 use botsim_server::cycle::Message;
 use botsim_server::policy::TrafficPolicy;
 use botsim_sim::world::World;
+use botsim_vda::translator::RobotMessage;
 
 use crate::connect::{self, Connected};
-use crate::scenario::MqttSpec;
+use crate::scenario::{FleetController, MqttSpec};
+use crate::vda_route::VdaRoute;
 
 /// The connections of one run to the broker.
 pub struct Broker {
-    fleet: Fleet,
+    /// botsim's fleet server; `None` if somebody else's controller drives.
+    fleet: Option<Fleet>,
     robots: Robots,
     /// Real time for one step of the world.
     pace: Duration,
@@ -34,13 +39,17 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// Connect the fleet server's side and each of `robots` as `spec` says, for a
-    /// world of steps of `dt` seconds.
+    /// Connect each of `robots` as `spec` says, and before them the fleet server's
+    /// side if botsim's controller drives, for a world of steps of `dt` seconds.
     pub fn connect(spec: &MqttSpec, dt: f64, robots: &[RobotId]) -> Result<Broker, String> {
         let failed = |e: botsim_mqtt::Error| format!("{}:{}: {e}", spec.host, spec.port);
         // (the fleet server first, so that it hears the robots' first states)
-        let fleet =
-            Fleet::connect(&spec.host, spec.port, &spec.interface, robots).map_err(failed)?;
+        let fleet = match spec.fleet {
+            FleetController::Botsim => Some(
+                Fleet::connect(&spec.host, spec.port, &spec.interface, robots).map_err(failed)?,
+            ),
+            FleetController::External => None,
+        };
         let robots =
             Robots::connect(&spec.host, spec.port, &spec.interface, robots).map_err(failed)?;
         let pace = Duration::try_from_secs_f64(dt / spec.speed)
@@ -69,18 +78,11 @@ impl Broker {
             return Err("the controller is not on the route through vda".to_string());
         };
         // the robots say where they are
-        let mut reports = world.reports();
-        reports.truncate(connected.controller.robots().count());
-        for report in &reports {
-            if let Some(state) = route.write_state(report, tick) {
-                self.robots
-                    .publish_state(&state)
-                    .map_err(|e| e.to_string())?;
-            }
-        }
+        let count = connected.controller.robots().count();
+        self.publish_states(route, world, count)?;
         self.wait(tick);
         // the fleet server takes what has arrived
-        while let Some(event) = self.fleet.try_event() {
+        while let Some(event) = self.fleet.as_mut().and_then(|f| f.try_event()) {
             match event {
                 FleetEvent::State(state) => {
                     connected
@@ -102,22 +104,64 @@ impl Broker {
             match message {
                 Message::Robot(message) => {
                     let route = connected.route.as_mut();
-                    if let Some(written) = route.and_then(|r| r.write(world, message)) {
-                        self.fleet
-                            .publish(&written.message)
-                            .map_err(|e| e.to_string())?;
+                    if let Some(written) = route.and_then(|r| r.write(world, message))
+                        && let Some(fleet) = self.fleet.as_mut()
+                    {
+                        fleet.publish(&written.message).map_err(|e| e.to_string())?;
                     }
                 }
                 Message::Door(_) | Message::Lift(_) => connected.send(world, message),
             }
         }
         connect::publish(world, output);
-        // the robots take what has arrived
+        self.take_messages(world, |world, message| {
+            connected.receive(world, message);
+        })
+    }
+
+    /// The step of a run that only has the robots: their states go out, and they
+    /// get what has arrived. `count` is how many of the world's robots `route`
+    /// knows. An error if the broker is lost.
+    pub(crate) fn step_robots(
+        &mut self,
+        route: &mut VdaRoute,
+        count: usize,
+        world: &mut World,
+    ) -> Result<(), String> {
+        self.publish_states(route, world, count)?;
+        self.wait(world.tick());
+        self.take_messages(world, |world, message| route.receive(world, message))
+    }
+
+    /// Publish the state of each of the first `count` robots of the world.
+    fn publish_states(
+        &mut self,
+        route: &mut VdaRoute,
+        world: &mut World,
+        count: usize,
+    ) -> Result<(), String> {
+        let tick = world.tick();
+        let mut reports = world.reports();
+        reports.truncate(count);
+        for report in &reports {
+            if let Some(state) = route.write_state(report, tick) {
+                self.robots
+                    .publish_state(&state)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The robots take what has arrived.
+    fn take_messages(
+        &mut self,
+        world: &mut World,
+        mut receive: impl FnMut(&mut World, &RobotMessage),
+    ) -> Result<(), String> {
         while let Some(event) = self.robots.try_event() {
             match event {
-                Event::Message { message, .. } => {
-                    connected.receive(world, &message);
-                }
+                Event::Message { message, .. } => receive(world, &message),
                 Event::Unreadable { topic, reason, .. } => self.unreadable(topic, reason),
                 Event::Lost { robot, reason } => {
                     return Err(format!(
@@ -139,8 +183,8 @@ impl Broker {
                 "{count} messages from the broker could not be read, the first: {first}"
             ));
         }
-        for closed in [self.robots.close(), self.fleet.close()] {
-            if let Err(error) = closed {
+        for closed in [Some(self.robots.close()), self.fleet.map(Fleet::close)] {
+            if let Some(Err(error)) = closed {
                 notes.push(format!("closing: {error}"));
             }
         }

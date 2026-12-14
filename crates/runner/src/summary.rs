@@ -27,8 +27,9 @@ use serde::Serialize;
 use crate::connect::{self, Connected, Output};
 use crate::mqtt_route::Broker;
 use crate::periods::{PeriodSummary, Periods};
-use crate::scenario::{CHARGE_HIGH, Scenario, ScenarioError};
+use crate::scenario::{CHARGE_HIGH, FleetController, MqttSpec, Scenario, ScenarioError};
 use crate::vda_route;
+use crate::vda_route::report::Untranslated;
 use crate::waiting_summary::{WaitingSummary, waiting_summary};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -353,7 +354,8 @@ pub fn run_with(
     measure_time: bool,
 ) -> Result<Summary, ScenarioError> {
     let make = |w: &World| set_up(scenario, connect::controller(w));
-    run_controller(scenario, world, measure_time, make, on_the_spot).map(|(summary, _)| summary)
+    run_controller(scenario, world, measure_time, make, on_the_spot, None)
+        .map(|(summary, _)| summary)
 }
 
 /// One cycle with the controller and the world connected directly.
@@ -378,6 +380,15 @@ impl From<ScenarioError> for Stopped {
     }
 }
 
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Stopped::Scenario(error) => error.fmt(f),
+            Stopped::Broker(reason) => f.write_str(reason),
+        }
+    }
+}
+
 /// A run with the controller and the robots talking through the MQTT broker of
 /// the scenario's `[mqtt]` section ([`crate::mqtt_route`]), with the rules of
 /// `policy`, or the baseline's without one (the scenario's `policy` is not read).
@@ -385,12 +396,22 @@ impl From<ScenarioError> for Stopped {
 ///
 /// The second value is what should be told about the run besides, a line each:
 /// messages that could not be read or translated. An error if the scenario has
-/// no `[mqtt]` or no `[jobs]` section, or the broker cannot be reached or is lost.
+/// no `[mqtt]` section (or, with botsim's controller, no `[jobs]` section), or the
+/// broker cannot be reached or is lost.
+///
+/// With `fleet = "external"` in `[mqtt]` only the robots run: there is no
+/// controller, `policy` is not used and no `[jobs]` section is needed. The job
+/// figures of the summary are 0.
 pub fn run_over_mqtt(
     scenario: &Scenario,
     world: World,
     policy: Option<Box<dyn TrafficPolicy>>,
 ) -> Result<(Summary, Vec<String>), String> {
+    if let Some(spec) = &scenario.mqtt
+        && spec.fleet == FleetController::External
+    {
+        return robots_over_mqtt(scenario, spec, world);
+    }
     match policy {
         Some(policy) => over_mqtt(scenario, world, |config| {
             Controller::with_policy(&config, policy)
@@ -418,24 +439,54 @@ fn over_mqtt<P: TrafficPolicy>(
         false,
         |w| set_up(scenario, vda_route::with_controller(w, make)),
         |c, w, new| broker.step(c, w, new).map_err(Stopped::Broker),
+        None,
     )
-    .map_err(|stopped| match stopped {
-        Stopped::Scenario(error) => error.to_string(),
-        Stopped::Broker(reason) => reason,
-    })?;
+    .map_err(|stopped| stopped.to_string())?;
     let mut notes = broker.close();
-    if let Some(untranslated) = connected.as_ref().and_then(|c| c.untranslated())
-        && let Some(first) = untranslated.entries().first()
-    {
-        notes.push(format!(
-            "{} messages or parts of them could not be translated, the first: {} of {}: {}",
-            untranslated.total(),
-            first.what,
-            first.name,
-            first.reason
-        ));
+    if let Some(untranslated) = connected.as_ref().and_then(|c| c.untranslated()) {
+        notes.extend(untranslated_note(untranslated));
     }
     Ok((summary, notes))
+}
+
+/// [`run_over_mqtt`] without a controller: somebody else's drives the robots.
+fn robots_over_mqtt(
+    scenario: &Scenario,
+    spec: &MqttSpec,
+    world: World,
+) -> Result<(Summary, Vec<String>), String> {
+    let ids: Vec<_> = world.robot_ids().cloned().collect();
+    let mut broker = Broker::connect(spec, world.dt(), &ids)?;
+    let (mut route, count) = vda_route::robots_only(&world);
+    let mut step = |w: &mut World| {
+        broker
+            .step_robots(&mut route, count, w)
+            .map_err(Stopped::Broker)
+    };
+    let (summary, _) = run_controller(
+        scenario,
+        world,
+        false,
+        connect::controller, // (not called: no controller runs)
+        |_, _, _| Ok(()),
+        Some(&mut step),
+    )
+    .map_err(|stopped| stopped.to_string())?;
+    let mut notes = broker.close();
+    notes.extend(untranslated_note(route.untranslated()));
+    Ok((summary, notes))
+}
+
+/// What to say of what could not be translated; `None` if all could.
+fn untranslated_note(untranslated: &Untranslated) -> Option<String> {
+    let first = untranslated.entries().first()?;
+    Some(format!(
+        "{} messages or parts of them could not be translated, the first: {} of {}: {}",
+        untranslated.total(),
+        first.what,
+        first.name,
+        first.reason
+    ))
 }
 
 /// Like [`run`], with the traffic rules of `policy` instead of the baseline's: the
@@ -451,7 +502,7 @@ pub fn run_with_policy(
     policy: Box<dyn TrafficPolicy>,
 ) -> Result<Summary, ScenarioError> {
     let make = |w: &World| set_up(scenario, connect::with_policy(w, policy));
-    run_controller(scenario, world, false, make, on_the_spot).map(|(summary, _)| summary)
+    run_controller(scenario, world, false, make, on_the_spot, None).map(|(summary, _)| summary)
 }
 
 /// What a run needs to record the controller's inputs ([`run_recorded`]).
@@ -497,9 +548,15 @@ pub fn run_recorded(
     let controller = botsim_replay::controller(&setup).map_err(|e| e.to_string())?;
     let mut connected = connect::with_controller(&world, |_| controller);
     connected.record(recorder);
-    let (summary, controller) =
-        run_controller(scenario, world, measure_time, |_| connected, on_the_spot)
-            .map_err(|e| e.to_string())?;
+    let (summary, controller) = run_controller(
+        scenario,
+        world,
+        measure_time,
+        |_| connected,
+        on_the_spot,
+        None,
+    )
+    .map_err(|e| e.to_string())?;
     let written = controller
         .and_then(|mut connected| connected.finish_recording())
         .unwrap_or(Ok(()));
@@ -586,8 +643,13 @@ fn set_up<P: TrafficPolicy>(scenario: &Scenario, mut connected: Connected<P>) ->
     connected
 }
 
+/// What connects the robots to somebody else's controller, in one step.
+type Outside<'a, E> = &'a mut dyn FnMut(&mut World) -> Result<(), E>;
+
 /// The run itself; `make` builds the controller for the world, ready for its first
-/// cycle. The controller is returned with the summary.
+/// cycle. The controller is returned with the summary. With `outside`, no
+/// controller runs: it is called before every step of the world, and once at the
+/// end, to connect the robots to somebody else's.
 fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     scenario: &Scenario,
     mut world: World,
@@ -595,11 +657,12 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     make: impl FnOnce(&World) -> Connected<P>,
     // one cycle between the controller and the world
     mut cycle: impl FnMut(&mut Connected<P>, &mut World, Vec<Job>) -> Result<(), E>,
+    mut outside: Option<Outside<'_, E>>,
 ) -> Result<(Summary, Option<Connected<P>>), E> {
     let ticks = ticks_for(scenario.duration, scenario.time_step);
     let mut generator = scenario.job_generator(world.graph())?;
     // (a controller only with jobs)
-    let mut controller = generator.is_some().then(|| make(&world));
+    let mut controller = (outside.is_none() && generator.is_some()).then(|| make(&world));
     let mut created = 0;
     let mut clock = StepClock::default();
     let mut stopped_at_first_deadlock = false;
@@ -618,6 +681,9 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             clock.time(measure_time, || done = cycle(c, &mut world, new));
             done?;
         }
+        if let Some(robots) = outside.as_mut() {
+            robots(&mut world)?;
+        }
         world.step();
         if let (Some(p), Some(c)) = (periods.as_mut(), controller.as_ref()) {
             p.stepped(world.tick(), || c.pending().count());
@@ -632,6 +698,9 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
         let mut done = Ok(());
         clock.time(measure_time, || done = cycle(c, &mut world, Vec::new()));
         done?;
+    }
+    if let Some(robots) = outside.as_mut() {
+        robots(&mut world)?;
     }
     let (jobs, metrics) = match &controller {
         Some(c) => {

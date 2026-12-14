@@ -112,15 +112,18 @@
 //!
 //! ```toml
 //! [mqtt]                         # optional: the controller and the robots talk VDA 5050
-//!                                # through an MQTT broker (`botsim` command, needs [jobs])
+//!                                # through an MQTT broker (`botsim` command)
 //! host = "127.0.0.1"             # default
 //! port = 1883                    # default
 //! interface = "vda5050"          # default: first level of the topics
 //! speed = 1.0                    # default: simulated seconds per real second, at most
+//! fleet = "botsim"               # default: botsim's controller; "external": only the
+//!                                # robots run, somebody else's controller drives them
 //! ```
 //!
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
-//! broker and the computer.
+//! broker and the computer. With `fleet = "botsim"` there must be a `[jobs]` section;
+//! with `fleet = "external"` there is no `[jobs]` section, and no door or lift (VDA 5050 has no way to command them).
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -313,6 +316,19 @@ pub struct MqttSpec {
     pub interface: String,
     /// The run goes at most this much faster than real time.
     pub speed: f64,
+    /// Whose fleet controller drives the robots.
+    pub fleet: FleetController,
+}
+
+/// Whose fleet controller drives the robots of a run through a broker.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FleetController {
+    /// botsim's own, with the jobs of `[jobs]`.
+    #[default]
+    Botsim,
+    /// Somebody else's: only the robots run.
+    External,
 }
 
 impl Default for MqttSpec {
@@ -322,6 +338,7 @@ impl Default for MqttSpec {
             port: 1883,
             interface: "vda5050".to_string(),
             speed: 1.0,
+            fleet: FleetController::Botsim,
         }
     }
 }
@@ -1005,6 +1022,16 @@ impl Scenario {
         self.charge_break()?; // checks the values
         if let Some(mqtt) = &self.mqtt {
             mqtt.check()?;
+            if mqtt.fleet == FleetController::External {
+                let not = [
+                    ("[jobs]", self.jobs.is_some()),
+                    ("[[door]]", !self.doors.is_empty()),
+                    ("[[lift]]", !self.lifts.is_empty()),
+                ];
+                if let Some((section, _)) = not.iter().find(|(_, present)| *present) {
+                    return invalid(format!("[mqtt] fleet = \"external\" cannot have {section}"));
+                }
+            }
         }
         self.start_unix_ms()?;
         if let Some(j) = &self.jobs {

@@ -56,7 +56,7 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use botsim::scenario::{Policy, Scenario};
+use botsim::scenario::{FleetController, Policy, Scenario};
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
 use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, Recorder};
@@ -255,8 +255,8 @@ fn run(options: &Options) -> Result<String, String> {
     if options.timing && scenario.policy == Policy::Traffic {
         return Err("--timing cannot be used with the scenario's policy = \"traffic\"".into());
     }
-    if scenario.mqtt.is_some() {
-        if scenario.jobs.is_none() {
+    if let Some(mqtt) = &scenario.mqtt {
+        if mqtt.fleet == FleetController::Botsim && scenario.jobs.is_none() {
             return Err("[mqtt] needs a scenario with [jobs]".into());
         }
         if options.timing {
@@ -349,9 +349,14 @@ fn run_over_mqtt(
     world: botsim_sim::world::World,
     path: &Path,
 ) -> Result<summary::Summary, String> {
+    // (no rules are needed if somebody else's controller drives)
+    let external = scenario
+        .mqtt
+        .as_ref()
+        .is_some_and(|m| m.fleet == FleetController::External);
     let policy: Option<Box<dyn TrafficPolicy>> = match scenario.policy {
-        Policy::Baseline => None,
-        Policy::Traffic => Some(Box::new(traffic_setup::adapter(scenario, path)?)),
+        Policy::Traffic if !external => Some(Box::new(traffic_setup::adapter(scenario, path)?)),
+        _ => None,
     };
     let (result, notes) = summary::run_over_mqtt(scenario, world, policy)?;
     for note in notes {
