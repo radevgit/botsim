@@ -17,7 +17,7 @@ botsim-router = { path = "../router" }
 botsim-space = { path = "../space" }
 botsim-traffic = { path = "../traffic" }
 # (the factsheets of the setup)
-vda5050 = "0.1.0"
+vda5050 = "0.2.0"
 # (the layout the traffic adapter is made from)
 vdma-lif = "0.1.0"
 

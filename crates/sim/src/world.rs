@@ -574,6 +574,11 @@ impl World {
         Ok(self.robots[self.find(id)?].robot.spec())
     }
 
+    /// Has `startPause` paused the robot?
+    pub fn is_paused(&self, id: &RobotId) -> Result<bool, WorldError> {
+        Ok(self.robots[self.find(id)?].robot.is_paused())
+    }
+
     pub fn pose(&self, id: &RobotId) -> Result<Pose, WorldError> {
         Ok(self.robots[self.find(id)?].robot.pose())
     }
@@ -591,6 +596,7 @@ impl World {
             if let Some(g) = e.stops.as_mut()
                 && e.robot.is_moving()
                 && !e.robot.is_held()
+                && !e.robot.is_paused()
                 && let Some(seconds) = g.step()
             {
                 e.robot.hold(seconds);
@@ -1247,7 +1253,7 @@ impl World {
     /// is in its own stop (a random stop or an empty battery, S170).
     fn counted_wait(&self, i: usize) -> Option<Wait> {
         let robot = &self.robots.get(i)?.robot;
-        let own_stop = robot.is_held() || robot.is_out_of_charge();
+        let own_stop = robot.is_held() || robot.is_out_of_charge() || robot.is_paused();
         self.waits.get(i).copied().flatten().filter(|_| !own_stop)
     }
 
@@ -1280,7 +1286,7 @@ impl World {
                 // (a robot with an empty battery stands still: it is held, also when
                 // it was standing already)
                 let status = match (
-                    e.robot.is_held() || e.robot.is_out_of_charge(),
+                    e.robot.is_held() || e.robot.is_out_of_charge() || e.robot.is_paused(),
                     e.robot.phase(),
                 ) {
                     (true, _) => RobotStatus::Held,
@@ -1442,6 +1448,10 @@ impl World {
             .enumerate()
             .map(|(i, e)| {
                 let now = &glances[i];
+                // a paused robot waits for nobody: whoever paused it
+                if e.robot.is_paused() {
+                    return None;
+                }
                 // a robot stopped by its protective field waits for the robot in the
                 // field (S54, S76)
                 if e.robot.is_obstructed()

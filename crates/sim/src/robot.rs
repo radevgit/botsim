@@ -112,6 +112,10 @@ pub struct Robot {
     instant: Vec<ActionState>,
     /// Index in `instant` of a `cancelOrder` that is still stopping the robot.
     cancel_action: Option<usize>,
+    /// Paused by `startPause`; a new order does not end it.
+    paused: bool,
+    /// Index in `instant` of a `startPause` of a robot that has not stopped yet.
+    pause_action: Option<usize>,
     /// RELEASE zone requests; `None` while no zone set is enabled.
     zone_requests: Option<ZoneRequester>,
     /// The zone sets the controller has sent (S62), enabled or not. At most one is
@@ -168,6 +172,8 @@ impl Robot {
             errors: Vec::new(),
             instant: Vec::new(),
             cancel_action: None,
+            paused: false,
+            pause_action: None,
             zone_requests: None,
             zone_sets: Vec::new(),
             zone_timing: ZoneRequestTiming::default(),
@@ -577,6 +583,11 @@ impl Robot {
         self.driver.set_obstructed(obstructed);
     }
 
+    /// Has `startPause` paused the robot?
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
     /// Is the protective field stopping the robot right now?
     pub fn is_obstructed(&self) -> bool {
         self.driver.is_obstructed()
@@ -639,7 +650,28 @@ impl Robot {
             }
         }
         self.update_cancel();
+        self.update_pause();
         self.update_zone_requests();
+    }
+
+    /// The `startPause` action is FINISHED once the robot has stopped moving.
+    fn update_pause(&mut self) {
+        if let Some(idx) = self.pause_action
+            && !self.driver.glance().driving
+        {
+            self.instant[idx].status = ActionStatus::Finished;
+            self.pause_action = None;
+        }
+    }
+
+    /// `startPause` (`true`) and `stopPause`. A `startPause` still braking when
+    /// the pause ends has `FAILED`.
+    fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        self.driver.set_paused(paused);
+        if let Some(idx) = self.pause_action.take() {
+            self.instant[idx].status = ActionStatus::Failed;
+        }
     }
 
     /// What [`Robot::report`] says about the order, driving and actions, without
@@ -759,6 +791,7 @@ impl Robot {
             ) {
                 Ok(mut d) => {
                     d.set_pass_through(self.pass_through);
+                    d.set_paused(self.paused);
                     self.driver = d;
                     self.errors.clear();
                     if let Some(zr) = self.zone_requests.as_mut() {
@@ -828,7 +861,11 @@ impl Robot {
     /// (S62): `enableZoneSet` and `deleteZoneSet` (parameter `zoneSetId`); they
     /// finish at once, or fail with `INVALID_INSTANT_ACTION` if the robot has no
     /// such zone set (or, for `deleteZoneSet`, it is enabled). `startCharging`
-    /// and `stopCharging`. Any other type fails with `INVALID_INSTANT_ACTION`.
+    /// and `stopCharging`. `factsheetRequest` and `stateRequest` finish at once:
+    /// whoever carries the robot's messages sends what is asked for. `startPause`
+    /// stops driving and turning (it is `RUNNING` until the robot stands), and
+    /// `stopPause` lets it go on; actions run on. Any other type fails with
+    /// `INVALID_INSTANT_ACTION`.
     pub fn take_instant_actions(&mut self, graph: &Graph, actions: &[InstantAction]) {
         for action in actions {
             self.take_instant_action(graph, action);
@@ -878,6 +915,19 @@ impl Robot {
                         "startCharging: the robot has no battery or does not stand on a charger",
                     ));
                 }
+            }
+            InstantKind::Other(t) if matches!(t.as_str(), "factsheetRequest" | "stateRequest") => {
+                self.instant[idx].status = ActionStatus::Finished;
+            }
+            InstantKind::Other(t) if t.as_str() == "startPause" => {
+                self.set_paused(true);
+                self.instant[idx].status = ActionStatus::Running;
+                self.pause_action = Some(idx);
+                self.update_pause();
+            }
+            InstantKind::Other(t) if t.as_str() == "stopPause" => {
+                self.set_paused(false);
+                self.instant[idx].status = ActionStatus::Finished;
             }
             InstantKind::Other(_) => {
                 self.errors.push(action_error(

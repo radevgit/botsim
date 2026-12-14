@@ -5518,9 +5518,9 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vda5050"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6cdb1ea8ba208e5beba7e50d6a2c8f9551d8884aefab3cccaf5f7754ac01d174"
+checksum = "3eb146a8e056fe0ecaa2a94d962f1c12c56169325f49d694a578e88af39eeccf"
 dependencies = [
  "serde",
  "serde_json",

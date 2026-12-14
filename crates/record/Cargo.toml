@@ -18,4 +18,4 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 botsim-link = { path = "../link" }
 botsim-vda = { path = "../vda" }
 vdma-lif = "0.1.0"
-vda5050 = "0.1.0"
+vda5050 = "0.2.0"

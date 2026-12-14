@@ -458,9 +458,13 @@ fn robots_over_mqtt(
     let ids: Vec<_> = world.robot_ids().cloned().collect();
     let mut broker = Broker::connect(spec, world.dt(), &ids)?;
     let (mut route, count) = vda_route::robots_only(&world);
+    broker.publish_factsheets(&world)?;
+    // (the world's robots are in the order of the scenario's start nodes)
+    let start_nodes = scenario.robots.iter().flat_map(|g| g.start_nodes.clone());
+    let start_nodes: Vec<_> = ids.iter().cloned().zip(start_nodes).collect();
     let mut step = |w: &mut World| {
         broker
-            .step_robots(&mut route, count, w)
+            .step_robots(&mut route, count, &start_nodes, w)
             .map_err(Stopped::Broker)
     };
     let (summary, _) = run_controller(

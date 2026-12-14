@@ -12,7 +12,7 @@ authors = ["radevgit"]
 botsim-link = { path = "../link" }
 botsim-model = { path = "../model" }
 serde_json = "1.0.154"
-vda5050 = "0.1.0"
+vda5050 = "0.2.0"
 
 [dev-dependencies]
 jsonschema = "0.61.2"

@@ -26,7 +26,7 @@ botsim-vda = { path = "../vda" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.1.2"
-vda5050 = "0.1.0"
+vda5050 = "0.2.0"
 vdma-lif = "0.1.0"
 
 [dev-dependencies]

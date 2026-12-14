@@ -123,7 +123,9 @@
 //!
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
 //! broker and the computer. With `fleet = "botsim"` there must be a `[jobs]` section;
-//! with `fleet = "external"` there is no `[jobs]` section, and no door or lift (VDA 5050 has no way to command them).
+//! with `fleet = "external"` there is no `[jobs]` section, no door or lift (VDA 5050
+//! has no way to command them), and no `zone_set`: the robots have only the zones the
+//! other controller sends.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -1027,6 +1029,7 @@ impl Scenario {
                     ("[jobs]", self.jobs.is_some()),
                     ("[[door]]", !self.doors.is_empty()),
                     ("[[lift]]", !self.lifts.is_empty()),
+                    ("zone_set", self.zone_set.is_some()),
                 ];
                 if let Some((section, _)) = not.iter().find(|(_, present)| *present) {
                     return invalid(format!("[mqtt] fleet = \"external\" cannot have {section}"));

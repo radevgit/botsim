@@ -271,7 +271,7 @@ fn unsupported_instant_actions_fail_with_invalid_instant_action() {
     let mut r = robot();
     r.receive_instant_actions(
         &graph(),
-        &instant(r#"[{"actionType":"startPause","actionId":"p1","blockingType":"NONE"}]"#),
+        &instant(r#"[{"actionType":"initializePosition","actionId":"p1","blockingType":"NONE"}]"#),
     );
     let s = state(&r);
     assert_eq!(instant_status(&s, "p1"), Failed);

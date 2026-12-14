@@ -1,13 +1,13 @@
 //! `botsim` with a scenario that has `[mqtt]`: the run goes through the broker
 //! (here one inside the test).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-use rumqttc::{Client, Event, Packet, QoS};
-use serde_json::Value;
+use rumqttc::{Client, Connection, Event, Packet, QoS};
+use serde_json::{Value, json};
 
 #[path = "../../mqtt/tests/setup/mod.rs"]
 mod broker;
@@ -121,12 +121,46 @@ fn somebody_else_drives_the_robots() {
                       "startNodeId":"N0","endNodeId":"N1","actions":[]}]}"#;
         let (mut kinds, mut orders) = (BTreeSet::new(), Vec::new());
         let mut sent = 0;
+        // the last node each robot names first, before any order
+        let mut first = BTreeMap::new();
+        // how many states each robot sends
+        let mut states = BTreeMap::new();
+        // R-002 is asked for its factsheet and its state: what it sends
+        let requests = r#"{"headerId":0,"timestamp":"2026-11-20T10:00:00.000Z",
+            "version":"3.0.1","manufacturer":"ACME","serialNumber":"R-002",
+            "actions":[{"actionType":"factsheetRequest","actionId":"f","blockingType":"NONE"},
+                       {"actionType":"stateRequest","actionId":"s","blockingType":"NONE"}]}"#;
+        let (mut factsheets, mut answers) = (Vec::new(), Value::Null);
         for event in connection.iter() {
             match event {
                 Ok(Event::Incoming(Packet::Publish(p))) => {
                     let kind = p.topic.rsplit('/').next().unwrap_or_default().to_string();
                     if kind == "order" {
                         orders.push(p.topic.clone());
+                    }
+                    if kind == "state" {
+                        let state: Value = serde_json::from_slice(&p.payload).unwrap();
+                        let robot = state["serialNumber"].as_str().unwrap().to_string();
+                        let node = state["lastNodeId"].as_str().unwrap().to_string();
+                        first.entry(robot.clone()).or_insert(node);
+                        let count = states.entry(robot).or_insert(0);
+                        // (headerIds without a gap: the broker is here)
+                        assert_eq!(state["headerId"], *count);
+                        *count += 1;
+                        if state["serialNumber"] == "R-002" {
+                            if *count == 1 {
+                                let topic = "other/v3/ACME/R-002/instantActions";
+                                controller
+                                    .try_publish(topic, QoS::AtMostOnce, false, requests)
+                                    .unwrap();
+                            }
+                            answers = state["instantActionStates"].clone();
+                        }
+                    }
+                    if kind == "factsheet" {
+                        let sheet: Value = serde_json::from_slice(&p.payload).unwrap();
+                        let robot = sheet["serialNumber"].as_str().unwrap().to_string();
+                        factsheets.push((robot, sheet["headerId"].as_u64().unwrap()));
                     }
                     if p.topic == "other/v3/ACME/R-001/state" {
                         if sent == 0 {
@@ -147,21 +181,18 @@ fn somebody_else_drives_the_robots() {
                 Ok(_) => {}
             }
         }
-        (kinds, orders.len(), sent)
+        (
+            kinds,
+            orders.len(),
+            sent,
+            first,
+            states,
+            factsheets,
+            answers,
+        )
     });
 
-    let mqtt = format!(
-        "[mqtt]\nport = {port}\ninterface = \"other\"\nspeed = 20.0\nfleet = \"external\"\n"
-    );
-    let file = scenario("mqtt_external.toml", &mqtt);
-    // (without the zones: the robots would hear of them from the controller only)
-    let text = std::fs::read_to_string(&file).unwrap();
-    let text: String = text
-        .lines()
-        .filter(|l| !l.starts_with("zone_set"))
-        .map(|l| format!("{l}\n"))
-        .collect();
-    std::fs::write(&file, text.replace("duration = 300.0", "duration = 100.0")).unwrap();
+    let file = external("mqtt_external.toml", port, "other", 100);
     let start = Instant::now();
     let output = botsim(&[file.to_str().unwrap()]);
     let took = start.elapsed();
@@ -171,10 +202,48 @@ fn somebody_else_drives_the_robots() {
     assert_eq!(stderr(&output), "");
     // 100 simulated seconds at 20 times real time
     assert!(took >= Duration::from_secs(4), "{took:?}");
-    let (kinds, orders, sent) = listener.join().unwrap();
+    let (kinds, orders, sent, first, states, mut asked, answers) = listener.join().unwrap();
+    // 100 s in 2000 steps: a robot that stands sends every 30 s, and once more
+    // for what it was asked; the one that drives one edge a few times more
+    assert_eq!(states["R-002"], 5, "{states:?}");
+    // one factsheet of each at the start, and the one R-002 was asked for
+    asked.sort();
+    let sheets = [("R-001", 0), ("R-002", 0), ("R-002", 1)];
+    assert_eq!(asked, sheets.map(|(r, n)| (r.to_string(), n)));
+    let finished: Vec<_> = answers.as_array().unwrap().iter().collect();
+    assert_eq!(finished.len(), 2, "{answers}");
+    assert!(
+        finished.iter().all(|a| a["actionStatus"] == "FINISHED"),
+        "{answers}"
+    );
+    assert!((5..20).contains(&states["R-001"]), "{states:?}");
+    // the factsheets stay on the broker
+    let (late, mut connection) = Client::new(options("late", port), 16);
+    late.subscribe("other/v3/ACME/+/factsheet", QoS::AtMostOnce)
+        .unwrap();
+    let mut factsheets = BTreeSet::new();
+    for event in connection.iter() {
+        if let Ok(Event::Incoming(Packet::Publish(p))) = event {
+            let factsheet: Value = serde_json::from_slice(&p.payload).unwrap();
+            factsheets.insert(factsheet["serialNumber"].as_str().unwrap().to_string());
+        }
+        if factsheets.len() == 2 {
+            break;
+        }
+    }
+    late.disconnect().unwrap();
+    let starts = [("R-001", "N0"), ("R-002", "N2")];
+    assert_eq!(first, starts.map(|(r, n)| (r.into(), n.into())).into());
     // botsim sent no order or anything else a controller sends
     assert_eq!(orders, 1);
-    let expected = ["connection", "order", "state"];
+    // (the instantActions are the test's own requests)
+    let expected = [
+        "connection",
+        "factsheet",
+        "instantActions",
+        "order",
+        "state",
+    ];
     assert_eq!(kinds, expected.map(String::from).into());
     assert_eq!(sent, 2, "no state with the order's id");
     let json: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -182,6 +251,210 @@ fn somebody_else_drives_the_robots() {
     assert_eq!(json["robots"][1]["last_node_id"], "", "{json}");
     assert_eq!(json["jobs"]["created"], 0, "{json}");
     assert!(json.get("waiting_for_others").is_none(), "{json}");
+}
+
+/// A scenario in which only the robots run, for `duration` seconds at 20 times
+/// real time: the ring without its zones, which this mode refuses.
+fn external(file: &str, port: u16, interface: &str, duration: u32) -> PathBuf {
+    let mqtt = format!(
+        "[mqtt]\nport = {port}\ninterface = \"{interface}\"\nspeed = 20.0\nfleet = \"external\"\n"
+    );
+    let path = scenario(file, &mqtt);
+    let text: String = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with("zone_set"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let text = text.replace("duration = 300.0", &format!("duration = {duration}.0"));
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+/// A node of an order, with its actions (id and type).
+fn node(id: &str, sequence: u32, released: bool, actions: &[(&str, &str)]) -> Value {
+    let actions: Vec<Value> = actions
+        .iter()
+        .map(|(id, kind)| json!({"actionId": id, "actionType": kind, "blockingType": "HARD"}))
+        .collect();
+    json!({"nodeId": id, "sequenceId": sequence, "released": released, "actions": actions})
+}
+
+/// The edge of the ring between two nodes of an order.
+fn edge(from: &str, to: &str, sequence: u32, released: bool) -> Value {
+    json!({"edgeId": format!("{from}-{to}"), "sequenceId": sequence, "released": released,
+           "startNodeId": from, "endNodeId": to, "actions": []})
+}
+
+/// What the stand-in controller saw.
+#[derive(Default)]
+struct Seen {
+    /// The ids of the actions reported `FINISHED`.
+    finished: BTreeSet<String>,
+    /// Errors the robots reported.
+    errors: Vec<String>,
+    /// R-001 stood still, paused, for a second of real time.
+    stood: bool,
+    /// R-001 drove on to the horizon that was released to it.
+    extended: bool,
+}
+
+/// A controller of the two robots that does each thing when the states show that
+/// its time has come.
+fn lead(client: Client, mut connection: Connection) -> Seen {
+    let send = |robot: &str, topic: &str, mut message: Value| {
+        message["headerId"] = json!(0);
+        message["timestamp"] = json!("2026-11-20T10:00:00.000Z");
+        message["version"] = json!("3.0.1");
+        message["manufacturer"] = json!("ACME");
+        message["serialNumber"] = json!(robot);
+        let topic = format!("lead/v3/ACME/{robot}/{topic}");
+        client
+            .try_publish(topic, QoS::AtMostOnce, false, message.to_string())
+            .unwrap();
+    };
+    let order = |robot: &str, id: &str, update: u32, nodes: Value, edges: Value| {
+        let order = json!({"orderId": id, "orderUpdateId": update,
+                           "nodes": nodes, "edges": edges});
+        send(robot, "order", order);
+    };
+    let instant = |robot: &str, id: &str, kind: &str| {
+        let action = json!({"actionId": id, "actionType": kind, "blockingType": "NONE"});
+        send(robot, "instantActions", json!({"actions": [action]}));
+    };
+    let mut seen = Seen::default();
+    // what has been sent, and where and since when R-001 stands paused
+    let mut sent = BTreeSet::new();
+    let mut paused: Option<(f64, Instant)> = None;
+    let mut asked = 0;
+    for event in connection.iter() {
+        let state: Value = match event {
+            Ok(Event::Incoming(Packet::Publish(p))) => serde_json::from_slice(&p.payload).unwrap(),
+            Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_) => break,
+            Ok(_) => continue,
+        };
+        for error in state["errors"].as_array().unwrap() {
+            seen.errors.push(error.to_string());
+        }
+        let actions = ["actionStates", "instantActionStates"];
+        for action in actions.iter().flat_map(|a| state[a].as_array().unwrap()) {
+            let id = action["actionId"].as_str().unwrap();
+            // (the stateRequests, s1, s2, …, are not listed)
+            if action["actionStatus"] == "FINISHED" && !id.starts_with('s') {
+                seen.finished.insert(id.to_string());
+            }
+        }
+        let done = |id: &str| seen.finished.contains(id);
+        let driving = state["driving"] == true;
+        let last = state["lastNodeId"].as_str().unwrap();
+        if state["serialNumber"] == "R-001" {
+            // to N1, pick; N2 is shown but not released: R-002 stands there
+            if sent.insert("a") {
+                let nodes = [
+                    node("N0", 0, true, &[]),
+                    node("N1", 2, true, &[("pick", "pick")]),
+                    node("N2", 4, false, &[("drop", "drop")]),
+                ];
+                let edges = [edge("N0", "N1", 1, true), edge("N1", "N2", 3, false)];
+                order("R-001", "a", 0, json!(nodes), json!(edges));
+            }
+            // pause it on the way
+            if driving && sent.insert("p") {
+                instant("R-001", "p", "startPause");
+            }
+            if state["paused"] == true && done("p") {
+                let x = state["mobileRobotPosition"]["x"].as_f64().unwrap();
+                match paused {
+                    None => paused = Some((x, Instant::now())),
+                    Some((at, since)) if since.elapsed() >= Duration::from_secs(1) => {
+                        assert!(!driving && x == at, "{state}");
+                        if sent.insert("q") {
+                            seen.stood = true;
+                            instant("R-001", "q", "stopPause");
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+            seen.extended |= last == "N2";
+            // R-002 gets a second order, to be cancelled on the way
+            if done("drop") && sent.insert("b2") {
+                let nodes = [
+                    node("N3", 0, true, &[]),
+                    node("N0", 2, true, &[]),
+                    node("N1", 4, true, &[]),
+                ];
+                let edges = [edge("N3", "N0", 1, true), edge("N0", "N1", 3, true)];
+                order("R-002", "b2", 0, json!(nodes), json!(edges));
+            }
+        } else {
+            // out of R-001's way
+            if sent.insert("b1") {
+                let nodes = [node("N2", 0, true, &[]), node("N3", 2, true, &[])];
+                order(
+                    "R-002",
+                    "b1",
+                    0,
+                    json!(nodes),
+                    json!([edge("N2", "N3", 1, true)]),
+                );
+            }
+            // N2 is free: release it to R-001
+            if last == "N3" && sent.insert("a1") {
+                let nodes = [
+                    node("N1", 2, true, &[("pick", "pick")]),
+                    node("N2", 4, true, &[("drop", "drop")]),
+                ];
+                order(
+                    "R-001",
+                    "a",
+                    1,
+                    json!(nodes),
+                    json!([edge("N1", "N2", 3, true)]),
+                );
+            }
+            // cancel on the road from N3 to N0. `driving` is also the turn at N3,
+            // and no state tells of setting off: ask until one shows it
+            if state["orderId"] == "b2" && !sent.contains("c") {
+                let y = state["mobileRobotPosition"]["y"].as_f64().unwrap();
+                if y < 19.0 {
+                    sent.insert("c");
+                    instant("R-002", "c", "cancelOrder");
+                } else {
+                    asked += 1;
+                    instant("R-002", &format!("s{asked}"), "stateRequest");
+                }
+            }
+        }
+    }
+    seen
+}
+
+#[test]
+fn another_controller_leads_both_robots_through_their_work() {
+    let port = broker();
+    let (client, mut connection) = Client::new(options("lead", port), 64);
+    subscribed(&client, &mut connection, "lead/v3/ACME/+/state");
+    let sender = client.clone();
+    let listener = std::thread::spawn(move || lead(sender, connection));
+    let file = external("mqtt_lead.toml", port, "lead", 200);
+    let output = botsim(&[file.to_str().unwrap()]);
+    client.disconnect().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let seen = listener.join().unwrap();
+    assert_eq!(seen.errors, Vec::<String>::new());
+    let all = ["c", "drop", "p", "pick", "q"];
+    assert_eq!(seen.finished, all.map(String::from).into());
+    assert!(seen.stood, "R-001 was not seen to stand while paused");
+    assert!(seen.extended, "R-001 did not reach the released horizon");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["collision_count"], 0, "{json}");
+    assert_eq!(json["deadlock_count"], 0, "{json}");
+    assert_eq!(json["robots"][0]["last_node_id"], "N2", "{json}");
+    // the cancelled order ends at the next node, not at N1
+    assert_eq!(json["robots"][1]["last_node_id"], "N0", "{json}");
 }
 
 #[test]
@@ -209,6 +482,13 @@ fn what_cannot_run_through_a_broker_is_said() {
     refused("mqtt_speed.toml", &slow, &[], "[mqtt] speed");
     let both = format!("{JOBS}\n[mqtt]\nfleet = \"external\"\n");
     refused("mqtt_both.toml", &both, &[], "cannot have [jobs]");
+    // (the test's scenario has a zone set)
+    refused(
+        "mqtt_zones.toml",
+        "[mqtt]\nfleet = \"external\"\n",
+        &[],
+        "cannot have zone_set",
+    );
     refused(
         "mqtt_whose.toml",
         "[mqtt]\nfleet = \"mine\"\n",

@@ -5,8 +5,9 @@
 //!   broker (`botsim-mqtt`); the translation is that of [`crate::vda_route`].
 //!   Instant actions that cannot be written are left out, and counted.
 //! - Doors and lifts are outside VDA 5050 and go directly.
-//! - With `fleet = "external"` only the robots are connected: their states go
-//!   out, and somebody else's controller sends what arrives.
+//! - With `fleet = "external"` only the robots are connected: their factsheets
+//!   go out once (retained), their states when something happens and at least
+//!   every 30 s, and somebody else's controller sends what arrives.
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
@@ -25,11 +26,20 @@ use crate::connect::{self, Connected};
 use crate::scenario::{FleetController, MqttSpec};
 use crate::vda_route::VdaRoute;
 
+mod events;
+
+use events::Events;
+
 /// The connections of one run to the broker.
 pub struct Broker {
     /// botsim's fleet server; `None` if somebody else's controller drives.
     fleet: Option<Fleet>,
     robots: Robots,
+    /// What the robots sent last, if only events are sent (somebody else's
+    /// controller drives); botsim's own takes every step's state.
+    events: Option<Events>,
+    /// The shortest time between two states of each robot, in ms.
+    state_intervals: Vec<(RobotId, i64)>,
     /// Real time for one step of the world.
     pace: Duration,
     /// When the first cycle ran, and at which tick.
@@ -54,9 +64,12 @@ impl Broker {
             Robots::connect(&spec.host, spec.port, &spec.interface, robots).map_err(failed)?;
         let pace = Duration::try_from_secs_f64(dt / spec.speed)
             .map_err(|_| "[mqtt] speed is too small".to_string())?;
+        let events = fleet.is_none().then(Events::default);
         Ok(Broker {
             fleet,
             robots,
+            events,
+            state_intervals: Vec::new(),
             pace,
             started: None,
             unreadable: (0, None),
@@ -79,7 +92,7 @@ impl Broker {
         };
         // the robots say where they are
         let count = connected.controller.robots().count();
-        self.publish_states(route, world, count)?;
+        self.publish_states(route, world, count, &[])?;
         self.wait(tick);
         // the fleet server takes what has arrived
         while let Some(event) = self.fleet.as_mut().and_then(|f| f.try_event()) {
@@ -119,32 +132,83 @@ impl Broker {
         })
     }
 
+    /// Publish every robot's factsheet, and keep from it the shortest time
+    /// between its states. Call it once, before the first
+    /// [`Broker::step_robots`].
+    pub(crate) fn publish_factsheets(&mut self, world: &World) -> Result<(), String> {
+        for id in world.robot_ids() {
+            let factsheet = world.factsheet(id).map_err(|e| e.to_string())?;
+            let seconds = factsheet.protocol_limits.timing.minimum_state_interval;
+            // (not a number or below 0: no limit)
+            let ms = (seconds * 1000.0).max(0.0) as i64;
+            self.state_intervals.push((id.clone(), ms));
+            self.robots
+                .publish_factsheet(&factsheet)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     /// The step of a run that only has the robots: their states go out, and they
     /// get what has arrived. `count` is how many of the world's robots `route`
-    /// knows. An error if the broker is lost.
+    /// knows, and `start_nodes` the node each robot starts on: a robot reports it
+    /// as its last node until it has an order, so that the other controller knows
+    /// where to begin one. An error if the broker is lost.
     pub(crate) fn step_robots(
         &mut self,
         route: &mut VdaRoute,
         count: usize,
+        start_nodes: &[(RobotId, String)],
         world: &mut World,
     ) -> Result<(), String> {
-        self.publish_states(route, world, count)?;
+        self.publish_states(route, world, count, start_nodes)?;
         self.wait(world.tick());
         self.take_messages(world, |world, message| route.receive(world, message))
     }
 
-    /// Publish the state of each of the first `count` robots of the world.
+    /// Publish the state of each of the first `count` robots of the world. A state
+    /// without a last node gets the robot's of `start_nodes`, if it has one there.
     fn publish_states(
         &mut self,
         route: &mut VdaRoute,
         world: &mut World,
         count: usize,
+        start_nodes: &[(RobotId, String)],
     ) -> Result<(), String> {
         let tick = world.tick();
         let mut reports = world.reports();
         reports.truncate(count);
         for report in &reports {
-            if let Some(state) = route.write_state(report, tick) {
+            if let Some(mut state) = route.write_state(report, tick) {
+                let start = start_nodes.iter().find(|(id, _)| {
+                    id.manufacturer == state.manufacturer && id.serial_number == state.serial_number
+                });
+                if state.last_node_id.is_empty()
+                    && let Some((_, node)) = start
+                {
+                    state.last_node_id.clone_from(node);
+                }
+                if let Some(events) = self.events.as_mut() {
+                    let id = RobotId::new(&state.manufacturer, &state.serial_number);
+                    // (only another controller pauses: botsim's link has no such field)
+                    state.paused = Some(world.is_paused(&id).map_err(|e| e.to_string())?);
+                    // the factsheet goes before the state that says it went
+                    if let Some(header_id) = events.factsheet_asked(&state) {
+                        let mut factsheet = world.factsheet(&id).map_err(|e| e.to_string())?;
+                        factsheet.header_id = header_id;
+                        self.robots
+                            .publish_factsheet(&factsheet)
+                            .map_err(|e| e.to_string())?;
+                    }
+                    let min_ms = self.state_intervals.iter().find(|(id, _)| {
+                        id.manufacturer == state.manufacturer
+                            && id.serial_number == state.serial_number
+                    });
+                    let min_ms = min_ms.map_or(0, |(_, ms)| *ms);
+                    if !events.take(&mut state, world.now_ms(), min_ms) {
+                        continue;
+                    }
+                }
                 self.robots
                     .publish_state(&state)
                     .map_err(|e| e.to_string())?;
@@ -161,7 +225,13 @@ impl Broker {
     ) -> Result<(), String> {
         while let Some(event) = self.robots.try_event() {
             match event {
-                Event::Message { message, .. } => receive(world, &message),
+                Event::Message { robot, message } => {
+                    if let (Some(events), RobotMessage::Order(_)) = (self.events.as_mut(), &message)
+                    {
+                        events.order_arrived(&robot);
+                    }
+                    receive(world, &message);
+                }
                 Event::Unreadable { topic, reason, .. } => self.unreadable(topic, reason),
                 Event::Lost { robot, reason } => {
                     return Err(format!(

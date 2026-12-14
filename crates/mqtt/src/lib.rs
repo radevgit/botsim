@@ -1,8 +1,8 @@
 //! botsim's messages as VDA 5050 3.0.1 over an MQTT broker.
 //!
 //! [`Robots`] is the robots' side. It holds one connection for each robot (the
-//! last will belongs to a connection), publishes the robots' `state` and
-//! `connection` messages and hands on what arrives on `order`, `instantActions`,
+//! last will belongs to a connection), publishes the robots' `state`, `factsheet`
+//! and `connection` messages and hands on what arrives on `order`, `instantActions`,
 //! `responses` and `zoneSet`. [`Fleet`] is the fleet server's side. The
 //! translation between botsim's messages and VDA 5050 is `botsim-vda`'s; this
 //! crate has the JSON, the topics and the connections.
@@ -15,6 +15,7 @@
 
 mod fleet;
 mod session;
+pub mod v21;
 
 use std::fmt;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -143,6 +144,28 @@ impl Robots {
         session
             .client
             .publish(topic, QoS::AtMostOnce, false, payload)
+            .map_err(|e| failed(e.to_string()))
+    }
+
+    /// Publish a robot's factsheet, retained, to the topic of the robot it
+    /// names.
+    pub fn publish_factsheet(
+        &self,
+        factsheet: &vda5050::factsheet::Factsheet,
+    ) -> Result<(), Error> {
+        let id = RobotId::new(&factsheet.manufacturer, &factsheet.serial_number);
+        let Some((_, session)) = self.links.iter().find(|(robot, _)| *robot == id) else {
+            return Err(Error::UnknownRobot(id));
+        };
+        let failed = |reason: String| Error::Broker {
+            robot: id.clone(),
+            reason,
+        };
+        let payload = serde_json::to_vec(factsheet).map_err(|e| failed(e.to_string()))?;
+        let topic = topic(&self.interface, &id, "factsheet");
+        session
+            .client
+            .publish(topic, QoS::AtMostOnce, true, payload)
             .map_err(|e| failed(e.to_string()))
     }
 

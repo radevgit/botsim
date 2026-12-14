@@ -493,6 +493,8 @@ pub struct Driver {
     halted: bool,
     /// The protective field is blocked (see [`Driver::set_obstructed`]).
     obstructed: bool,
+    /// Paused (see [`Driver::set_paused`]).
+    paused: bool,
     /// The edges that are lift rides (they change the map).
     rides: HashSet<EdgeIdx>,
     /// What the robot is like (its type picks the edge properties in the layout).
@@ -619,6 +621,7 @@ impl Driver {
             blocked: HashSet::new(),
             halted: false,
             obstructed: false,
+            paused: false,
             rides,
             spec: spec.clone(),
             pass_through: false,
@@ -818,11 +821,21 @@ impl Driver {
         Some((t.cos(), t.sin()))
     }
 
-    /// Is the robot being stopped, by a hold, by `set_halted` or by its
+    /// Stand still until `set_paused(false)`: brake and turn no more, as for a
+    /// hold, but no protective field is reported (`startPause`). Actions run on.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+    }
+
+    /// Is the robot being stopped, by a pause, a hold, by `set_halted` or by its
     /// protective field? (It only counts while it is driving or turning.)
     fn is_stopping(&self) -> bool {
         self.is_moving()
-            && (self.hold > TIME_EPSILON || self.halted || self.obstructed || self.must_not_go_on())
+            && (self.paused
+                || self.hold > TIME_EPSILON
+                || self.halted
+                || self.obstructed
+                || self.must_not_go_on())
     }
 
     /// The robot is part-way along an edge that it must not be on (its zone grant

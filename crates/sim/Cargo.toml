@@ -13,7 +13,7 @@ botsim-model = { path = "../model" }
 aabb = "0.8.0"
 togo = "0.8.0"
 # (the factsheets of the setup)
-vda5050 = "0.1.0"
+vda5050 = "0.2.0"
 vdma-lif = "0.1.0"
 
 [dev-dependencies]
