@@ -36,7 +36,7 @@ use botsim_model::job::Job;
 use botsim_model::zones::Zones;
 use botsim_replay::Recorder;
 use botsim_server::controller::Controller;
-use botsim_server::cycle::{Config, FleetRobot, Inbox, Message};
+use botsim_server::cycle::{Config, FleetRobot, Inbox, Message, Outbox};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
 use botsim_server::policy::TrafficPolicy;
@@ -275,17 +275,32 @@ pub fn step<P: TrafficPolicy>(
     new_jobs: impl IntoIterator<Item = Job>,
 ) {
     collect(connected, world);
+    let output = cycle(connected, world, new_jobs);
+    for message in &output.messages {
+        connected.send(world, message);
+    }
+    publish(world, output);
+}
+
+/// The controller's part of [`step`]: what has been collected and the new jobs go
+/// in, and what it says comes out.
+pub(crate) fn cycle<P: TrafficPolicy>(
+    connected: &mut Connected<P>,
+    world: &World,
+    new_jobs: impl IntoIterator<Item = Job>,
+) -> Outbox {
     let mut inbox = std::mem::take(&mut connected.inbox);
     inbox.jobs.extend(new_jobs);
     inbox.watched = world.observing();
     let now = Millis(world.now_ms());
-    let output = match connected.recorder.as_mut() {
+    match connected.recorder.as_mut() {
         Some(recorder) => recorder.step(&mut connected.controller, now, inbox),
         None => connected.controller.step(now, inbox),
-    };
-    for message in &output.messages {
-        connected.send(world, message);
     }
+}
+
+/// What the controller holds back and reserves, published in the world.
+pub(crate) fn publish(world: &mut World, output: Outbox) {
     world.publish_held_back(output.held_back);
     if let Some(reservations) = output.reservations {
         world.publish_reservations(reservations);

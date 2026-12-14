@@ -12,6 +12,11 @@
 //! robot may go: the bundled baseline rules (the default) or the traffic module
 //! (see `botsim::traffic_setup`).
 //!
+//! With an `[mqtt]` section in the scenario, the controller and the robots talk
+//! VDA 5050 through that MQTT broker (see `botsim::mqtt_route`). Such a run is
+//! not repeatable; `--timing` and `--record-inputs` cannot be used with it, and
+//! messages that could not be read or translated are noted on stderr.
+//!
 //! `--timing` adds the real time the controller took per step (it differs from
 //! run to run, so without the flag the output of a scenario is always identical).
 //! It cannot be used with `policy = "traffic"` yet.
@@ -56,6 +61,7 @@ use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
 use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, Recorder};
 use botsim_replay::{Compare, Outcome, Rules, VERSION};
+use botsim_server::policy::TrafficPolicy;
 use serde::Serialize;
 
 const USAGE: &str = "usage: botsim [--timing] \
@@ -249,6 +255,17 @@ fn run(options: &Options) -> Result<String, String> {
     if options.timing && scenario.policy == Policy::Traffic {
         return Err("--timing cannot be used with the scenario's policy = \"traffic\"".into());
     }
+    if scenario.mqtt.is_some() {
+        if scenario.jobs.is_none() {
+            return Err("[mqtt] needs a scenario with [jobs]".into());
+        }
+        if options.timing {
+            return Err("--timing cannot be used with the scenario's [mqtt]".into());
+        }
+        if options.record_inputs.is_some() {
+            return Err("--record-inputs cannot be used with the scenario's [mqtt]".into());
+        }
+    }
     // layout and factsheet paths are relative to the scenario file
     let base = path.parent().unwrap_or(Path::new("."));
     let mut world = scenario.build_world(base).map_err(|e| e.to_string())?;
@@ -307,6 +324,7 @@ fn run(options: &Options) -> Result<String, String> {
     };
     let result = match &options.record_inputs {
         Some(file) => run_recorded(options, &scenario, world, file)?,
+        None if scenario.mqtt.is_some() => run_over_mqtt(&scenario, world, path)?,
         None => match scenario.policy {
             Policy::Baseline => summary::run_with(&scenario, world, options.timing),
             Policy::Traffic => {
@@ -322,6 +340,24 @@ fn run(options: &Options) -> Result<String, String> {
             .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
     }
     serde_json::to_string_pretty(&result).map_err(|e| e.to_string())
+}
+
+/// The run through the scenario's MQTT broker; what else is to be told about it
+/// goes to stderr.
+fn run_over_mqtt(
+    scenario: &Scenario,
+    world: botsim_sim::world::World,
+    path: &Path,
+) -> Result<summary::Summary, String> {
+    let policy: Option<Box<dyn TrafficPolicy>> = match scenario.policy {
+        Policy::Baseline => None,
+        Policy::Traffic => Some(Box::new(traffic_setup::adapter(scenario, path)?)),
+    };
+    let (result, notes) = summary::run_over_mqtt(scenario, world, policy)?;
+    for note in notes {
+        eprintln!("note: {note}");
+    }
+    Ok(result)
 }
 
 /// The run with the server's inputs recorded into `file`.

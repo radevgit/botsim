@@ -26,7 +26,8 @@ deadlocks           3  (25 to 60 s each, all resolved)
 - Layouts: LIF files
 - Messages: standard VDA 5050 3.0.1, no custom fields, checked against the
   official schemas
-- Library only, no MQTT ([details](crates/vda/README.md))
+- MQTT: with an `[mqtt]` section in the scenario, the run goes through your
+  broker ([translation details](crates/vda/README.md))
 
 ## Quick start
 
@@ -53,6 +54,10 @@ flowchart LR
         controller -->|orders| sim
     end
 
+    broker["MQTT broker<br/>VDA 5050 messages"]
+    sim <-.->|"with [mqtt]"| broker
+    broker <-.->|"with [mqtt]"| controller
+
     run --> summary["Summary (JSON)"]
     run --> recording["Recording"]
     recording --> viewer["Replay viewer"]
@@ -66,6 +71,7 @@ botsim/
 │   ├── model/         layout graph, robot types, path and safety geometry
 │   ├── link/          compact messages: fleet server, robots, doors, lifts
 │   ├── vda/           translation between link and VDA 5050 messages
+│   ├── mqtt/          those messages over an MQTT broker
 │   ├── sim/           simulator: world, robots, orders, collisions, jobs
 │   ├── scenario/      scenario file (TOML): loading, building the world
 │   ├── router/        route search on the layout graph

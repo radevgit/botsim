@@ -12,6 +12,8 @@ botsim-baseline = { path = "../baseline" }
 botsim-dispatcher = { path = "../dispatcher" }
 botsim-link = { path = "../link" }
 botsim-model = { path = "../model" }
+# (the run of a scenario with [mqtt])
+botsim-mqtt = { path = "../mqtt" }
 botsim-record = { path = "../record" }
 # (recording the server's inputs, and replaying them)
 botsim-replay = { path = "../replay" }
@@ -26,3 +28,7 @@ serde_json = "1.0.154"
 toml = "1.1.2"
 vda5050 = "0.1.0"
 vdma-lif = "0.1.0"
+
+[dev-dependencies]
+rumqttc = { version = "0.25.1", default-features = false }
+rumqttd = { version = "0.20.0", default-features = false }

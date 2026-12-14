@@ -130,13 +130,23 @@ impl VdaRoute {
     /// A robot's report as the controller gets it: written as a VDA 5050 state
     /// message and read again; `None` if it is refused on the way.
     pub(crate) fn report(&mut self, report: &FromRobot, tick: u64) -> Option<FromRobot> {
+        let written = self.write_state(report, tick)?;
+        self.read_state(&written, tick)
+    }
+
+    /// The state message that says what `report` says; `None` if it is refused.
+    pub(crate) fn write_state(
+        &mut self,
+        report: &FromRobot,
+        tick: u64,
+    ) -> Option<vda5050::state::State> {
         let case = (What::State, Subject::Robot(report.header.robot));
         match self.translator.state_to_vda(report) {
             Ok(written) => {
                 for issue in written.issues {
                     self.count(case, false, issue, tick);
                 }
-                self.read_state(&written.message, tick)
+                Some(written.message)
             }
             Err(issue) => {
                 self.count(case, true, issue, tick);
@@ -166,22 +176,10 @@ impl VdaRoute {
     /// message, which the robot then gets ([`VdaRoute::receive`]).
     pub(crate) fn send(&mut self, world: &mut World, message: &ToRobot) {
         let no = message.header.robot;
-        let case = (what(&message.body), Subject::Robot(no));
         let tick = world.tick();
-        let written = match self.translator.to_robot_to_vda(message) {
-            Ok(written) => written,
-            Err(issue) => {
-                let error = robot_error(&issue);
-                self.count(case, true, issue, tick);
-                if let Some(error) = error {
-                    refuse(world, no, &message.body, error);
-                }
-                return;
-            }
+        let Some(written) = self.write(world, message) else {
+            return;
         };
-        for issue in &written.issues {
-            self.count(case, false, issue.clone(), tick);
-        }
         match (&message.body, &written.message) {
             // actions left out on the way out keep their places among the others
             (ToRobotBody::InstantActions(sent), RobotMessage::InstantActions(m))
@@ -195,6 +193,33 @@ impl VdaRoute {
             }
             _ => self.receive(world, &written.message),
         }
+    }
+
+    /// The controller's message written as a VDA 5050 message. `None` if it is
+    /// refused; the robot then has the error of the refusal, if there is one.
+    pub(crate) fn write(
+        &mut self,
+        world: &mut World,
+        message: &ToRobot,
+    ) -> Option<Translated<RobotMessage>> {
+        let no = message.header.robot;
+        let case = (what(&message.body), Subject::Robot(no));
+        let tick = world.tick();
+        let written = match self.translator.to_robot_to_vda(message) {
+            Ok(written) => written,
+            Err(issue) => {
+                let error = robot_error(&issue);
+                self.count(case, true, issue, tick);
+                if let Some(error) = error {
+                    refuse(world, no, &message.body, error);
+                }
+                return None;
+            }
+        };
+        for issue in &written.issues {
+            self.count(case, false, issue.clone(), tick);
+        }
+        Some(written)
     }
 
     /// A VDA 5050 message arrives: the robot it names gets what it says, and the

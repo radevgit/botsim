@@ -1,7 +1,8 @@
 //! Run a scenario to its end and describe the result as JSON.
 //!
 //! The summary has no wall-clock times or file paths, so the same scenario
-//! gives byte-identical output on every run and machine.
+//! gives byte-identical output on every run and machine. A run through an MQTT
+//! broker ([`run_over_mqtt`]) is the exception: it is not repeatable.
 //!
 //! With a `[jobs]` section the scenario creates jobs and the server's controller
 //! runs ([`botsim_server::controller`]), by default with the baseline's traffic
@@ -15,6 +16,8 @@ use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_replay::{Call, Dispatch, Recorder, Rules, Setup, apply};
 use botsim_server::conflicts::{ConflictInput, NodeConflictInput, NodeNodeConflictInput};
+use botsim_server::controller::Controller;
+use botsim_server::cycle::Config;
 use botsim_server::policy::TrafficPolicy;
 use botsim_sim::lift::DoorState;
 use botsim_sim::world::World;
@@ -22,8 +25,10 @@ use botsim_space::{MapOptions, TypeRef};
 use serde::Serialize;
 
 use crate::connect::{self, Connected, Output};
+use crate::mqtt_route::Broker;
 use crate::periods::{PeriodSummary, Periods};
 use crate::scenario::{CHARGE_HIGH, Scenario, ScenarioError};
+use crate::vda_route;
 use crate::waiting_summary::{WaitingSummary, waiting_summary};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -347,10 +352,90 @@ pub fn run_with(
     world: World,
     measure_time: bool,
 ) -> Result<Summary, ScenarioError> {
-    run_controller(scenario, world, measure_time, |w| {
-        set_up(scenario, connect::controller(w))
-    })
-    .map(|(summary, _)| summary)
+    let make = |w: &World| set_up(scenario, connect::controller(w));
+    run_controller(scenario, world, measure_time, make, on_the_spot).map(|(summary, _)| summary)
+}
+
+/// One cycle with the controller and the world connected directly.
+fn on_the_spot<P: TrafficPolicy>(
+    connected: &mut Connected<P>,
+    world: &mut World,
+    new_jobs: Vec<Job>,
+) -> Result<(), ScenarioError> {
+    connect::step(connected, world, new_jobs);
+    Ok(())
+}
+
+/// Why a run through a broker did not come to its end.
+enum Stopped {
+    Scenario(ScenarioError),
+    Broker(String),
+}
+
+impl From<ScenarioError> for Stopped {
+    fn from(error: ScenarioError) -> Stopped {
+        Stopped::Scenario(error)
+    }
+}
+
+/// A run with the controller and the robots talking through the MQTT broker of
+/// the scenario's `[mqtt]` section ([`crate::mqtt_route`]), with the rules of
+/// `policy`, or the baseline's without one (the scenario's `policy` is not read).
+/// Such a run is not repeatable.
+///
+/// The second value is what should be told about the run besides, a line each:
+/// messages that could not be read or translated. An error if the scenario has
+/// no `[mqtt]` or no `[jobs]` section, or the broker cannot be reached or is lost.
+pub fn run_over_mqtt(
+    scenario: &Scenario,
+    world: World,
+    policy: Option<Box<dyn TrafficPolicy>>,
+) -> Result<(Summary, Vec<String>), String> {
+    match policy {
+        Some(policy) => over_mqtt(scenario, world, |config| {
+            Controller::with_policy(&config, policy)
+        }),
+        None => over_mqtt(scenario, world, |config| {
+            botsim_baseline::controller(&config)
+        }),
+    }
+}
+
+fn over_mqtt<P: TrafficPolicy>(
+    scenario: &Scenario,
+    world: World,
+    make: impl FnOnce(Config) -> Controller<P>,
+) -> Result<(Summary, Vec<String>), String> {
+    let spec = scenario.mqtt.as_ref().ok_or("the scenario has no [mqtt]")?;
+    if scenario.jobs.is_none() {
+        return Err("[mqtt] needs a scenario with [jobs]".into());
+    }
+    let ids: Vec<_> = world.robot_ids().cloned().collect();
+    let mut broker = Broker::connect(spec, world.dt(), &ids)?;
+    let (summary, connected) = run_controller(
+        scenario,
+        world,
+        false,
+        |w| set_up(scenario, vda_route::with_controller(w, make)),
+        |c, w, new| broker.step(c, w, new).map_err(Stopped::Broker),
+    )
+    .map_err(|stopped| match stopped {
+        Stopped::Scenario(error) => error.to_string(),
+        Stopped::Broker(reason) => reason,
+    })?;
+    let mut notes = broker.close();
+    if let Some(untranslated) = connected.as_ref().and_then(|c| c.untranslated())
+        && let Some(first) = untranslated.entries().first()
+    {
+        notes.push(format!(
+            "{} messages or parts of them could not be translated, the first: {} of {}: {}",
+            untranslated.total(),
+            first.what,
+            first.name,
+            first.reason
+        ));
+    }
+    Ok((summary, notes))
 }
 
 /// Like [`run`], with the traffic rules of `policy` instead of the baseline's: the
@@ -365,10 +450,8 @@ pub fn run_with_policy(
     world: World,
     policy: Box<dyn TrafficPolicy>,
 ) -> Result<Summary, ScenarioError> {
-    run_controller(scenario, world, false, |w| {
-        set_up(scenario, connect::with_policy(w, policy))
-    })
-    .map(|(summary, _)| summary)
+    let make = |w: &World| set_up(scenario, connect::with_policy(w, policy));
+    run_controller(scenario, world, false, make, on_the_spot).map(|(summary, _)| summary)
 }
 
 /// What a run needs to record the controller's inputs ([`run_recorded`]).
@@ -415,7 +498,8 @@ pub fn run_recorded(
     let mut connected = connect::with_controller(&world, |_| controller);
     connected.record(recorder);
     let (summary, controller) =
-        run_controller(scenario, world, measure_time, |_| connected).map_err(|e| e.to_string())?;
+        run_controller(scenario, world, measure_time, |_| connected, on_the_spot)
+            .map_err(|e| e.to_string())?;
     let written = controller
         .and_then(|mut connected| connected.finish_recording())
         .unwrap_or(Ok(()));
@@ -504,12 +588,14 @@ fn set_up<P: TrafficPolicy>(scenario: &Scenario, mut connected: Connected<P>) ->
 
 /// The run itself; `make` builds the controller for the world, ready for its first
 /// cycle. The controller is returned with the summary.
-fn run_controller<P: TrafficPolicy>(
+fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     scenario: &Scenario,
     mut world: World,
     measure_time: bool,
     make: impl FnOnce(&World) -> Connected<P>,
-) -> Result<(Summary, Option<Connected<P>>), ScenarioError> {
+    // one cycle between the controller and the world
+    mut cycle: impl FnMut(&mut Connected<P>, &mut World, Vec<Job>) -> Result<(), E>,
+) -> Result<(Summary, Option<Connected<P>>), E> {
     let ticks = ticks_for(scenario.duration, scenario.time_step);
     let mut generator = scenario.job_generator(world.graph())?;
     // (a controller only with jobs)
@@ -528,7 +614,9 @@ fn run_controller<P: TrafficPolicy>(
             if let Some(p) = periods.as_mut() {
                 p.arrived(world.tick(), &new);
             }
-            clock.time(measure_time, || connect::step(c, &mut world, new));
+            let mut done = Ok(());
+            clock.time(measure_time, || done = cycle(c, &mut world, new));
+            done?;
         }
         world.step();
         if let (Some(p), Some(c)) = (periods.as_mut(), controller.as_ref()) {
@@ -541,7 +629,9 @@ fn run_controller<P: TrafficPolicy>(
     }
     if let Some(c) = controller.as_mut() {
         // see jobs that finished in the last step
-        clock.time(measure_time, || connect::step(c, &mut world, []));
+        let mut done = Ok(());
+        clock.time(measure_time, || done = cycle(c, &mut world, Vec::new()));
+        done?;
     }
     let (jobs, metrics) = match &controller {
         Some(c) => {

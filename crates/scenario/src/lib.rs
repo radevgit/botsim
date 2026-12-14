@@ -109,6 +109,18 @@
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
 //! repeatable.
+//!
+//! ```toml
+//! [mqtt]                         # optional: the controller and the robots talk VDA 5050
+//!                                # through an MQTT broker (`botsim` command, needs [jobs])
+//! host = "127.0.0.1"             # default
+//! port = 1883                    # default
+//! interface = "vda5050"          # default: first level of the topics
+//! speed = 1.0                    # default: simulated seconds per real second, at most
+//! ```
+//!
+//! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
+//! broker and the computer.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -284,6 +296,52 @@ pub struct Scenario {
     /// Doors (peripherals with their own command port); see [`DoorConfig`].
     #[serde(default, rename = "door")]
     pub doors: Vec<DoorConfig>,
+    /// The `[mqtt]` section: see [`MqttSpec`]. None: no broker.
+    #[serde(default)]
+    pub mqtt: Option<MqttSpec>,
+}
+
+/// The `[mqtt]` section: the MQTT broker the controller and the robots talk VDA 5050
+/// through. The `botsim` command goes by it; the run functions of its library do not
+/// read it (as [`Scenario::policy`]).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MqttSpec {
+    pub host: String,
+    pub port: u16,
+    /// The `interfaceName` level the topics start with.
+    pub interface: String,
+    /// The run goes at most this much faster than real time.
+    pub speed: f64,
+}
+
+impl Default for MqttSpec {
+    fn default() -> MqttSpec {
+        MqttSpec {
+            host: "127.0.0.1".to_string(),
+            port: 1883,
+            interface: "vda5050".to_string(),
+            speed: 1.0,
+        }
+    }
+}
+
+impl MqttSpec {
+    fn check(&self) -> Result<(), ScenarioError> {
+        if self.host.is_empty() {
+            return invalid("[mqtt] host must not be empty".into());
+        }
+        if self.port == 0 {
+            return invalid("[mqtt] port must not be 0".into());
+        }
+        if self.interface.is_empty() || self.interface.contains(['/', '+', '#', '$']) {
+            return invalid(format!(
+                "[mqtt] interface must be a topic level without / + # $, got '{}'",
+                self.interface
+            ));
+        }
+        positive("[mqtt] speed", self.speed)
+    }
 }
 
 /// A charging robot gets jobs again from this charge (percent), or from `charge_low`
@@ -945,6 +1003,9 @@ impl Scenario {
         }
         self.disturbances()?; // checks the values
         self.charge_break()?; // checks the values
+        if let Some(mqtt) = &self.mqtt {
+            mqtt.check()?;
+        }
         self.start_unix_ms()?;
         if let Some(j) = &self.jobs {
             self.check_demand(j)?;
