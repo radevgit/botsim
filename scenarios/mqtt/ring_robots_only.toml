@@ -1,0 +1,28 @@
+# Only the robots run here; your own fleet controller drives them over MQTT.
+# Run from the repository root with your broker on port 1883 (or the example
+# broker: cargo run --release -p botsim-mqtt --example broker), then:
+#   cargo run --release -p botsim -- scenarios/mqtt/ring_robots_only.toml
+# Your controller sends orders to vda5050/v3/ACME/R-001/order (and R-002) and
+# reads state, connection and factsheet from the same topics.
+name = "ring-robots-only"
+seed = 7
+duration = 1800.0             # simulated seconds
+time_step = 0.05              # seconds per step
+start_time = 2026-11-20T10:00:00Z
+lif = "../ring.lif.json"      # paths are relative to this file
+
+[[robot]]
+manufacturer = "ACME"
+serial_prefix = "R"           # serial numbers R-001, R-002
+factsheet = "../diff_robot.factsheet.json"
+start_nodes = ["N0", "N2"]    # one robot per entry
+action_time = 1.0             # seconds for any action ...
+
+[robot.action_times]          # ... except these
+pick = 5.0
+drop = 5.0
+
+[mqtt]
+fleet = "external"            # no botsim controller, so no [jobs] section
+speed = 1.0                   # simulated seconds per real second, at most
+# version = "2.1"             # the robots speak VDA 5050 2.1 (topics vda5050/v2/...)

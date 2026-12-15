@@ -119,6 +119,8 @@
 //! speed = 1.0                    # default: simulated seconds per real second, at most
 //! fleet = "botsim"               # default: botsim's controller; "external": only the
 //!                                # robots run, somebody else's controller drives them
+//! version = "3.0.1"              # default; "2.1": the robots speak VDA 5050 2.1
+//!                                # (topics v2), only with fleet = "external"
 //! ```
 //!
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
@@ -320,6 +322,20 @@ pub struct MqttSpec {
     pub speed: f64,
     /// Whose fleet controller drives the robots.
     pub fleet: FleetController,
+    /// The VDA 5050 version the robots speak.
+    pub version: MqttVersion,
+}
+
+/// The VDA 5050 version of a run through a broker.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub enum MqttVersion {
+    /// botsim's own.
+    #[default]
+    #[serde(rename = "3.0.1")]
+    V301,
+    /// 2.1, converted at the broker; only for somebody else's controller.
+    #[serde(rename = "2.1")]
+    V21,
 }
 
 /// Whose fleet controller drives the robots of a run through a broker.
@@ -341,6 +357,7 @@ impl Default for MqttSpec {
             interface: "vda5050".to_string(),
             speed: 1.0,
             fleet: FleetController::Botsim,
+            version: MqttVersion::V301,
         }
     }
 }
@@ -358,6 +375,13 @@ impl MqttSpec {
                 "[mqtt] interface must be a topic level without / + # $, got '{}'",
                 self.interface
             ));
+        }
+        if self.version == MqttVersion::V21 && self.fleet != FleetController::External {
+            return invalid(
+                "[mqtt] version = \"2.1\" needs fleet = \"external\": botsim's controller \
+                 speaks 3.0.1"
+                    .into(),
+            );
         }
         positive("[mqtt] speed", self.speed)
     }

@@ -8,6 +8,10 @@
 //! - With `fleet = "external"` only the robots are connected: their factsheets
 //!   go out once (retained), their states when something happens and at least
 //!   every 30 s, and somebody else's controller sends what arrives.
+//! - With `version = "2.1"` those robots speak VDA 5050 2.1. An order that
+//!   cannot be converted stands as a warning in the robot's state until it has
+//!   another order. A new order also takes out of the state the instant actions
+//!   that are over, as 2.1 has it.
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
@@ -16,14 +20,14 @@ use std::time::{Duration, Instant};
 
 use botsim_model::job::Job;
 use botsim_model::robot::RobotId;
-use botsim_mqtt::{Event, Fleet, FleetEvent, Robots};
+use botsim_mqtt::{Event, Fleet, FleetEvent, Robots, Version};
 use botsim_server::cycle::Message;
 use botsim_server::policy::TrafficPolicy;
 use botsim_sim::world::World;
 use botsim_vda::translator::RobotMessage;
 
 use crate::connect::{self, Connected};
-use crate::scenario::{FleetController, MqttSpec};
+use crate::scenario::{FleetController, MqttSpec, MqttVersion};
 use crate::vda_route::VdaRoute;
 
 mod events;
@@ -60,11 +64,17 @@ impl Broker {
             ),
             FleetController::External => None,
         };
-        let robots =
-            Robots::connect(&spec.host, spec.port, &spec.interface, robots).map_err(failed)?;
+        let version = match spec.version {
+            MqttVersion::V301 => Version::V301,
+            MqttVersion::V21 => Version::V21,
+        };
+        let robots = Robots::connect_as(version, &spec.host, spec.port, &spec.interface, robots)
+            .map_err(failed)?;
         let pace = Duration::try_from_secs_f64(dt / spec.speed)
             .map_err(|_| "[mqtt] speed is too small".to_string())?;
-        let events = fleet.is_none().then(Events::default);
+        let events = fleet
+            .is_none()
+            .then(|| Events::new(version == Version::V21));
         Ok(Broker {
             fleet,
             robots,
@@ -192,6 +202,8 @@ impl Broker {
                     let id = RobotId::new(&state.manufacturer, &state.serial_number);
                     // (only another controller pauses: botsim's link has no such field)
                     state.paused = Some(world.is_paused(&id).map_err(|e| e.to_string())?);
+                    events.add_refused(&mut state);
+                    events.drop_old_instant_actions(&mut state);
                     // the factsheet goes before the state that says it went
                     if let Some(header_id) = events.factsheet_asked(&state) {
                         let mut factsheet = world.factsheet(&id).map_err(|e| e.to_string())?;
@@ -208,6 +220,7 @@ impl Broker {
                     if !events.take(&mut state, world.now_ms(), min_ms) {
                         continue;
                     }
+                    events.went_out(&state);
                 }
                 self.robots
                     .publish_state(&state)
@@ -233,6 +246,17 @@ impl Broker {
                     receive(world, &message);
                 }
                 Event::Unreadable { topic, reason, .. } => self.unreadable(topic, reason),
+                Event::Refused {
+                    robot,
+                    order_id,
+                    order_update_id,
+                    reason,
+                } => {
+                    // (only 2.1 robots refuse here, and they have another controller)
+                    if let Some(events) = self.events.as_mut() {
+                        events.order_refused(robot, order_id, order_update_id, reason);
+                    }
+                }
                 Event::Lost { robot, reason } => {
                     return Err(format!(
                         "robot {}/{} lost the broker: {reason}",

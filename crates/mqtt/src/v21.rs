@@ -1,6 +1,18 @@
-//! What a robot sends, from VDA 5050 3.0.1 to 2.1.
+//! VDA 5050 2.1 for the robots: what they send goes from 3.0.1 to 2.1, what
+//! they receive from 2.1 to 3.0.1.
 //!
-//! 2.1 has less than 3.0.1, so the way is one way and loses something. Left out:
+//! In what arrives, an order's `zoneSetId` and the nodes' `mapDescription` have
+//! no place in 3.0.1 and are left out. An edge's `startNodeId` and `endNodeId`
+//! have none either: they must name the nodes before and after the edge.
+//! `rotationAllowed` is the opposite of `reachOrientationBeforeEntering`, the
+//! radius of `allowedDeviationXY` becomes a circle, and every instant action
+//! gets the blocking type `NONE`, the only one 3.0.1 has for them. Only version
+//! 2.1 is taken.
+//!
+//! The action that 2.1 calls `initPosition` is `initializePosition` in 3.0.1,
+//! and is renamed both ways.
+//!
+//! 2.1 has less than 3.0.1, so what is sent loses something. Left out:
 //! the planned and intermediate paths, zone sets, zone and edge requests, zone
 //! action states, the battery current, translations of error texts, and in the
 //! factsheet the supported zones, `pauseAllowed`, `cancelAllowed` and the
@@ -19,14 +31,195 @@
 //! Errors that 2.1 names get its name and its level, `WARNING`; the others keep
 //! their name.
 
+use botsim_model::protocol::PROTOCOL_VERSION;
 use vda5050::v2::common as v2_common;
 use vda5050::v2::connection as v2_connection;
 use vda5050::v2::factsheet as v2_factsheet;
+use vda5050::v2::instant_actions as v2_instant;
+use vda5050::v2::order as v2_order;
 use vda5050::v2::state as v2_state;
 use vda5050::{common, connection as v3_connection, factsheet as v3_factsheet, state as v3_state};
+use vda5050::{instant_actions as v3_instant, order as v3_order};
 
-/// The `version` of the converted messages.
+/// The `version` of the converted messages that a robot sends.
 pub const VERSION: &str = "2.1.0";
+
+/// An `order` message that has arrived. An error is why it cannot be taken.
+pub fn order(m: &v2_order::Order) -> Result<v3_order::Order, String> {
+    check_version(&m.version)?;
+    for (i, edge) in m.edges.iter().enumerate() {
+        // (wrong counts of nodes and edges are the translator's to refuse)
+        let ends = [
+            (&edge.start_node_id, m.nodes.get(i)),
+            (&edge.end_node_id, m.nodes.get(i + 1)),
+        ];
+        for (named, node) in ends {
+            if node.is_some_and(|n| n.node_id != *named) {
+                return Err(format!(
+                    "edge {} names the node {named}, which is not at its end",
+                    edge.edge_id
+                ));
+            }
+        }
+    }
+    Ok(v3_order::Order {
+        header_id: m.header_id,
+        timestamp: m.timestamp.clone(),
+        version: PROTOCOL_VERSION.to_string(),
+        manufacturer: m.manufacturer.clone(),
+        serial_number: m.serial_number.clone(),
+        order_id: m.order_id.clone(),
+        order_update_id: m.order_update_id,
+        order_description: None,
+        nodes: m.nodes.iter().map(order_node).collect(),
+        edges: m.edges.iter().map(order_edge).collect(),
+    })
+}
+
+/// An `instantActions` message that has arrived.
+pub fn instant_actions(
+    m: &v2_instant::InstantActions,
+) -> Result<v3_instant::InstantActions, String> {
+    check_version(&m.version)?;
+    let one = |a: &v2_common::Action| v3_instant::InstantAction {
+        action_type: incoming_action_type(&a.action_type),
+        action_id: a.action_id.clone(),
+        action_descriptor: a.action_description.clone(),
+        blocking_type: v3_instant::InstantBlockingType::None,
+        action_parameters: a.action_parameters.as_deref().map(parameters),
+        retriable: None,
+    };
+    Ok(v3_instant::InstantActions {
+        header_id: m.header_id,
+        timestamp: m.timestamp.clone(),
+        version: PROTOCOL_VERSION.to_string(),
+        manufacturer: m.manufacturer.clone(),
+        serial_number: m.serial_number.clone(),
+        actions: m.actions.iter().map(one).collect(),
+    })
+}
+
+/// The converted message says 3.0.1, so the version is checked here.
+fn check_version(version: &str) -> Result<(), String> {
+    if version.starts_with("2.1.") {
+        Ok(())
+    } else {
+        Err(format!("version {version} is not 2.1"))
+    }
+}
+
+fn incoming_action_type(name: &str) -> String {
+    match name {
+        "initPosition" => "initializePosition",
+        other => other,
+    }
+    .to_string()
+}
+
+fn outgoing_action_type(name: &str) -> String {
+    match name {
+        "initializePosition" => "initPosition",
+        other => other,
+    }
+    .to_string()
+}
+
+fn parameters(list: &[v2_common::ActionParameter]) -> Vec<common::ActionParameter> {
+    let one = |p: &v2_common::ActionParameter| common::ActionParameter {
+        key: p.key.clone(),
+        value: p.value.clone(),
+    };
+    list.iter().map(one).collect()
+}
+
+fn order_action(a: &v2_common::Action) -> v3_order::Action {
+    use common::BlockingType as To;
+    use v2_common::BlockingType as From;
+    v3_order::Action {
+        action_type: incoming_action_type(&a.action_type),
+        action_id: a.action_id.clone(),
+        action_descriptor: a.action_description.clone(),
+        blocking_type: match a.blocking_type {
+            From::None => To::None,
+            From::Soft => To::Soft,
+            From::Hard => To::Hard,
+        },
+        action_parameters: a.action_parameters.as_deref().map(parameters),
+        retriable: None,
+    }
+}
+
+fn order_node(n: &v2_order::Node) -> v3_order::Node {
+    let circle = |r: f64| v3_order::AllowedDeviationXy {
+        a: r,
+        b: r,
+        theta: 0.0,
+    };
+    v3_order::Node {
+        node_id: n.node_id.clone(),
+        sequence_id: n.sequence_id,
+        node_descriptor: n.node_description.clone(),
+        released: n.released,
+        node_position: n.node_position.as_ref().map(|p| v3_order::NodePosition {
+            x: p.x,
+            y: p.y,
+            theta: p.theta,
+            allowed_deviation_xy: p.allowed_deviation_xy.map(circle),
+            allowed_deviation_theta: p.allowed_deviation_theta,
+            map_id: p.map_id.clone(),
+        }),
+        actions: n.actions.iter().map(order_action).collect(),
+    }
+}
+
+fn order_edge(e: &v2_order::Edge) -> v3_order::Edge {
+    let trajectory = |t: &v2_common::Trajectory| common::Trajectory {
+        degree: t.degree,
+        knot_vector: Some(t.knot_vector.clone()),
+        control_points: t
+            .control_points
+            .iter()
+            .map(|p| common::ControlPoint {
+                x: p.x,
+                y: p.y,
+                weight: p.weight,
+            })
+            .collect(),
+    };
+    let corridor = |c: &v2_order::Corridor| v3_order::Corridor {
+        left_width: c.left_width,
+        right_width: c.right_width,
+        corridor_reference_point: c.corridor_ref_point.map(|p| match p {
+            v2_order::CorridorRefPoint::KinematicCenter => {
+                v3_order::CorridorReferencePoint::KinematicCenter
+            }
+            v2_order::CorridorRefPoint::Contour => v3_order::CorridorReferencePoint::Contour,
+        }),
+        release_required: None,
+        release_loss_behavior: None,
+    };
+    v3_order::Edge {
+        edge_id: e.edge_id.clone(),
+        sequence_id: e.sequence_id,
+        edge_descriptor: e.edge_description.clone(),
+        released: e.released,
+        maximum_speed: e.max_speed,
+        maximum_mobile_robot_height: e.max_height,
+        minimum_load_handling_device_height: e.min_height,
+        orientation: e.orientation,
+        orientation_type: e.orientation_type.map(|t| match t {
+            v2_order::OrientationType::Global => v3_order::OrientationType::Global,
+            v2_order::OrientationType::Tangential => v3_order::OrientationType::Tangential,
+        }),
+        direction: e.direction.clone(),
+        reach_orientation_before_entering: e.rotation_allowed.map(|allowed| !allowed),
+        maximum_rotation_speed: e.max_rotation_speed,
+        trajectory: e.trajectory.as_ref().map(trajectory),
+        length: e.length,
+        corridor: e.corridor.as_ref().map(corridor),
+        actions: e.actions.iter().map(order_action).collect(),
+    }
+}
 
 /// A `connection` message.
 pub fn connection(m: &v3_connection::Connection) -> v2_connection::Connection {
@@ -192,7 +385,7 @@ fn action_state(a: &v3_state::ActionState) -> v2_state::ActionState {
     use v3_state::ActionStatus as From;
     v2_state::ActionState {
         action_id: a.action_id.clone(),
-        action_type: a.action_type.clone(),
+        action_type: a.action_type.as_deref().map(outgoing_action_type),
         action_description: a.action_descriptor.clone(),
         action_status: match a.action_status {
             From::Waiting => To::Waiting,
@@ -429,7 +622,7 @@ fn action(a: &v3_factsheet::MobileRobotAction) -> Option<v2_factsheet::AgvAction
         }
     };
     Some(v2_factsheet::AgvAction {
-        action_type: a.action_type.clone(),
+        action_type: outgoing_action_type(&a.action_type),
         action_description: a.action_description.clone(),
         action_scopes,
         action_parameters: a

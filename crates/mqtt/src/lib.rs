@@ -12,6 +12,10 @@
 //!
 //! Topics are `interfaceName/v3/manufacturer/serialNumber/topic` (VDA 5050
 //! §4.2). QoS is 0, and 1 for `connection`, which is retained (§4.1, §6.5).
+//!
+//! The robots can also speak VDA 5050 2.1 ([`Version::V21`]): the topics start
+//! with `v2`, the messages are converted ([`v21`]), and they take `order` and
+//! `instantActions` only. The fleet server's side is 3.0.1.
 
 mod fleet;
 mod session;
@@ -35,13 +39,35 @@ use session::{Opening, Session};
 /// The interface name VDA 5050 suggests.
 pub const INTERFACE: &str = "vda5050";
 
-/// The topics a robot subscribes to.
-const INCOMING: [&str; 4] = ["order", "instantActions", "responses", "zoneSet"];
+/// The VDA 5050 version the robots speak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Version {
+    V301,
+    V21,
+}
 
-/// The topic `name` of the robot `id`.
+impl Version {
+    /// The topics a robot subscribes to.
+    fn incoming(self) -> &'static [&'static str] {
+        match self {
+            Version::V301 => &["order", "instantActions", "responses", "zoneSet"],
+            Version::V21 => &["order", "instantActions"],
+        }
+    }
+
+    fn topic(self, interface: &str, id: &RobotId, name: &str) -> String {
+        let major = match self {
+            Version::V301 => "v3",
+            Version::V21 => "v2",
+        };
+        let (manufacturer, serial) = (&id.manufacturer, &id.serial_number);
+        format!("{interface}/{major}/{manufacturer}/{serial}/{name}")
+    }
+}
+
+/// The 3.0.1 topic `name` of the robot `id`.
 pub fn topic(interface: &str, id: &RobotId, name: &str) -> String {
-    let (manufacturer, serial) = (&id.manufacturer, &id.serial_number);
-    format!("{interface}/v3/{manufacturer}/{serial}/{name}")
+    Version::V301.topic(interface, id, name)
 }
 
 /// What has come from the broker to the robots.
@@ -57,6 +83,14 @@ pub enum Event {
     Unreadable {
         robot: RobotId,
         topic: String,
+        reason: String,
+    },
+    /// A 2.1 order to the robot that reads but cannot be converted. It is not
+    /// handed on.
+    Refused {
+        robot: RobotId,
+        order_id: String,
+        order_update_id: u32,
         reason: String,
     },
     /// The robot's connection to the broker is lost and stays so.
@@ -98,6 +132,7 @@ impl std::error::Error for Error {}
 /// without it, the connections are cut and the broker sends each robot's last
 /// will (`CONNECTION_BROKEN`).
 pub struct Robots {
+    version: Version,
     interface: String,
     links: Vec<(RobotId, Session)>,
     events: Receiver<Event>,
@@ -113,17 +148,29 @@ impl Robots {
         interface: &str,
         robots: &[RobotId],
     ) -> Result<Robots, Error> {
+        Robots::connect_as(Version::V301, host, port, interface, robots)
+    }
+
+    /// [`Robots::connect`] for robots that speak `version`.
+    pub fn connect_as(
+        version: Version,
+        host: &str,
+        port: u16,
+        interface: &str,
+        robots: &[RobotId],
+    ) -> Result<Robots, Error> {
         if let Some(id) = robots.iter().find(|id| !identity_fits_topic(id)) {
             return Err(Error::Identity(id.clone()));
         }
         let (sender, events) = mpsc::channel();
         let mut all = Robots {
+            version,
             interface: interface.to_string(),
             links: Vec::new(),
             events,
         };
         for robot in robots {
-            let session = robot_session(host, port, interface, robot, sender.clone())?;
+            let session = robot_session(version, host, port, interface, robot, sender.clone())?;
             all.links.push((robot.clone(), session));
         }
         Ok(all)
@@ -139,8 +186,12 @@ impl Robots {
             robot: id.clone(),
             reason,
         };
-        let payload = serde_json::to_vec(state).map_err(|e| failed(e.to_string()))?;
-        let topic = topic(&self.interface, &id, "state");
+        let payload = match self.version {
+            Version::V301 => serde_json::to_vec(state),
+            Version::V21 => serde_json::to_vec(&v21::state(state)),
+        };
+        let payload = payload.map_err(|e| failed(e.to_string()))?;
+        let topic = self.version.topic(&self.interface, &id, "state");
         session
             .client
             .publish(topic, QoS::AtMostOnce, false, payload)
@@ -161,8 +212,12 @@ impl Robots {
             robot: id.clone(),
             reason,
         };
-        let payload = serde_json::to_vec(factsheet).map_err(|e| failed(e.to_string()))?;
-        let topic = topic(&self.interface, &id, "factsheet");
+        let payload = match self.version {
+            Version::V301 => serde_json::to_vec(factsheet),
+            Version::V21 => serde_json::to_vec(&v21::factsheet(factsheet).map_err(failed)?),
+        };
+        let payload = payload.map_err(|e| failed(e.to_string()))?;
+        let topic = self.version.topic(&self.interface, &id, "factsheet");
         session
             .client
             .publish(topic, QoS::AtMostOnce, true, payload)
@@ -178,7 +233,7 @@ impl Robots {
     pub fn close(mut self) -> Result<(), Error> {
         let mut first_error = Ok(());
         for (robot, session) in &mut self.links {
-            let said = goodbye(&self.interface, robot, session);
+            let said = goodbye(self.version, &self.interface, robot, session);
             let said = said.map_err(|reason| Error::Broker {
                 robot: robot.clone(),
                 reason,
@@ -192,6 +247,7 @@ impl Robots {
 }
 
 fn robot_session(
+    version: Version,
     host: &str,
     port: u16,
     interface: &str,
@@ -204,22 +260,30 @@ fn robot_session(
     };
     let name = format!("{}-{}", robot.manufacturer, robot.serial_number);
     let mut options = session::options(&name, host, port);
-    let state_topic = topic(interface, robot, "connection");
-    let broken = connection(robot, 0, ConnectionState::ConnectionBroken).map_err(&failed)?;
+    let state_topic = version.topic(interface, robot, "connection");
+    let broken =
+        connection(version, robot, 0, ConnectionState::ConnectionBroken).map_err(&failed)?;
     options.set_last_will(LastWill::new(
         state_topic.clone(),
         broken,
         QoS::AtLeastOnce,
         true,
     ));
-    let incoming = INCOMING.map(|name| topic(interface, robot, name));
+    let incoming: Vec<String> = version
+        .incoming()
+        .iter()
+        .map(|name| version.topic(interface, robot, name))
+        .collect();
     let mut opening = Opening::new(options, &incoming, 64).map_err(&failed)?;
-    let online = connection(robot, 1, ConnectionState::Online).map_err(&failed)?;
+    let online = connection(version, robot, 1, ConnectionState::Online).map_err(&failed)?;
     opening.retain(state_topic, online).map_err(&failed)?;
     let robot = robot.clone();
     Ok(opening.run(move |arrived| {
         let event = match arrived {
-            Ok((topic, payload)) => read(&robot, topic, payload),
+            Ok((topic, payload)) => match version {
+                Version::V301 => read(&robot, topic, payload),
+                Version::V21 => read_21(&robot, topic, payload),
+            },
             Err(reason) => Event::Lost {
                 robot: robot.clone(),
                 reason,
@@ -230,9 +294,14 @@ fn robot_session(
     }))
 }
 
-fn goodbye(interface: &str, robot: &RobotId, session: &mut Session) -> Result<(), String> {
-    let offline = connection(robot, 2, ConnectionState::Offline)?;
-    let topic = topic(interface, robot, "connection");
+fn goodbye(
+    version: Version,
+    interface: &str,
+    robot: &RobotId,
+    session: &mut Session,
+) -> Result<(), String> {
+    let offline = connection(version, robot, 2, ConnectionState::Offline)?;
+    let topic = version.topic(interface, robot, "connection");
     session
         .client
         .publish(topic, QoS::AtLeastOnce, true, offline)
@@ -277,8 +346,67 @@ fn read(robot: &RobotId, topic: &str, payload: &[u8]) -> Event {
     }
 }
 
+/// The message on `topic`, one of a 2.1 robot's.
+fn read_21(robot: &RobotId, topic: &str, payload: &[u8]) -> Event {
+    let unreadable = |reason: String| Event::Unreadable {
+        robot: robot.clone(),
+        topic: topic.to_string(),
+        reason,
+    };
+    let other = |manufacturer: &str, serial: &str| {
+        let id = RobotId::new(manufacturer, serial);
+        (id != *robot).then(|| format!("it names {}/{}", id.manufacturer, id.serial_number))
+    };
+    let message = match topic.rsplit('/').next() {
+        Some("order") => {
+            let m: vda5050::v2::order::Order = match serde_json::from_slice(payload) {
+                Ok(m) => m,
+                Err(e) => return unreadable(e.to_string()),
+            };
+            if let Some(reason) = other(&m.manufacturer, &m.serial_number) {
+                return unreadable(reason);
+            }
+            match v21::order(&m) {
+                Ok(order) => RobotMessage::Order(order),
+                Err(reason) => {
+                    return Event::Refused {
+                        robot: robot.clone(),
+                        order_id: m.order_id,
+                        order_update_id: m.order_update_id,
+                        reason,
+                    };
+                }
+            }
+        }
+        Some("instantActions") => {
+            let m: vda5050::v2::instant_actions::InstantActions =
+                match serde_json::from_slice(payload) {
+                    Ok(m) => m,
+                    Err(e) => return unreadable(e.to_string()),
+                };
+            if let Some(reason) = other(&m.manufacturer, &m.serial_number) {
+                return unreadable(reason);
+            }
+            match v21::instant_actions(&m) {
+                Ok(actions) => RobotMessage::InstantActions(actions),
+                Err(reason) => return unreadable(reason),
+            }
+        }
+        _ => return unreadable("not a topic of a robot".to_string()),
+    };
+    Event::Message {
+        robot: robot.clone(),
+        message,
+    }
+}
+
 /// A `connection` message, as JSON.
-fn connection(robot: &RobotId, header_id: u32, state: ConnectionState) -> Result<Vec<u8>, String> {
+fn connection(
+    version: Version,
+    robot: &RobotId,
+    header_id: u32,
+    state: ConnectionState,
+) -> Result<Vec<u8>, String> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     let message = vda5050::connection::Connection {
@@ -289,5 +417,9 @@ fn connection(robot: &RobotId, header_id: u32, state: ConnectionState) -> Result
         serial_number: robot.serial_number.clone(),
         connection_state: state,
     };
-    serde_json::to_vec(&message).map_err(|e| e.to_string())
+    let payload = match version {
+        Version::V301 => serde_json::to_vec(&message),
+        Version::V21 => serde_json::to_vec(&v21::connection(&message)),
+    };
+    payload.map_err(|e| e.to_string())
 }

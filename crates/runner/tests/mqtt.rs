@@ -482,6 +482,13 @@ fn what_cannot_run_through_a_broker_is_said() {
     refused("mqtt_speed.toml", &slow, &[], "[mqtt] speed");
     let both = format!("{JOBS}\n[mqtt]\nfleet = \"external\"\n");
     refused("mqtt_both.toml", &both, &[], "cannot have [jobs]");
+    let ours = format!("{JOBS}\n[mqtt]\nversion = \"2.1\"\n");
+    refused(
+        "mqtt_ours_21.toml",
+        &ours,
+        &[],
+        "needs fleet = \"external\"",
+    );
     // (the test's scenario has a zone set)
     refused(
         "mqtt_zones.toml",
@@ -495,4 +502,114 @@ fn what_cannot_run_through_a_broker_is_said() {
         &[],
         "unknown variant",
     );
+}
+
+/// What a controller of VDA 5050 2.1 sees and does: topics `v2`, names of 2.1.
+#[test]
+fn another_controller_speaks_2_1() {
+    let port = broker();
+    let (client, mut connection) = Client::new(options("two", port), 64);
+    subscribed(&client, &mut connection, "two/+/ACME/#");
+    let controller = client.clone();
+    let listener = std::thread::spawn(move || {
+        let order = |id: &str, end: &str| {
+            json!({"headerId": 0, "timestamp": "2026-11-20T10:00:00.000Z", "version": "2.1.0",
+                "manufacturer": "ACME", "serialNumber": "R-001",
+                "orderId": id, "orderUpdateId": 0,
+                "nodes": [node("N0", 0, true, &[]), node("N1", 2, true, &[])],
+                "edges": [{"edgeId": "N0-N1", "sequenceId": 1, "released": true,
+                    "startNodeId": "N0", "endNodeId": end, "actions": []}]})
+            .to_string()
+        };
+        let send = |payload: String| {
+            let topic = "two/v2/ACME/R-001/order";
+            controller
+                .try_publish(topic, QoS::AtMostOnce, false, payload)
+                .unwrap();
+        };
+        let (mut states, mut kinds, mut versions) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
+        let (mut online, mut sheet) = (false, Value::Null);
+        let (mut wrong, mut asked, mut right) = (false, false, false);
+        let request = json!({"headerId": 0, "timestamp": "2026-11-20T10:00:00.000Z",
+            "version": "2.1.0", "manufacturer": "ACME", "serialNumber": "R-001",
+            "actions": [{"actionType": "stateRequest", "actionId": "s", "blockingType": "HARD"}]});
+        for event in connection.iter() {
+            let p = match event {
+                Ok(Event::Incoming(Packet::Publish(p))) => p,
+                Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_) => break,
+                Ok(_) => continue,
+            };
+            let kind = p.topic.rsplit('/').next().unwrap_or_default().to_string();
+            // (what the test itself sends)
+            if kind == "order" || kind == "instantActions" {
+                continue;
+            }
+            assert!(p.topic.starts_with("two/v2/"), "{}", p.topic);
+            let message: Value = serde_json::from_slice(&p.payload).unwrap();
+            versions.insert(message["version"].as_str().unwrap().to_string());
+            kinds.insert(kind.clone());
+            online |= message["connectionState"] == "ONLINE";
+            if kind == "factsheet" {
+                sheet = message.clone();
+            }
+            if p.topic == "two/v2/ACME/R-001/state" {
+                // first an order that contradicts itself, then an instant action,
+                // and when that is over, a good order
+                if !wrong {
+                    wrong = true;
+                    send(order("bad", "N3"));
+                } else if !asked && message["errors"][0]["errorType"] == "validationError" {
+                    asked = true;
+                    let topic = "two/v2/ACME/R-001/instantActions";
+                    controller
+                        .try_publish(topic, QoS::AtMostOnce, false, request.to_string())
+                        .unwrap();
+                } else if !right && message["actionStates"][0]["actionStatus"] == "FINISHED" {
+                    right = true;
+                    send(order("good", "N1"));
+                }
+                states.push(message);
+            }
+        }
+        (states, kinds, versions, online, sheet)
+    });
+
+    let file = external("mqtt_two.toml", port, "two", 100);
+    let text = std::fs::read_to_string(&file).unwrap();
+    let text = text.replace(
+        "fleet = \"external\"\n",
+        "fleet = \"external\"\nversion = \"2.1\"\n",
+    );
+    std::fs::write(&file, text).unwrap();
+    let output = botsim(&[file.to_str().unwrap()]);
+    client.disconnect().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let (states, kinds, versions, online, sheet) = listener.join().unwrap();
+    assert!(online);
+    assert_eq!(versions, ["2.1.0".to_string()].into());
+    let expected = ["connection", "factsheet", "state"];
+    assert_eq!(kinds, expected.map(String::from).into());
+    assert!(
+        sheet["physicalParameters"]["speedMax"].is_number(),
+        "{sheet}"
+    );
+    let warned = states
+        .iter()
+        .find(|s| s["errors"][0].is_object())
+        .expect("a warning");
+    assert_eq!(warned["errors"][0]["errorLevel"], "WARNING");
+    assert_eq!(
+        warned["errors"][0]["errorReferences"][0]["referenceValue"],
+        "bad"
+    );
+    // the warning goes with the order that is taken
+    let last = states.last().unwrap();
+    assert_eq!(last["orderId"], "good", "{last}");
+    assert_eq!(last["errors"], json!([]), "{last}");
+    // and so does the instant action that was over
+    assert_eq!(last["actionStates"], json!([]), "{last}");
+    assert_eq!(last["lastNodeId"], "N1", "{last}");
+    assert!(last["batteryState"].is_object(), "{last}");
 }

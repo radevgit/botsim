@@ -28,6 +28,9 @@ deadlocks           3  (25 to 60 s each, all resolved)
   official schemas
 - MQTT: with an `[mqtt]` section in the scenario, the run goes through your
   broker ([translation details](crates/vda/README.md))
+- Your own fleet controller: with `fleet = "external"` in `[mqtt]`, only the
+  robots run here and your controller drives them over VDA 5050 3.0.1, or 2.1
+  with `version = "2.1"` (example: `scenarios/mqtt/ring_robots_only.toml`)
 
 ## Quick start
 
