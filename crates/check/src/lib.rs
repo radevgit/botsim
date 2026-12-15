@@ -44,6 +44,7 @@ pub mod shelving;
 pub mod spacing;
 pub mod start;
 pub mod structure;
+pub mod waiting;
 
 /// The swept outlines live in `botsim-space`.
 pub use botsim_space::sweep;
@@ -262,6 +263,7 @@ fn run_checks(
                 out.extend(reach::check_type(lif, &t));
                 if let Ok(a) = reach::analyze(lif, &t) {
                     out.extend(exits::check(lif, &a, &t));
+                    out.extend(waiting::check(lif, &a, &t, waiting));
                     let n = robots.get(&t.name).copied().unwrap_or(0);
                     out.extend(loops::check(lif, &a, &t, n));
                 }
