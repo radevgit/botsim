@@ -245,7 +245,16 @@ impl Broker {
                     }
                     receive(world, &message);
                 }
-                Event::Unreadable { topic, reason, .. } => self.unreadable(topic, reason),
+                Event::Unreadable {
+                    robot,
+                    topic,
+                    reason,
+                } => {
+                    if let Some(events) = self.events.as_mut().filter(|e| e.speaks_21()) {
+                        events.unreadable(robot, topic.clone(), reason.clone());
+                    }
+                    self.unreadable(topic, reason);
+                }
                 Event::Refused {
                     robot,
                     order_id,

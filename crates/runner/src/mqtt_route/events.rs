@@ -22,11 +22,11 @@ struct Sent {
     due: bool,
 }
 
-/// An order refused before the robot's simulator saw it.
+/// An order, or another message, refused before the robot's simulator saw it.
 struct Refused {
     robot: RobotId,
-    order_id: String,
-    order_update_id: u32,
+    /// What the warning names: the order, or the topic.
+    references: Vec<(String, String)>,
     reason: String,
     /// The order the robot had then: with another one the warning goes.
     had: (String, u32),
@@ -62,6 +62,11 @@ impl Events {
             cleared: v21.then(Vec::new),
             ..Events::default()
         }
+    }
+
+    /// Do the robots speak 2.1?
+    pub(super) fn speaks_21(&self) -> bool {
+        self.cleared.is_some()
     }
 
     /// Take out of a 2.1 robot's `state` the instant actions that are over: those
@@ -130,10 +135,33 @@ impl Events {
         // (also when the same order is refused again)
         self.order_arrived(&robot);
         self.refused.retain(|r| r.robot != robot);
+        let references = vec![
+            ("orderId".to_string(), order_id),
+            ("orderUpdateId".to_string(), order_update_id.to_string()),
+        ];
         self.refused.push(Refused {
             robot,
-            order_id,
-            order_update_id,
+            references,
+            reason,
+            had,
+        });
+    }
+
+    /// A message to the robot could not be read (2.1). Its state warns of it, as
+    /// of a refused order, and names the topic.
+    pub(super) fn unreadable(&mut self, robot: RobotId, topic: String, reason: String) {
+        let had = self.sent.iter().find(|s| s.robot == robot).map_or_else(
+            || (String::new(), 0),
+            |s| (s.events.order_id.clone(), s.events.order_update_id),
+        );
+        self.order_arrived(&robot);
+        self.refused.retain(|r| r.robot != robot);
+        self.refused.push(Refused {
+            robot,
+            references: vec![(
+                "topic".to_string(),
+                topic.rsplit('/').next().unwrap_or_default().to_string(),
+            )],
             reason,
             had,
         });
@@ -149,16 +177,17 @@ impl Events {
         let Some(refused) = self.refused.iter().find(|r| r.robot == robot) else {
             return;
         };
-        let reference = |key: &str, value: String| Reference {
-            reference_key: key.to_string(),
-            reference_value: value,
-        };
+        let references = refused
+            .references
+            .iter()
+            .map(|(key, value)| Reference {
+                reference_key: key.clone(),
+                reference_value: value.clone(),
+            })
+            .collect();
         state.errors.push(StateError {
             error_type: "VALIDATION_FAILURE".to_string(),
-            error_references: Some(vec![
-                reference("orderId", refused.order_id.clone()),
-                reference("orderUpdateId", refused.order_update_id.to_string()),
-            ]),
+            error_references: Some(references),
             error_description: Some(refused.reason.clone()),
             error_description_translations: None,
             error_hint: None,

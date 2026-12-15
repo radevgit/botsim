@@ -529,7 +529,7 @@ fn another_controller_speaks_2_1() {
         };
         let (mut states, mut kinds, mut versions) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
         let (mut online, mut sheet) = (false, Value::Null);
-        let (mut wrong, mut asked, mut right) = (false, false, false);
+        let (mut garbled, mut wrong, mut asked, mut right) = (false, false, false, false);
         let request = json!({"headerId": 0, "timestamp": "2026-11-20T10:00:00.000Z",
             "version": "2.1.0", "manufacturer": "ACME", "serialNumber": "R-001",
             "actions": [{"actionType": "stateRequest", "actionId": "s", "blockingType": "HARD"}]});
@@ -555,7 +555,13 @@ fn another_controller_speaks_2_1() {
             if p.topic == "two/v2/ACME/R-001/state" {
                 // first an order that contradicts itself, then an instant action,
                 // and when that is over, a good order
-                if !wrong {
+                // (a message that is no order at all comes first)
+                if !garbled {
+                    garbled = true;
+                    send("{not json".to_string());
+                } else if !wrong
+                    && message["errors"][0]["errorReferences"][0]["referenceKey"] == "topic"
+                {
                     wrong = true;
                     send(order("bad", "N3"));
                 } else if !asked && message["errors"][0]["errorType"] == "validationError" {
@@ -585,7 +591,12 @@ fn another_controller_speaks_2_1() {
     client.disconnect().unwrap();
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(stderr(&output), "");
+    // (the message that is no order is counted, as with 3.0.1)
+    assert!(
+        stderr(&output).contains("1 messages from the broker could not be read"),
+        "{}",
+        stderr(&output)
+    );
     let (states, kinds, versions, online, sheet) = listener.join().unwrap();
     assert!(online);
     assert_eq!(versions, ["2.1.0".to_string()].into());
@@ -595,9 +606,18 @@ fn another_controller_speaks_2_1() {
         sheet["physicalParameters"]["speedMax"].is_number(),
         "{sheet}"
     );
-    let warned = states
+    let unread = states
         .iter()
         .find(|s| s["errors"][0].is_object())
+        .expect("a warning");
+    assert_eq!(unread["errors"][0]["errorLevel"], "WARNING");
+    assert_eq!(
+        unread["errors"][0]["errorReferences"][0]["referenceValue"],
+        "order"
+    );
+    let warned = states
+        .iter()
+        .find(|s| s["errors"][0]["errorReferences"][0]["referenceValue"] == "bad")
         .expect("a warning");
     assert_eq!(warned["errors"][0]["errorLevel"], "WARNING");
     assert_eq!(
