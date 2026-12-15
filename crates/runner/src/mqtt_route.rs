@@ -56,7 +56,14 @@ impl Broker {
     /// Connect each of `robots` as `spec` says, and before them the fleet server's
     /// side if botsim's controller drives, for a world of steps of `dt` seconds.
     pub fn connect(spec: &MqttSpec, dt: f64, robots: &[RobotId]) -> Result<Broker, String> {
-        let failed = |e: botsim_mqtt::Error| format!("{}:{}: {e}", spec.host, spec.port);
+        let failed = |e: botsim_mqtt::Error| {
+            let said = format!("{}:{}: {e}", spec.host, spec.port);
+            if said.contains("Connection refused") {
+                format!("{said} (is an MQTT broker running there?)")
+            } else {
+                said
+            }
+        };
         // (the fleet server first, so that it hears the robots' first states)
         let fleet = match spec.fleet {
             FleetController::Botsim => Some(
