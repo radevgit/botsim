@@ -151,12 +151,23 @@ fn an_order_that_contradicts_itself_or_is_not_2_x_is_refused() {
     wrong_end["edges"][0]["endNodeId"] = json!("N7");
     let said = v21::order(&arrived(wrong_end)).expect_err("refused");
     assert!(said.contains("N7"), "{said}");
-    for version in ["2.0.0", "3.0.1"] {
+    for version in ["1.1.0", "3.0.1"] {
         let mut other = order();
         other["version"] = json!(version);
         let said = v21::order(&arrived(other)).expect_err("refused");
         assert!(said.contains(version), "{said}");
     }
+}
+
+#[test]
+fn an_order_of_version_2_0_is_taken_too() {
+    let mut old = order();
+    old["version"] = json!("2.0.0");
+    let said = v21::order(&arrived(old)).expect("taken");
+    assert_eq!(
+        serde_json::to_value(said).expect("JSON")["version"],
+        "3.0.1"
+    );
 }
 
 #[test]

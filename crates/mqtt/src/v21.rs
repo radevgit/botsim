@@ -6,8 +6,9 @@
 //! have none either: they must name the nodes before and after the edge.
 //! `rotationAllowed` is the opposite of `reachOrientationBeforeEntering`, the
 //! radius of `allowedDeviationXY` becomes a circle, and every instant action
-//! gets the blocking type `NONE`, the only one 3.0.1 has for them. Only version
-//! 2.1 is taken.
+//! gets the blocking type `NONE`, the only one 3.0.1 has for them. Orders and
+//! instant actions of version 2.1 are taken, and of 2.0 (read as 2.1: what 2.0
+//! lacks is optional there); what the robots send says 2.1.
 //!
 //! The action that 2.1 calls `initPosition` is `initializePosition` in 3.0.1,
 //! and is renamed both ways.
@@ -101,10 +102,10 @@ pub fn instant_actions(
 
 /// The converted message says 3.0.1, so the version is checked here.
 fn check_version(version: &str) -> Result<(), String> {
-    if version.starts_with("2.1.") {
+    if version.starts_with("2.1.") || version.starts_with("2.0.") {
         Ok(())
     } else {
-        Err(format!("version {version} is not 2.1"))
+        Err(format!("version {version} is not 2.0 or 2.1"))
     }
 }
 
