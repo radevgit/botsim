@@ -56,6 +56,48 @@ fn closing_says_offline_and_dropping_leaves_the_last_will() {
     assert_eq!(said(&arrived, &other), "CONNECTION_BROKEN");
 }
 
+#[test]
+fn a_cut_robot_leaves_its_last_will_and_comes_back_online() {
+    let port = broker();
+    let (fleet, arrived) = fleet(port);
+    let mut robots = Robots::connect("127.0.0.1", port, INTERFACE, &[id()]).unwrap();
+    assert_eq!(said(&arrived, &id()), "ONLINE");
+
+    robots.cut(&id()).unwrap();
+    assert!(!robots.is_connected(&id()));
+    assert_eq!(said(&arrived, &id()), "CONNECTION_BROKEN");
+    // (a robot that is cut hears nothing and says nothing, and that is no error)
+    let to = topic(INTERFACE, &id(), "order");
+    let order = json!({"orderId": "o", "orderUpdateId": 0, "nodes": [], "edges": []});
+    fleet
+        .publish(to, QoS::AtMostOnce, false, message("R-001", order))
+        .unwrap();
+    thread::sleep(std::time::Duration::from_millis(300));
+    assert!(robots.try_event().is_none());
+
+    robots.reconnect(&id()).unwrap();
+    assert!(robots.is_connected(&id()));
+    assert_eq!(said(&arrived, &id()), "ONLINE");
+    robots.close().unwrap();
+    assert_eq!(said(&arrived, &id()), "OFFLINE");
+}
+
+#[test]
+fn cutting_or_reconnecting_an_unknown_robot_is_an_error() {
+    let port = broker();
+    let mut robots = Robots::connect("127.0.0.1", port, INTERFACE, &[id()]).unwrap();
+    let other = RobotId::new("ACME", "R-9");
+    assert_eq!(robots.cut(&other), Err(Error::UnknownRobot(other.clone())));
+    assert_eq!(
+        robots.reconnect(&other),
+        Err(Error::UnknownRobot(other.clone()))
+    );
+    assert!(!robots.is_connected(&other));
+    // (a robot that is connected stays so)
+    robots.reconnect(&id()).unwrap();
+    assert!(robots.is_connected(&id()));
+}
+
 /// A message with the header of the robot `serial` and the fields `rest`.
 fn message(serial: &str, rest: Value) -> Vec<u8> {
     let mut message = json!({"headerId": 0, "timestamp": "2026-11-20T10:00:00.000Z",

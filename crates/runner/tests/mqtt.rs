@@ -633,3 +633,73 @@ fn another_controller_speaks_2_1() {
     assert_eq!(last["lastNodeId"], "N1", "{last}");
     assert!(last["batteryState"].is_object(), "{last}");
 }
+
+/// An `[[mqtt.outage]]` cuts one robot's connection and makes it again: the broker
+/// sends its last will in between, and the run goes on to its end.
+#[test]
+fn a_robot_loses_its_connection_for_a_time_and_gets_it_back() {
+    let port = broker();
+    let (spy, mut connection) = Client::new(options("outage", port), 16);
+    subscribed(&spy, &mut connection, "test/v3/ACME/R-001/connection");
+    let listener = std::thread::spawn(move || {
+        let mut said = Vec::new();
+        for event in connection.iter() {
+            match event {
+                Ok(Event::Incoming(Packet::Publish(p))) => {
+                    let m: Value = serde_json::from_slice(&p.payload).unwrap();
+                    said.push(m["connectionState"].as_str().unwrap().to_string());
+                }
+                Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        said
+    });
+
+    let mqtt = format!(
+        "[mqtt]\nport = {port}\ninterface = \"test\"\nspeed = 20.0\n\n\
+         [[mqtt.outage]]\nmanufacturer = \"ACME\"\nserial = \"R-001\"\nat = 60.0\nlength = 60.0\n"
+    );
+    let file = scenario("mqtt_outage.toml", &format!("{JOBS}\n{mqtt}"));
+    let output = botsim(&[file.to_str().unwrap()]);
+    spy.disconnect().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["collision_count"], 0, "{json}");
+    assert!(json["jobs"]["done"].as_u64().unwrap() >= 3, "{json}");
+    let said = listener.join().unwrap();
+    assert_eq!(
+        said,
+        ["ONLINE", "CONNECTION_BROKEN", "ONLINE", "OFFLINE"],
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_wrong_outage_is_said() {
+    let refused = |file: &str, outage: &str, words: &str| {
+        let extra = format!("{JOBS}\n[mqtt]\nport = 1\n\n[[mqtt.outage]]\n{outage}\n");
+        let file = scenario(file, &extra);
+        let output = botsim(&[file.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{words}");
+        assert!(stderr(&output).contains(words), "{}", stderr(&output));
+    };
+    let robot = "manufacturer = \"ACME\"\nserial = \"R-001\"\n";
+    refused(
+        "mqtt_outage_at.toml",
+        &format!("{robot}at = -1.0\nlength = 5.0"),
+        "outage",
+    );
+    refused(
+        "mqtt_outage_length.toml",
+        &format!("{robot}at = 1.0\nlength = 0.0"),
+        "length",
+    );
+    refused(
+        "mqtt_outage_typo.toml",
+        &format!("{robot}at = 1.0\nlenght = 5.0"),
+        "lenght",
+    );
+}

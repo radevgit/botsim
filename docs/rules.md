@@ -1553,7 +1553,28 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   action. Durations only get longer. Each robot has its own random stream and
   each order its own part of it, so the durations of an order do not depend on
   what earlier orders did. 0 = none.
-- Not yet: breakdowns.
+- **Breakdowns**: one `[[breakdown]]` section per breakdown (`manufacturer`, `serial`,
+  `at` seconds from the start, optional `repair_after` seconds). At `at` the robot drops
+  its order as `cancelOrder` does (the part to the node it is heading for is kept),
+  brakes to a stop where it is (a robot on a lift ride was not tried), and until repaired reports a FATAL error `BREAKDOWN` (not one of the
+  predefined types, as `BATTERY_EMPTY`) and refuses every new order with
+  `MOBILE_ROBOT_NOT_AVAILABLE`. Instant actions are still taken. At the repair the error
+  goes and the robot drives on to the end of the edge it was braking on, then takes
+  orders again. No breakdown is random; times are rounded to whole steps; the robot must
+  exist, and `at` and `repair_after` must be finite (`at` 0 or more, `repair_after` above
+  0), else the scenario is refused with the number of the entry. botsim's own controller
+  has no rule for it: the queue behind a broken robot on a lane stays (counted as
+  standstills, not as a deadlock); its job is not given to another robot.
+- **Connection outages** (only with `[mqtt]`): one `[[mqtt.outage]]` section per outage
+  (`manufacturer`, `serial`, `at` and `length`, seconds of world time). At `at` the
+  robot's connection to the broker is cut without a goodbye, so the broker sends its
+  last will (`CONNECTION_BROKEN`; in 2.1 `CONNECTIONBROKEN`). The robot goes on with its
+  order, but sends no state and takes no message (an order sent meanwhile is lost, not
+  kept by the broker). After `length` it connects again, publishes `ONLINE` and sends its
+  state at once. The factsheet stays retained at the broker. Lost or delayed single
+  messages: not yet. The robot must exist, `at` must be 0 or more and `length` above 0,
+  else the run is refused. With botsim's own controller (`fleet = "botsim"`) nothing
+  reacts to the silence.
 
 ## 11. Scenario file and result
 
@@ -1616,7 +1637,8 @@ nodes; node orientation and deviation; edge actions; other instant actions;
 operating modes; state report timing (a report is made when the controller asks
 for it, once in every step, not every 0.5 s, and a delay is the same for all
 messages, §1a); horizon actions;
-breakdowns; walls and people as obstacles of the safety stop (§7a); deadlock
+random breakdowns, and the baseline's answer to a breakdown (§10b has the scripted
+ones); walls and people as obstacles of the safety stop (§7a); deadlock
 resolution beyond the baseline's re-routing (§9);
 station properties beyond the interaction nodes (§8); the other per-type LIF edge properties (§2, rotation rules done, not planned around by the baseline); the viewer (the
 Rerun recording was dropped, U5). Lifts hold one robot and doors are tied to

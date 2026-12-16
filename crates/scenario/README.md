@@ -117,6 +117,30 @@ Without `[[jobs.kinds]]` nothing changes: the jobs are the same as before.
 | `stops_per_hour` | 0 | random short stops per hour of driving |
 | `stop_seconds_min`, `stop_seconds_max` | 5, 15 | length of a stop |
 
+### `[[breakdown]]`
+
+A robot breaks down: it drops its order, stops, reports a FATAL `BREAKDOWN` error and
+refuses new orders until repaired. One section per breakdown.
+
+| Key | Default | |
+|---|---|---|
+| `manufacturer`, `serial` | required | the robot, e.g. `ACME` and `R-001` |
+| `at` | required | seconds from the start of the run |
+| `repair_after` | never | seconds after the breakdown until it is repaired |
+
+### `[[mqtt.outage]]`
+
+With `[mqtt]` only. A robot's connection to the broker is cut: the broker sends its last
+will (`CONNECTION_BROKEN`), the robot hears and says nothing, but keeps driving its
+order. After the outage it connects again, publishes `ONLINE` and sends its state at
+once. For testing a controller's reconnect handling. One section per outage.
+
+| Key | Default | |
+|---|---|---|
+| `manufacturer`, `serial` | required | the robot, e.g. `ACME` and `R-001` |
+| `at` | required | seconds from the start of the run |
+| `length` | required | seconds without a connection |
+
 ### `[[door]]` and `[[lift]]`
 
 | Door key | |

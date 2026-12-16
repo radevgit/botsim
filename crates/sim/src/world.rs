@@ -102,6 +102,11 @@ pub enum WorldError {
     BadObserverInterval(f64),
     /// The charger power must be a positive, finite number of watts.
     BadChargerPower(f64),
+    /// A breakdown with a wrong time (see [`World::add_breakdown`]).
+    BadBreakdown {
+        at: f64,
+        repair_after: Option<f64>,
+    },
     /// A lift is wrong, or a call to it.
     Lift(LiftError),
     DuplicateLift(String),
@@ -165,6 +170,11 @@ impl fmt::Display for WorldError {
             WorldError::BadChargerPower(v) => {
                 write!(f, "the charger power must be positive and finite, got {v}")
             }
+            WorldError::BadBreakdown { at, repair_after } => write!(
+                f,
+                "a breakdown needs a time `at` of 0 or more and, if given, a `repair_after` above 0 \
+                 (seconds, finite), got {at} and {repair_after:?}"
+            ),
         }
     }
 }
@@ -193,6 +203,15 @@ enum Delivery {
     Unread(Unread),
 }
 
+/// One breakdown of the scenario: robot index, the step it starts, and the step it
+/// is repaired (if it is).
+#[derive(Debug, Clone, Copy)]
+struct Breakdown {
+    robot: usize,
+    at_tick: u64,
+    repair_tick: Option<u64>,
+}
+
 #[derive(Debug)]
 pub struct World {
     /// The power (W) of the chargers, and the nodes where they are ([`World::set_chargers`]).
@@ -203,6 +222,8 @@ pub struct World {
     inbox: VecDeque<(u64, usize, Delivery)>,
     /// How many steps a message takes, each way (S58); 0 = none.
     message_delay: u64,
+    /// The breakdowns of the scenario ([`World::add_breakdown`]).
+    breakdowns: Vec<Breakdown>,
     /// Seed and spec of the random stops; robots added later get them too.
     stops: Option<(u64, StopSpec)>,
     /// How many random stops started so far.
@@ -305,6 +326,7 @@ impl World {
             touching: HashSet::new(),
             deadlocks: DeadlockDetector::new(DEFAULT_TIMEOUT_SECONDS, dt),
             standstills: StandstillCounter::new(DEFAULT_TIMEOUT_SECONDS, dt),
+            breakdowns: Vec::new(),
             stops: None,
             stops_started: 0,
             safety_stops: 0,
@@ -550,6 +572,33 @@ impl World {
         Ok(())
     }
 
+    /// A breakdown of the robot `id` at `at` seconds from the start: it stops where
+    /// it is, drops its order, takes no order and reports a FATAL `BREAKDOWN` error
+    /// ([`Robot::break_down`]). With `repair_after` (seconds after the breakdown) it
+    /// is repaired then; without it the robot stays broken. A robot can have several
+    /// breakdowns. Call it before the run; the times are rounded to whole steps.
+    pub fn add_breakdown(
+        &mut self,
+        id: &RobotId,
+        at: f64,
+        repair_after: Option<f64>,
+    ) -> Result<(), WorldError> {
+        let bad = !(at.is_finite() && at >= 0.0)
+            || repair_after.is_some_and(|r| !(r.is_finite() && r > 0.0));
+        if bad {
+            return Err(WorldError::BadBreakdown { at, repair_after });
+        }
+        let robot = self.find(id)?;
+        let at_tick = (at / self.dt).round() as u64;
+        let repair_tick = repair_after.map(|r| at_tick + ((r / self.dt).round() as u64).max(1));
+        self.breakdowns.push(Breakdown {
+            robot,
+            at_tick,
+            repair_tick,
+        });
+        Ok(())
+    }
+
     /// How many random stops have started so far.
     pub fn random_stops(&self) -> usize {
         self.stops_started
@@ -590,6 +639,16 @@ impl World {
         let now_ms = self.now_ms();
         self.step_doors();
         self.refresh_chargers();
+        for b in &self.breakdowns {
+            if let Some(e) = self.robots.get_mut(b.robot) {
+                if b.at_tick == self.tick {
+                    e.robot.break_down();
+                }
+                if b.repair_tick == Some(self.tick) {
+                    e.robot.repair();
+                }
+            }
+        }
         for e in &mut self.robots {
             e.robot.set_time(now_ms);
             // a robot that is moving, and not stopped already, may be stopped (S37)

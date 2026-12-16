@@ -134,8 +134,12 @@ impl std::error::Error for Error {}
 pub struct Robots {
     version: Version,
     interface: String,
-    links: Vec<(RobotId, Session)>,
+    /// Each robot's connection; `None` while it is cut ([`Robots::cut`]).
+    links: Vec<(RobotId, Option<Session>)>,
     events: Receiver<Event>,
+    sender: Sender<Event>,
+    host: String,
+    port: u16,
 }
 
 impl Robots {
@@ -168,19 +172,76 @@ impl Robots {
             interface: interface.to_string(),
             links: Vec::new(),
             events,
+            sender,
+            host: host.to_string(),
+            port,
         };
         for robot in robots {
-            let session = robot_session(version, host, port, interface, robot, sender.clone())?;
-            all.links.push((robot.clone(), session));
+            let sender = all.sender.clone();
+            let session = robot_session(version, host, port, interface, robot, sender)?;
+            all.links.push((robot.clone(), Some(session)));
         }
         Ok(all)
+    }
+
+    /// Cut a robot's connection without a goodbye, as when its network fails: the
+    /// broker sends the robot's last will (`CONNECTION_BROKEN`). Until
+    /// [`Robots::reconnect`] the robot hears nothing, and what is published for it
+    /// is left out. A robot that is cut already stays so.
+    pub fn cut(&mut self, id: &RobotId) -> Result<(), Error> {
+        let Some((_, link)) = self.links.iter_mut().find(|(robot, _)| robot == id) else {
+            return Err(Error::UnknownRobot(id.clone()));
+        };
+        // (dropping a session cuts it)
+        *link = None;
+        // (what had come before the cut belongs to the robot's past)
+        let mut kept = Vec::new();
+        while let Ok(event) = self.events.try_recv() {
+            if !matches!(&event, Event::Message { robot, .. } | Event::Unreadable { robot, .. }
+                | Event::Refused { robot, .. } if robot == id)
+            {
+                kept.push(event);
+            }
+        }
+        for event in kept {
+            // (the receiver is ours)
+            let _ = self.sender.send(event);
+        }
+        Ok(())
+    }
+
+    /// Connect a robot that was cut again: it subscribes and publishes `ONLINE`.
+    /// A robot that is connected already is left as it is.
+    pub fn reconnect(&mut self, id: &RobotId) -> Result<(), Error> {
+        let Some(at) = self.links.iter().position(|(robot, _)| robot == id) else {
+            return Err(Error::UnknownRobot(id.clone()));
+        };
+        if self.links[at].1.is_some() {
+            return Ok(());
+        }
+        let sender = self.sender.clone();
+        let (version, host, port) = (self.version, self.host.clone(), self.port);
+        let session = robot_session(version, &host, port, &self.interface, id, sender)?;
+        self.links[at].1 = Some(session);
+        Ok(())
+    }
+
+    /// Is the robot connected? A robot that is not known is not.
+    pub fn is_connected(&self, id: &RobotId) -> bool {
+        self.links
+            .iter()
+            .any(|(robot, link)| robot == id && link.is_some())
     }
 
     /// Publish a robot's state message, to the topic of the robot it names.
     pub fn publish_state(&self, state: &vda5050::state::State) -> Result<(), Error> {
         let id = RobotId::new(&state.manufacturer, &state.serial_number);
-        let Some((_, session)) = self.links.iter().find(|(robot, _)| *robot == id) else {
+        let Some((_, link)) = self.links.iter().find(|(robot, _)| *robot == id) else {
             return Err(Error::UnknownRobot(id));
+        };
+        // (a robot that is cut says nothing)
+        let Some(session) = link else {
+            return Ok(());
         };
         let failed = |reason: String| Error::Broker {
             robot: id.clone(),
@@ -205,8 +266,11 @@ impl Robots {
         factsheet: &vda5050::factsheet::Factsheet,
     ) -> Result<(), Error> {
         let id = RobotId::new(&factsheet.manufacturer, &factsheet.serial_number);
-        let Some((_, session)) = self.links.iter().find(|(robot, _)| *robot == id) else {
+        let Some((_, link)) = self.links.iter().find(|(robot, _)| *robot == id) else {
             return Err(Error::UnknownRobot(id));
+        };
+        let Some(session) = link else {
+            return Ok(());
         };
         let failed = |reason: String| Error::Broker {
             robot: id.clone(),
@@ -232,7 +296,11 @@ impl Robots {
     /// Publish `OFFLINE` for every robot and disconnect.
     pub fn close(mut self) -> Result<(), Error> {
         let mut first_error = Ok(());
-        for (robot, session) in &mut self.links {
+        for (robot, link) in &mut self.links {
+            // (a robot that is cut has nothing to close)
+            let Some(session) = link else {
+                continue;
+            };
             let said = goodbye(self.version, &self.interface, robot, session);
             let said = said.map_err(|reason| Error::Broker {
                 robot: robot.clone(),

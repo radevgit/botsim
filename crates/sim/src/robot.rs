@@ -140,6 +140,9 @@ pub struct Robot {
     door_edges: HashSet<EdgeIdx>,
     /// Drive through nodes where possible (S66).
     pass_through: bool,
+    /// Broken down (see [`Robot::break_down`]): it stands still, takes no order and
+    /// reports a FATAL `BREAKDOWN` error until it is repaired.
+    broken: bool,
     /// The battery; `None`: no battery model, the state reports 100 %.
     battery: Option<Battery>,
     /// The power (W) of the charger the robot stands on; set by the world.
@@ -170,6 +173,7 @@ impl Robot {
             times,
             driver,
             errors: Vec::new(),
+            broken: false,
             instant: Vec::new(),
             cancel_action: None,
             paused: false,
@@ -578,6 +582,31 @@ impl Robot {
         self.driver.hold(seconds);
     }
 
+    /// The robot breaks down: its order is dropped as by `cancelOrder` (the part up
+    /// to the node it is heading for is kept), it brakes to a stop where it is, takes
+    /// no order and reports a FATAL `BREAKDOWN` error until [`Robot::repair`]. Already
+    /// broken: nothing changes.
+    pub fn break_down(&mut self) {
+        if self.broken {
+            return;
+        }
+        self.broken = true;
+        if self.driver.phase() != Phase::Finished {
+            self.driver.cancel();
+        }
+    }
+
+    /// The robot is repaired: the error goes, and it drives on to the end of the
+    /// edge it was braking on (if any) and takes orders again.
+    pub fn repair(&mut self) {
+        self.broken = false;
+    }
+
+    /// Is the robot broken down?
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
     /// The protective field is blocked (S54): brake and stand still.
     pub fn set_obstructed(&mut self, obstructed: bool) {
         self.driver.set_obstructed(obstructed);
@@ -627,6 +656,10 @@ impl Robot {
         // an empty battery stops the robot where it is (it brakes as for a hold)
         if self.is_out_of_charge() {
             self.ran_empty = true;
+            self.driver.hold(2.0 * dt);
+        }
+        // a broken robot stands still in the same way
+        if self.broken {
             self.driver.hold(2.0 * dt);
         }
         self.driver.step(dt);
@@ -683,6 +716,16 @@ impl Robot {
     /// The state report.
     pub fn report(&self) -> State {
         let mut state = build_state(&self.driver.progress(), &self.errors, &self.instant);
+        if self.broken {
+            // not one of the predefined types: the standard allows others
+            state.errors.push(Error {
+                kind: ErrorKind::Other("BREAKDOWN".into()),
+                level: ErrorLevel::Fatal,
+                references: Vec::new(),
+                description: Some("the robot has broken down and cannot move".into()),
+                hint: Some("repair the robot".into()),
+            });
+        }
         if let Some(b) = &self.battery {
             state.charge = b.percent();
             state.charging = self.charging;
@@ -730,6 +773,13 @@ impl Robot {
     /// Receive an order or order update.
     pub fn take_order(&mut self, graph: &Graph, order: &Order) -> Reception {
         let (order_id, update_id) = (order.order_id().as_str(), order.update_id());
+        if self.broken {
+            return self.reject_order(
+                ErrorType::MobileRobotNotAvailable,
+                order,
+                "the robot has broken down and takes no order",
+            );
+        }
         // 1. valid?
         let route = match route_from_order(graph, order) {
             Ok(r) => r,

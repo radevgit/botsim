@@ -12,6 +12,9 @@
 //!   cannot be converted stands as a warning in the robot's state until it has
 //!   another order. A new order also takes out of the state the instant actions
 //!   that are over, as 2.1 has it.
+//! - An `[[mqtt.outage]]` cuts a robot's connection for a time: the broker sends
+//!   its last will, the robot goes on with its order but hears and says nothing,
+//!   and after the outage it connects again and sends its state at once.
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
@@ -50,6 +53,17 @@ pub struct Broker {
     started: Option<(Instant, u64)>,
     /// Messages on the run's topics that could not be read, and the first.
     unreadable: (u64, Option<String>),
+    /// The scenario's `[[mqtt.outage]]`s.
+    outages: Vec<Outage>,
+}
+
+/// A robot's connection that is cut for a time (world time, ms).
+struct Outage {
+    robot: RobotId,
+    cut_ms: i64,
+    back_ms: i64,
+    /// 0: not yet cut, 1: cut, 2: connected again.
+    phase: u8,
 }
 
 impl Broker {
@@ -71,6 +85,26 @@ impl Broker {
             ),
             FleetController::External => None,
         };
+        let mut outages = Vec::new();
+        for (i, o) in spec.outages.iter().enumerate() {
+            let robot = RobotId::new(&o.manufacturer, &o.serial);
+            if !robots.contains(&robot) {
+                return Err(format!(
+                    "[[mqtt.outage]] {}: no robot {}/{}",
+                    i + 1,
+                    o.manufacturer,
+                    o.serial
+                ));
+            }
+            // (seconds that fit no number of ms are far beyond any run)
+            let ms = |s: f64| (s * 1000.0).round().min(i64::MAX as f64 / 2.0) as i64;
+            outages.push(Outage {
+                robot,
+                cut_ms: ms(o.at),
+                back_ms: ms(o.at + o.length),
+                phase: 0,
+            });
+        }
         let version = match spec.version {
             MqttVersion::V301 => Version::V301,
             MqttVersion::V21 => Version::V21,
@@ -90,7 +124,28 @@ impl Broker {
             pace,
             started: None,
             unreadable: (0, None),
+            outages,
         })
+    }
+
+    /// Cut the connections that are to be cut by `now_ms` (world time) and
+    /// connect those that are to be again. A robot that is connected again has its
+    /// state sent at once.
+    fn apply_outages(&mut self, now_ms: i64) -> Result<(), String> {
+        for o in &mut self.outages {
+            if o.phase == 0 && now_ms >= o.cut_ms {
+                self.robots.cut(&o.robot).map_err(|e| e.to_string())?;
+                o.phase = 1;
+            }
+            if o.phase == 1 && now_ms >= o.back_ms {
+                self.robots.reconnect(&o.robot).map_err(|e| e.to_string())?;
+                if let Some(events) = self.events.as_mut() {
+                    events.order_arrived(&o.robot);
+                }
+                o.phase = 2;
+            }
+        }
+        Ok(())
     }
 
     /// [`connect::step`] through the broker. `connected` must be on the route
@@ -107,6 +162,7 @@ impl Broker {
         let Some(route) = connected.route.as_mut() else {
             return Err("the controller is not on the route through vda".to_string());
         };
+        self.apply_outages(world.now_ms())?;
         // the robots say where they are
         let count = connected.controller.robots().count();
         self.publish_states(route, world, count, &[])?;
@@ -178,6 +234,7 @@ impl Broker {
         start_nodes: &[(RobotId, String)],
         world: &mut World,
     ) -> Result<(), String> {
+        self.apply_outages(world.now_ms())?;
         self.publish_states(route, world, count, start_nodes)?;
         self.wait(world.tick());
         self.take_messages(world, |world, message| route.receive(world, message))

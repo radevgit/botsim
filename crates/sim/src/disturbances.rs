@@ -11,7 +11,7 @@
 //! **Random short stops** (S37) and **varying action durations** (S38) are
 //! described at [`StopSpec`] and [`crate::actions::DurationNoise`].
 //!
-//! Not yet: breakdowns.
+//! Breakdowns are scripted in the scenario (`[[breakdown]]`), see `World::add_breakdown`; random ones: not yet.
 
 use std::fmt;
 

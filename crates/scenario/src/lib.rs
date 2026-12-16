@@ -106,6 +106,17 @@
 //! stop_seconds_max = 15.0
 //! ```
 //!
+//! ```toml
+//! [[breakdown]]                  # optional, any number: a robot breaks down
+//! manufacturer = "ACME"          # the robot (manufacturer and serial number)
+//! serial = "R-001"
+//! at = 600.0                     # seconds from the start of the run
+//! repair_after = 300.0           # optional: repaired this long after (default: never)
+//! ```
+//!
+//! A broken robot drops its order, stops where it is, takes no new order (error
+//! `MOBILE_ROBOT_NOT_AVAILABLE`) and reports a FATAL `BREAKDOWN` error until repaired.
+//!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
 //! repeatable.
@@ -121,6 +132,12 @@
 //!                                # robots run, somebody else's controller drives them
 //! version = "3.0.1"              # default; "2.1": the robots speak VDA 5050 2.1
 //!                                # (topics v2), only with fleet = "external"
+//!
+//! [[mqtt.outage]]                # optional, any number: a robot's connection is cut
+//! manufacturer = "ACME"          # the robot
+//! serial = "R-001"
+//! at = 300.0                     # seconds from the start of the run
+//! length = 60.0                  # seconds without a connection
 //! ```
 //!
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
@@ -303,6 +320,9 @@ pub struct Scenario {
     /// Doors (peripherals with their own command port); see [`DoorConfig`].
     #[serde(default, rename = "door")]
     pub doors: Vec<DoorConfig>,
+    /// Breakdowns of single robots; see [`BreakdownConfig`].
+    #[serde(default, rename = "breakdown")]
+    pub breakdowns: Vec<BreakdownConfig>,
     /// The `[mqtt]` section: see [`MqttSpec`]. None: no broker.
     #[serde(default)]
     pub mqtt: Option<MqttSpec>,
@@ -324,6 +344,25 @@ pub struct MqttSpec {
     pub fleet: FleetController,
     /// The VDA 5050 version the robots speak.
     pub version: MqttVersion,
+    /// `[[mqtt.outage]]`: times a robot has no connection to the broker.
+    #[serde(rename = "outage")]
+    pub outages: Vec<OutageConfig>,
+}
+
+/// An `[[mqtt.outage]]` section: a robot's connection to the broker is cut at a
+/// time and made again after a length of time. The robot goes on with its order
+/// meanwhile; it hears and says nothing, and the broker sends its last will
+/// (`CONNECTION_BROKEN`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutageConfig {
+    /// The robot's `manufacturer` and serial number (e.g. `ACME` and `R-001`).
+    pub manufacturer: String,
+    pub serial: String,
+    /// Seconds from the start of the run.
+    pub at: f64,
+    /// Seconds the connection stays cut.
+    pub length: f64,
 }
 
 /// The VDA 5050 version of a run through a broker.
@@ -358,6 +397,7 @@ impl Default for MqttSpec {
             speed: 1.0,
             fleet: FleetController::Botsim,
             version: MqttVersion::V301,
+            outages: Vec::new(),
         }
     }
 }
@@ -382,6 +422,16 @@ impl MqttSpec {
                  speaks 3.0.1"
                     .into(),
             );
+        }
+        for (i, o) in self.outages.iter().enumerate() {
+            if !(o.at.is_finite() && o.at >= 0.0) {
+                return invalid(format!(
+                    "[[mqtt.outage]] {}: at must be 0 or more, got {}",
+                    i + 1,
+                    o.at
+                ));
+            }
+            positive(&format!("[[mqtt.outage]] {} length", i + 1), o.length)?;
         }
         positive("[mqtt] speed", self.speed)
     }
@@ -457,6 +507,22 @@ pub struct DoorConfig {
     /// stays open until the controller releases it.
     #[serde(default)]
     pub hold_seconds: Option<f64>,
+}
+
+/// A `[[breakdown]]` section: a robot breaks down at a time (see
+/// `botsim_sim::world::World::add_breakdown`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BreakdownConfig {
+    /// The robot's `manufacturer` and serial number (e.g. `ACME` and `R-001`).
+    pub manufacturer: String,
+    pub serial: String,
+    /// Seconds from the start of the run.
+    pub at: f64,
+    /// Seconds after the breakdown until the robot is repaired; without it the
+    /// robot stays broken.
+    #[serde(default)]
+    pub repair_after: Option<f64>,
 }
 
 /// A `[[lift]]` section: a lift between maps (floors). The lift model is in
@@ -1794,6 +1860,15 @@ impl Scenario {
                         .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
                 }
             }
+        }
+        for (i, b) in self.breakdowns.iter().enumerate() {
+            world
+                .add_breakdown(
+                    &RobotId::new(&b.manufacturer, &b.serial),
+                    b.at,
+                    b.repair_after,
+                )
+                .map_err(|e| ScenarioError::Invalid(format!("breakdown {}: {e}", i + 1)))?;
         }
         if let Some(p) = self.charger_power_w {
             world
