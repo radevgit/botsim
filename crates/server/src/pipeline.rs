@@ -37,7 +37,7 @@ use botsim_link::ids::{ActionId, OrderId};
 use botsim_link::instant::{InstantAction, InstantKind};
 use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::response::Response;
-use botsim_link::state::{ActionStatus, Error, ErrorKind, RequestStatus, State};
+use botsim_link::state::{ActionStatus, Error, ErrorKind, ErrorLevel, RequestStatus, State};
 use botsim_model::errors::ErrorType;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::job::Job;
@@ -191,6 +191,13 @@ pub(crate) fn learn_refusals<P: TrafficPolicy>(
             continue;
         }
         let state = &known.report.state;
+        if writes.tasks.get(i).is_some() && is_broken(state) {
+            // the robot needs a person and has dropped its order: its jobs go on
+            // to other robots
+            count_drops(i, state, reads, writes);
+            writes.break_down(i, &reads.names[i], dispatcher);
+            continue;
+        }
         let Some((_, order)) = writes.tasks.get_mut(i) else {
             continue;
         };
@@ -329,6 +336,14 @@ fn count_drops<P: TrafficPolicy>(i: usize, state: &State, reads: Reads, writes: 
         return;
     };
     let assigned = order.assigned;
+    for action in &state.actions {
+        if action.status == ActionStatus::Finished
+            && let Some(job) = picked_job(action.id.as_str(), order.job.id)
+            && !order.picked.contains(&job)
+        {
+            order.picked.push(job);
+        }
+    }
     let Some(totes) = order.totes.as_mut() else {
         return;
     };
@@ -349,6 +364,21 @@ fn count_drops<P: TrafficPolicy>(i: usize, state: &State, reads: Reads, writes: 
             });
         }
     }
+}
+
+/// The job of an action id `pick-<node>-<job>` (on a trip with several totes), or
+/// `single` for `pick-<node>` (an order with one job).
+fn picked_job(id: &str, single: u64) -> Option<u64> {
+    let rest = id.strip_prefix("pick-")?;
+    match rest.split_once('-') {
+        Some((_, job)) => job.parse().ok(),
+        None => Some(single),
+    }
+}
+
+/// Has the state a FATAL error: a robot that needs a person (a breakdown)?
+fn is_broken(state: &State) -> bool {
+    state.errors.iter().any(|e| e.level == ErrorLevel::Fatal)
 }
 
 /// The job of an action id `drop-<node>-<job>`.
@@ -861,7 +891,7 @@ fn dispatch_view<P: TrafficPolicy>(
         node: reads.reports.node[i],
         heading: state.position.as_ref().map(|p| p.theta),
         charge: state.charge,
-        ready: known.new && reads.site.zones_ready(state),
+        ready: known.new && !is_broken(state) && reads.site.zones_ready(state),
         work,
         elapsed: if known.new {
             reads.reports.pace[i].elapsed
@@ -1378,6 +1408,37 @@ impl<P: TrafficPolicy> Writes<'_, P> {
                     robot: name.clone(),
                     reason,
                 });
+            }
+        }
+        dispatcher.given_up(robot, order.purpose);
+    }
+
+    /// The robot `robot` (`name`) reports a FATAL error and has dropped its order:
+    /// end its task and give back its route. The jobs whose tote it has not picked
+    /// up go back to the dispatcher for other robots; one it carries is lost with
+    /// the robot and recorded as rejected.
+    fn break_down(&mut self, robot: usize, name: &RobotId, dispatcher: &mut dyn Dispatcher) {
+        let Some(ended) = self.tasks.end(robot, self.changes) else {
+            return;
+        };
+        let order = ended.order;
+        self.give_back(
+            robot,
+            &ended.route.route,
+            ended.route.released_through,
+            Some(&order.order_id),
+        );
+        if order.purpose == Purpose::Job {
+            for job in order.unfinished() {
+                if order.picked.contains(&job.id) {
+                    self.records.rejected.push(Rejected {
+                        job,
+                        robot: name.clone(),
+                        reason: ErrorType::MobileRobotNotAvailable,
+                    });
+                } else {
+                    dispatcher.add_job(job);
+                }
             }
         }
         dispatcher.given_up(robot, order.purpose);

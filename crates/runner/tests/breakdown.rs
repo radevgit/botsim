@@ -49,6 +49,19 @@ fn a_robot_that_stays_broken_does_no_more_work_and_the_run_goes_on() {
 }
 
 #[test]
+fn the_jobs_of_a_broken_robot_go_to_the_other_robot() {
+    let broken = run_text(&with(
+        "[[breakdown]]\nmanufacturer = \"ACME\"\nserial = \"R-001\"\nat = 600.0",
+    ));
+    eprintln!("{:?}", broken.jobs);
+    // only R-002 works on a job at the end; at most the one tote R-001 carried is lost
+    assert!(broken.jobs.in_progress <= 1, "{:?}", broken.jobs);
+    assert!(broken.jobs.rejected <= 1, "{:?}", broken.jobs);
+    assert_eq!(broken.collision_count, 0);
+    assert_eq!(broken.deadlock_count, 0);
+}
+
+#[test]
 fn a_repaired_robot_works_again() {
     let never = run_text(&with(
         "[[breakdown]]\nmanufacturer = \"ACME\"\nserial = \"R-001\"\nat = 600.0",

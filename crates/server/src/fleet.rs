@@ -127,6 +127,9 @@ pub(crate) struct OrderNotes {
     /// On a trip with several totes: the jobs whose totes are not dropped yet (a job
     /// is counted as done when its drop is). `None`: the order has the one job `job`.
     pub totes: Option<Vec<Job>>,
+    /// The ids of the jobs whose tote the robot has picked up, as its states showed.
+    /// A job in it cannot go to another robot when this one breaks down.
+    pub picked: Vec<u64>,
 }
 
 /// A step aside in progress (see [`OrderNotes::aside`]): what the job still has to
@@ -159,6 +162,7 @@ impl OrderNotes {
             extension_refused: false,
             aside: None,
             totes: None,
+            picked: Vec::new(),
         }
     }
 
@@ -216,6 +220,8 @@ impl Hash for OrderNotes {
             extension_refused,
             aside,
             totes,
+            // (what the states showed; not part of the checksum)
+            picked: _,
         } = self;
         job.hash(h);
         // (the purpose is the dispatcher's type, which has no `Hash`)

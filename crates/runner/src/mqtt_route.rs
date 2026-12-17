@@ -57,11 +57,11 @@ pub struct Broker {
     outages: Vec<Outage>,
 }
 
-/// A robot's connection that is cut for a time (world time, ms).
+/// A robot's connection that is cut for a time (seconds since the start of the run).
 struct Outage {
     robot: RobotId,
-    cut_ms: i64,
-    back_ms: i64,
+    cut_s: f64,
+    back_s: f64,
     /// 0: not yet cut, 1: cut, 2: connected again.
     phase: u8,
 }
@@ -96,12 +96,10 @@ impl Broker {
                     o.serial
                 ));
             }
-            // (seconds that fit no number of ms are far beyond any run)
-            let ms = |s: f64| (s * 1000.0).round().min(i64::MAX as f64 / 2.0) as i64;
             outages.push(Outage {
                 robot,
-                cut_ms: ms(o.at),
-                back_ms: ms(o.at + o.length),
+                cut_s: o.at,
+                back_s: o.at + o.length,
                 phase: 0,
             });
         }
@@ -128,16 +126,16 @@ impl Broker {
         })
     }
 
-    /// Cut the connections that are to be cut by `now_ms` (world time) and
-    /// connect those that are to be again. A robot that is connected again has its
-    /// state sent at once.
-    fn apply_outages(&mut self, now_ms: i64) -> Result<(), String> {
+    /// Cut the connections that are to be cut by `now_s` (seconds since the start of
+    /// the run) and connect those that are to be again. A robot that is connected
+    /// again has its state sent at once.
+    fn apply_outages(&mut self, now_s: f64) -> Result<(), String> {
         for o in &mut self.outages {
-            if o.phase == 0 && now_ms >= o.cut_ms {
+            if o.phase == 0 && now_s >= o.cut_s {
                 self.robots.cut(&o.robot).map_err(|e| e.to_string())?;
                 o.phase = 1;
             }
-            if o.phase == 1 && now_ms >= o.back_ms {
+            if o.phase == 1 && now_s >= o.back_s {
                 self.robots.reconnect(&o.robot).map_err(|e| e.to_string())?;
                 if let Some(events) = self.events.as_mut() {
                     events.order_arrived(&o.robot);
@@ -162,7 +160,7 @@ impl Broker {
         let Some(route) = connected.route.as_mut() else {
             return Err("the controller is not on the route through vda".to_string());
         };
-        self.apply_outages(world.now_ms())?;
+        self.apply_outages(world.time())?;
         // the robots say where they are
         let count = connected.controller.robots().count();
         self.publish_states(route, world, count, &[])?;
@@ -234,7 +232,7 @@ impl Broker {
         start_nodes: &[(RobotId, String)],
         world: &mut World,
     ) -> Result<(), String> {
-        self.apply_outages(world.now_ms())?;
+        self.apply_outages(world.time())?;
         self.publish_states(route, world, count, start_nodes)?;
         self.wait(world.tick());
         self.take_messages(world, |world, message| route.receive(world, message))

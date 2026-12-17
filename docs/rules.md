@@ -1563,8 +1563,12 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   orders again. No breakdown is random; times are rounded to whole steps; the robot must
   exist, and `at` and `repair_after` must be finite (`at` 0 or more, `repair_after` above
   0), else the scenario is refused with the number of the entry. botsim's own controller
-  has no rule for it: the queue behind a broken robot on a lane stays (counted as
-  standstills, not as a deadlock); its job is not given to another robot.
+  sees the FATAL error in the robot's state: it gives the robot no job (it is not
+  ready), ends its task, gives back its route, and puts the jobs whose tote the robot has
+  not picked up back in the queue for other robots. A tote the robot carries is lost
+  with it and counted as rejected (`MOBILE_ROBOT_NOT_AVAILABLE`). The queue behind a
+  broken robot on a lane stays (counted as standstills, not as a deadlock) until it is
+  repaired. Any FATAL error is treated alike, not only `BREAKDOWN`.
 - **Connection outages** (only with `[mqtt]`): one `[[mqtt.outage]]` section per outage
   (`manufacturer`, `serial`, `at` and `length`, seconds of world time). At `at` the
   robot's connection to the broker is cut without a goodbye, so the broker sends its
@@ -1637,8 +1641,7 @@ nodes; node orientation and deviation; edge actions; other instant actions;
 operating modes; state report timing (a report is made when the controller asks
 for it, once in every step, not every 0.5 s, and a delay is the same for all
 messages, §1a); horizon actions;
-random breakdowns, and the baseline's answer to a breakdown (§10b has the scripted
-ones); walls and people as obstacles of the safety stop (§7a); deadlock
+random breakdowns (§10b has the scripted ones); walls and people as obstacles of the safety stop (§7a); deadlock
 resolution beyond the baseline's re-routing (§9);
 station properties beyond the interaction nodes (§8); the other per-type LIF edge properties (§2, rotation rules done, not planned around by the baseline); the viewer (the
 Rerun recording was dropped, U5). Lifts hold one robot and doors are tied to

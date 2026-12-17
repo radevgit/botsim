@@ -647,7 +647,8 @@ fn a_robot_loses_its_connection_for_a_time_and_gets_it_back() {
             match event {
                 Ok(Event::Incoming(Packet::Publish(p))) => {
                     let m: Value = serde_json::from_slice(&p.payload).unwrap();
-                    said.push(m["connectionState"].as_str().unwrap().to_string());
+                    let state = m["connectionState"].as_str().unwrap().to_string();
+                    said.push((Instant::now(), state));
                 }
                 Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_) => break,
                 Ok(_) => {}
@@ -670,11 +671,17 @@ fn a_robot_loses_its_connection_for_a_time_and_gets_it_back() {
     assert_eq!(json["collision_count"], 0, "{json}");
     assert!(json["jobs"]["done"].as_u64().unwrap() >= 3, "{json}");
     let said = listener.join().unwrap();
+    let states: Vec<&str> = said.iter().map(|(_, s)| s.as_str()).collect();
     assert_eq!(
-        said,
+        states,
         ["ONLINE", "CONNECTION_BROKEN", "ONLINE", "OFFLINE"],
         "{said:?}"
     );
+    // (the outage is at 60 s and lasts 60 s of the world, which runs 20 times as
+    // fast as real time: about 3 s each, not at the start of the run)
+    let gap = |a: usize, b: usize| said[b].0.duration_since(said[a].0).as_secs_f64();
+    assert!(gap(0, 1) > 2.0, "cut {} s after the start", gap(0, 1));
+    assert!(gap(1, 2) > 2.0, "cut for {} s", gap(1, 2));
 }
 
 #[test]
@@ -702,4 +709,47 @@ fn a_wrong_outage_is_said() {
         &format!("{robot}at = 1.0\nlenght = 5.0"),
         "lenght",
     );
+}
+
+/// Another controller's robot that is cut and connected again sends its state at
+/// once, not only at the next 30 s.
+#[test]
+fn a_robot_of_another_controller_sends_its_state_when_it_is_back() {
+    let port = broker();
+    let (spy, mut connection) = Client::new(options("back", port), 64);
+    subscribed(&spy, &mut connection, "back/v3/ACME/R-001/+");
+    let listener = std::thread::spawn(move || {
+        let mut got = Vec::new();
+        for event in connection.iter() {
+            match event {
+                Ok(Event::Incoming(Packet::Publish(p))) => {
+                    let kind = p.topic.rsplit('/').next().unwrap_or_default().to_string();
+                    let m: Value = serde_json::from_slice(&p.payload).unwrap();
+                    let said = m["connectionState"].as_str().unwrap_or(&kind).to_string();
+                    got.push((Instant::now(), said));
+                }
+                Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        got
+    });
+    let file = external("mqtt_back.toml", port, "back", 60);
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str(
+        "\n[[mqtt.outage]]\nmanufacturer = \"ACME\"\nserial = \"R-001\"\nat = 20.0\nlength = 20.0\n",
+    );
+    std::fs::write(&file, text).unwrap();
+    let output = botsim(&[file.to_str().unwrap()]);
+    spy.disconnect().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let got = listener.join().unwrap();
+
+    let back = got.iter().rposition(|(_, s)| s == "ONLINE").unwrap();
+    assert!(back > 0, "{got:?}");
+    let next = &got[back + 1];
+    assert_eq!(next.1, "state", "{got:?}");
+    // (20 s of the world is 1 s of real time; the next heartbeat is 30 s of it away)
+    let wait = next.0.duration_since(got[back].0).as_secs_f64();
+    assert!(wait < 0.5, "the state came {wait} s after ONLINE");
 }
