@@ -667,7 +667,7 @@ checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
 
 [[package]]
 name = "botsim"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-baseline",
  "botsim-dispatcher",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-baseline"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-dispatcher",
  "botsim-link",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-check"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aabb 0.8.0",
  "botsim-model",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-dispatcher"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "botsim-router",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-export"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ab_glyph",
  "base64 0.23.1",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-link"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "serde_json",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "togo",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-mqtt"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "botsim-vda",
@@ -778,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-record"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "botsim-link",
@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-replay"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-baseline",
  "botsim-dispatcher",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-router"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "serde_json",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-scenario"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "botsim-sim",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-check",
  "botsim-dispatcher",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-sim"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aabb 0.8.0",
  "botsim-link",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-space"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-model",
  "serde",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-traffic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-space",
  "serde_json",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-vda"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-link",
  "botsim-model",
@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "botsim-viewer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "botsim-check",
  "botsim-export",
