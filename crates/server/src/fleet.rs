@@ -24,7 +24,7 @@ use botsim_model::job::Job;
 use botsim_model::robot::{RobotId, RobotNo};
 
 use crate::changes::Changes;
-use crate::cycle::Known;
+use crate::cycle::{Known, Message};
 use crate::order_builder::{Plan, PlanAction};
 use crate::policy::ActiveRoute;
 
@@ -251,7 +251,7 @@ impl Hash for OrderNotes {
 }
 
 /// An order or update on its way: what to take back if the robot refuses it.
-#[derive(Debug, Hash)]
+#[derive(Debug)]
 pub(crate) struct Sent {
     pub update_id: u32,
     /// The released node index before this message.
@@ -265,6 +265,41 @@ pub(crate) struct Sent {
     /// The `ORIENTATION_UNREACHABLE` errors naming one of these edges in the
     /// robot's state when the message was sent.
     pub orientation_errors: usize,
+    /// The message as it was sent, and when, to send it again if the robot's states
+    /// do not show it.
+    pub message: Option<Message>,
+    pub sent_at: Millis,
+}
+
+impl Hash for Sent {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let Sent {
+            update_id,
+            released_before,
+            plan_before,
+            rerouted,
+            edges,
+            orientation_errors,
+            // (kept to send it again; not part of the checksum)
+            message: _,
+            sent_at: _,
+        } = self;
+        update_id.hash(h);
+        released_before.hash(h);
+        plan_before.hash(h);
+        rerouted.hash(h);
+        edges.hash(h);
+        orientation_errors.hash(h);
+    }
+}
+
+impl Sent {
+    /// This note for the message `message`, sent at `at`.
+    pub(crate) fn sent_as(mut self, message: Message, at: Millis) -> Sent {
+        self.message = Some(message);
+        self.sent_at = at;
+        self
+    }
 }
 
 /// The order is being cancelled: a refused update, or a step aside (the robot's order is

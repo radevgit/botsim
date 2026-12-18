@@ -15,6 +15,9 @@
 //! - An `[[mqtt.outage]]` cuts a robot's connection for a time: the broker sends
 //!   its last will, the robot goes on with its order but hears and says nothing,
 //!   and after the outage it connects again and sends its state at once.
+//! - An `[[mqtt.loss]]` loses single messages of a robot: from a time on, the next
+//!   `count` orders, instant actions or states of it never arrive. Its connection
+//!   stays.
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
@@ -30,7 +33,7 @@ use botsim_sim::world::World;
 use botsim_vda::translator::RobotMessage;
 
 use crate::connect::{self, Connected};
-use crate::scenario::{FleetController, MqttSpec, MqttVersion};
+use crate::scenario::{FleetController, LostMessage, MqttSpec, MqttVersion};
 use crate::vda_route::VdaRoute;
 
 mod events;
@@ -55,6 +58,19 @@ pub struct Broker {
     unreadable: (u64, Option<String>),
     /// The scenario's `[[mqtt.outage]]`s.
     outages: Vec<Outage>,
+    /// The scenario's `[[mqtt.loss]]`es.
+    losses: Vec<Loss>,
+    /// How many messages were lost so far.
+    lost: u64,
+}
+
+/// Messages of a robot that are lost from a time on.
+struct Loss {
+    robot: RobotId,
+    message: LostMessage,
+    from_s: f64,
+    /// How many are still to be lost.
+    left: u32,
 }
 
 /// A robot's connection that is cut for a time (seconds since the start of the run).
@@ -103,6 +119,24 @@ impl Broker {
                 phase: 0,
             });
         }
+        let mut losses = Vec::new();
+        for (i, l) in spec.losses.iter().enumerate() {
+            let robot = RobotId::new(&l.manufacturer, &l.serial);
+            if !robots.contains(&robot) {
+                return Err(format!(
+                    "[[mqtt.loss]] {}: no robot {}/{}",
+                    i + 1,
+                    l.manufacturer,
+                    l.serial
+                ));
+            }
+            losses.push(Loss {
+                robot,
+                message: l.message,
+                from_s: l.at,
+                left: l.count,
+            });
+        }
         let version = match spec.version {
             MqttVersion::V301 => Version::V301,
             MqttVersion::V21 => Version::V21,
@@ -123,7 +157,24 @@ impl Broker {
             started: None,
             unreadable: (0, None),
             outages,
+            losses,
+            lost: 0,
         })
+    }
+
+    /// Is this message of `robot`, at `now_s` seconds since the start of the run, one
+    /// that an `[[mqtt.loss]]` loses? If so it is counted and used up.
+    fn is_lost(&mut self, robot: &RobotId, message: LostMessage, now_s: f64) -> bool {
+        let Some(loss) = self
+            .losses
+            .iter_mut()
+            .find(|l| l.left > 0 && l.message == message && l.robot == *robot && now_s >= l.from_s)
+        else {
+            return false;
+        };
+        loss.left -= 1;
+        self.lost = self.lost.saturating_add(1);
+        true
     }
 
     /// Cut the connections that are to be cut by `now_s` (seconds since the start of
@@ -284,6 +335,11 @@ impl Broker {
                     }
                     events.went_out(&state);
                 }
+                // (a lost state is sent, as far as the robot knows)
+                let id = RobotId::new(&state.manufacturer, &state.serial_number);
+                if self.is_lost(&id, LostMessage::State, world.time()) {
+                    continue;
+                }
                 self.robots
                     .publish_state(&state)
                     .map_err(|e| e.to_string())?;
@@ -301,6 +357,16 @@ impl Broker {
         while let Some(event) = self.robots.try_event() {
             match event {
                 Event::Message { robot, message } => {
+                    let kind = match &message {
+                        RobotMessage::Order(_) => Some(LostMessage::Order),
+                        RobotMessage::InstantActions(_) => Some(LostMessage::InstantActions),
+                        _ => None,
+                    };
+                    if let Some(kind) = kind
+                        && self.is_lost(&robot, kind, world.time())
+                    {
+                        continue;
+                    }
                     if let (Some(events), RobotMessage::Order(_)) = (self.events.as_mut(), &message)
                     {
                         events.order_arrived(&robot);
@@ -343,6 +409,9 @@ impl Broker {
     /// returned, a line each.
     pub fn close(self) -> Vec<String> {
         let mut notes = Vec::new();
+        if self.lost > 0 {
+            notes.push(format!("{} messages lost as [[mqtt.loss]] said", self.lost));
+        }
         if let (count, Some(first)) = self.unreadable {
             notes.push(format!(
                 "{count} messages from the broker could not be read, the first: {first}"

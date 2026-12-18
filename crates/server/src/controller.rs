@@ -158,13 +158,24 @@ pub(crate) struct Weights {
     /// Metres of route cost added per robot that has recently waited on the node an
     /// edge ends at (see `Controller::node_wait`).
     pub wait: f64,
+    /// Seconds after which an order or update that the robot's states do not show is
+    /// sent again; 0 (default) never.
+    pub resend_after: f64,
 }
 
 impl Hash for Weights {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        let Weights { load, wait } = self;
+        let Weights {
+            load,
+            wait,
+            resend_after,
+        } = self;
         load.to_bits().hash(h);
         wait.to_bits().hash(h);
+        // (only when set, so that a run without it has the checksum it had before)
+        if *resend_after > 0.0 {
+            resend_after.to_bits().hash(h);
+        }
     }
 }
 
@@ -388,6 +399,17 @@ impl<P: TrafficPolicy> Controller<P> {
     pub fn set_wait_weight(&mut self, weight: f64) {
         self.weights.wait = if weight.is_finite() && weight > 0.0 {
             weight
+        } else {
+            0.0
+        };
+    }
+
+    /// Send an order or update again when the robot's states have not shown it
+    /// `seconds` after it was sent (it may have been lost on the way). 0 turns it
+    /// off; a negative or non-finite value is taken as 0.
+    pub fn set_resend_after(&mut self, seconds: f64) {
+        self.weights.resend_after = if seconds.is_finite() && seconds > 0.0 {
+            seconds
         } else {
             0.0
         };

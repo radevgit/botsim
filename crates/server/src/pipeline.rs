@@ -205,7 +205,24 @@ pub(crate) fn learn_refusals<P: TrafficPolicy>(
             continue;
         }
         order.confirm(state);
-        let Some(reason) = refusal(&reads.site.graph, state, order) else {
+        let resends = reads.weights.resend_after > 0.0;
+        let Some(reason) = refusal(&reads.site.graph, state, order, resends) else {
+            // the states do not show the oldest message for too long: it may have been
+            // lost, so what is not shown is sent again, in its order
+            let seconds = reads.weights.resend_after;
+            if seconds > 0.0
+                && order
+                    .unconfirmed
+                    .front()
+                    .is_some_and(|s| reads.time.seconds_since(s.sent_at) >= seconds)
+            {
+                for sent in &mut order.unconfirmed {
+                    if let Some(message) = &sent.message {
+                        writes.out.push(message.clone());
+                        sent.sent_at = reads.time;
+                    }
+                }
+            }
             continue;
         };
         if order.awaiting_ack() {
@@ -665,15 +682,19 @@ fn carry_on_robot<P: TrafficPolicy>(
         sent_to.order_seq += 1;
         match msg {
             Some(msg) => {
-                writes.out.push(Message::Robot(msg));
-                order.unconfirmed.push_back(note_sent(
-                    &reads.site.graph,
-                    state,
-                    order.update_id,
-                    from,
-                    changed,
-                    plan.edges[from..].to_vec(),
-                ));
+                let message = Message::Robot(msg);
+                writes.out.push(message.clone());
+                order.unconfirmed.push_back(
+                    note_sent(
+                        &reads.site.graph,
+                        state,
+                        order.update_id,
+                        from,
+                        changed,
+                        plan.edges[from..].to_vec(),
+                    )
+                    .sent_as(message, reads.time),
+                );
                 writes.tasks.set_released(i, rt, writes.changes);
                 if changed {
                     writes.records.reroutes += 1;
@@ -1155,7 +1176,8 @@ impl<P: TrafficPolicy> Orders<'_, P> {
         sent_to.order_seq += 1;
         match msg {
             Some(msg) => {
-                self.writes.out.push(Message::Robot(msg));
+                let message = Message::Robot(msg);
+                self.writes.out.push(message.clone());
                 let state = &self.reads.reports.known[i].report.state;
                 let order = note_sent(
                     &self.reads.site.graph,
@@ -1164,7 +1186,8 @@ impl<P: TrafficPolicy> Orders<'_, P> {
                     0,
                     false,
                     plan.edges.clone(),
-                );
+                )
+                .sent_as(message, self.reads.time);
                 let route = ActiveRoute {
                     route: plan,
                     released_through,
@@ -1322,7 +1345,8 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
         self.writes.sent[i].order_seq += 1;
         match msg {
             Some(msg) => {
-                self.writes.out.push(Message::Robot(msg));
+                let message = Message::Robot(msg);
+                self.writes.out.push(message.clone());
                 let mut update = note_sent(
                     &self.reads.site.graph,
                     state,
@@ -1330,7 +1354,8 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
                     from,
                     false,
                     plan.edges[from..].to_vec(),
-                );
+                )
+                .sent_as(message, self.reads.time);
                 update.plan_before = self.writes.tasks.set_plan(i, plan, self.writes.changes);
                 if let Some((_, order)) = self.writes.tasks.get_mut(i) {
                     order.unconfirmed.push_back(update);
@@ -1454,15 +1479,14 @@ impl<P: TrafficPolicy> Writes<'_, P> {
         let action = ActionId::new(format!("cancel-{}", order.order_id));
         let kind = InstantKind::CancelOrder { order_id: None };
         self.send_instant(robot, no, time, kind, action.clone());
-        self.tasks
-            .cancel(
-                robot,
-                Cancelling {
-                    then: Then::GiveUp(reason),
-                    action,
-                },
-                self.changes,
-            );
+        self.tasks.cancel(
+            robot,
+            Cancelling {
+                then: Then::GiveUp(reason),
+                action,
+            },
+            self.changes,
+        );
     }
 
     /// Send one instant action to `robot`, whose number in the messages is `no`.
@@ -1565,6 +1589,8 @@ fn note_sent(
         rerouted,
         edges,
         orientation_errors,
+        message: None,
+        sent_at: Millis(0),
     }
 }
 
@@ -1593,11 +1619,22 @@ fn orientation_errors(graph: &Graph, state: &State, edges: &[EdgeIdx]) -> usize 
 /// or update of `order` not yet confirmed: an error that names the order (VDA 5050
 /// puts the `orderId` in the references), or a new `ORIENTATION_UNREACHABLE` error
 /// for an edge sent (it names only the edge).
-fn refusal(graph: &Graph, state: &State, order: &OrderNotes) -> Option<ErrorType> {
+fn refusal(graph: &Graph, state: &State, order: &OrderNotes, resends: bool) -> Option<ErrorType> {
     if order.unconfirmed.is_empty() {
         return None;
     }
-    let error = state.errors.iter().find(|e| {
+    // where messages are sent again, a robot that answers that it has this one (or a
+    // later one) already has refused nothing
+    let has_it = |e: &Error| {
+        resends
+            && matches!(
+                e.kind,
+                ErrorKind::Predefined(
+                    ErrorType::SameOrderUpdateId | ErrorType::OutdatedOrderUpdate
+                )
+            )
+    };
+    let error = state.errors.iter().filter(|e| !has_it(e)).find(|e| {
         e.references
             .iter()
             .any(|(key, value)| &**key == "orderId" && &**value == order.order_id.as_str())
@@ -1891,8 +1928,7 @@ fn resume_after_aside<P: TrafficPolicy>(
     };
     for (target, acts) in &aside.rest {
         let blocked = blocked_for_target(&stalls, &transit, *target);
-        let Some(path) = plan_path(graph, &mover, arrival, here, *target, &blocked, special)
-        else {
+        let Some(path) = plan_path(graph, &mover, arrival, here, *target, &blocked, special) else {
             return;
         };
         for e in path {
@@ -1986,8 +2022,10 @@ fn send_fresh_order<P: TrafficPolicy>(
         dispatcher.given_up(i, purpose);
         return;
     };
-    writes.out.push(Message::Robot(msg));
-    let sent = note_sent(graph, state, 0, 0, false, plan.edges.clone());
+    let message = Message::Robot(msg);
+    writes.out.push(message.clone());
+    let sent =
+        note_sent(graph, state, 0, 0, false, plan.edges.clone()).sent_as(message, reads.time);
     writes.tasks.set_plan(i, plan, writes.changes);
     writes
         .tasks

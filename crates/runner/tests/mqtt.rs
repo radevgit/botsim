@@ -753,3 +753,85 @@ fn a_robot_of_another_controller_sends_its_state_when_it_is_back() {
     let wait = next.0.duration_since(got[back].0).as_secs_f64();
     assert!(wait < 0.5, "the state came {wait} s after ONLINE");
 }
+
+/// `[[mqtt.loss]]` loses single messages of one robot: the run goes on, and the
+/// lost ones are counted in a note.
+#[test]
+fn single_messages_are_lost_and_counted() {
+    let port = broker();
+    let robot = "manufacturer = \"ACME\"\nserial = \"R-001\"\n";
+    let mqtt = format!(
+        "[mqtt]\nport = {port}\ninterface = \"loss\"\nspeed = 20.0\n\n\
+         [[mqtt.loss]]\n{robot}message = \"state\"\nat = 30.0\ncount = 3\n\n\
+         [[mqtt.loss]]\n{robot}message = \"order\"\nat = 100.0\n"
+    );
+    let file = scenario("mqtt_loss.toml", &format!("{JOBS}\n{mqtt}"));
+    let output = botsim(&[file.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    // (the three states are always lost; the order only if one is sent after 100 s)
+    assert!(
+        stderr(&output).contains("messages lost as [[mqtt.loss]] said"),
+        "{}",
+        stderr(&output)
+    );
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["collision_count"], 0, "{json}");
+}
+
+#[test]
+fn a_wrong_loss_is_said() {
+    let refused = |file: &str, loss: &str, words: &str| {
+        let extra = format!("{JOBS}\n[mqtt]\nport = 1\n\n[[mqtt.loss]]\n{loss}\n");
+        let file = scenario(file, &extra);
+        let output = botsim(&[file.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{words}");
+        assert!(stderr(&output).contains(words), "{}", stderr(&output));
+    };
+    let robot = "manufacturer = \"ACME\"\nserial = \"R-001\"\n";
+    refused(
+        "mqtt_loss_at.toml",
+        &format!("{robot}message = \"state\"\nat = -1.0"),
+        "loss",
+    );
+    refused(
+        "mqtt_loss_count.toml",
+        &format!("{robot}message = \"state\"\nat = 1.0\ncount = 0"),
+        "count",
+    );
+    refused(
+        "mqtt_loss_kind.toml",
+        &format!("{robot}message = \"factsheet\"\nat = 1.0"),
+        "factsheet",
+    );
+}
+
+/// A lost order is sent again when `resend_after` is set: without it the robot
+/// never has the order, and the job stays on it.
+#[test]
+fn a_lost_order_is_sent_again() {
+    let run = |resend: &str, file: &str| {
+        let port = broker();
+        let mqtt = format!(
+            "[mqtt]\nport = {port}\ninterface = \"resend\"\nspeed = 20.0\n{resend}\n\
+             [[mqtt.loss]]\nmanufacturer = \"ACME\"\nserial = \"R-001\"\nmessage = \"order\"\nat = 0.0\n"
+        );
+        let file = scenario(file, &format!("{JOBS}\n{mqtt}"));
+        let output = botsim(&[file.to_str().unwrap()]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let first = json["robots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["serial_number"] == "R-001")
+            .unwrap()["jobs_done"]
+            .as_u64()
+            .unwrap();
+        (first, json)
+    };
+    let (without, _) = run("", "mqtt_resend_off.toml");
+    let (with, json) = run("resend_after = 5.0\n", "mqtt_resend_on.toml");
+    assert_eq!(without, 0, "its order was lost and never sent again");
+    assert!(with >= 1, "R-001 did {with} jobs {json}");
+    assert_eq!(json["collision_count"], 0, "{json}");
+}

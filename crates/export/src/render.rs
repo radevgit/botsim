@@ -1345,6 +1345,28 @@ fn draw_robot(pixmap: &mut Pixmap, view: &View, robot: &RobotRecord, deep: bool)
         line(pixmap, &path, outline, outline_px);
     }
 
+    // a broken robot has a white X over its body, in place of the heading
+    if robot.status == StatusRecord::Broken {
+        let (cx, cy, rx, ry) = match robot.shape {
+            ShapeRecord::Rect([cx, cy, half_length, half_width]) => {
+                (cx, cy, half_length * 0.7, half_width * 0.7)
+            }
+            ShapeRecord::Circle([cx, cy, radius]) => (cx, cy, radius * 0.6, radius * 0.6),
+        };
+        for side in [ry, -ry] {
+            let ends = [world(cx - rx, cy - side), world(cx + rx, cy + side)];
+            if let Some(path) = polyline(view, &ends, false) {
+                line(
+                    pixmap,
+                    &path,
+                    [0xFF, 0xFF, 0xFF],
+                    view.px(ROBOT_OUTLINE * 3.0),
+                );
+            }
+        }
+        return;
+    }
+
     // the heading: a white line from the kinematic center to the front of the body
     let front = match robot.shape {
         ShapeRecord::Rect([cx, cy, half_length, _]) => (cx + half_length, cy),

@@ -5,6 +5,7 @@ use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::ActionTimes;
+use botsim_sim::observer::RobotStatus;
 use botsim_sim::robot::Reception::{Accepted, Rejected};
 use botsim_sim::world::{World, WorldError};
 use vda5050::factsheet::Factsheet;
@@ -89,6 +90,7 @@ fn a_broken_robot_stops_reports_the_error_and_takes_no_order() {
     run(&mut w, 5.0);
     assert_eq!(w.pose(&id()).unwrap().x, p.x, "still standing");
     assert!(!s.driving, "reports not driving");
+    assert_eq!(w.snapshot().robots[0].status, RobotStatus::Broken);
     // the order is dropped (cancelled): no further nodes after the one it brakes to
     assert!(s.node_states.len() <= 1, "{:?}", s.node_states);
 

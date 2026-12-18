@@ -1348,6 +1348,10 @@ impl World {
                     e.robot.is_held() || e.robot.is_out_of_charge() || e.robot.is_paused(),
                     e.robot.phase(),
                 ) {
+                    // (in a lift it is not drawn: it stays `RidingLift`)
+                    (_, phase) if e.robot.is_broken() && phase != Phase::Riding => {
+                        RobotStatus::Broken
+                    }
                     (true, _) => RobotStatus::Held,
                     _ if e.robot.is_obstructed() => RobotStatus::Obstructed,
                     (_, Phase::Rotating) => RobotStatus::Turning,

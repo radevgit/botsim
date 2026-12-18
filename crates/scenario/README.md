@@ -141,6 +141,21 @@ once. For testing a controller's reconnect handling. One section per outage.
 | `at` | required | seconds from the start of the run |
 | `length` | required | seconds without a connection |
 
+### `[[mqtt.loss]]`
+
+With `[mqtt]` only. Single messages of a robot are lost: from `at` on, the next `count`
+messages of that kind never arrive, and the connection stays. For testing how a
+controller handles a lost order or state. One section per loss. botsim's own controller
+sends an order again that the robot's states do not show if `[mqtt]` has
+`resend_after` (seconds; default: never).
+
+| Key | Default | |
+|---|---|---|
+| `manufacturer`, `serial` | required | the robot, e.g. `ACME` and `R-001` |
+| `message` | required | `order` or `instantActions` (to the robot), `state` (from it) |
+| `at` | required | seconds from the start of the run |
+| `count` | 1 | how many messages are lost |
+
 ### `[[door]]` and `[[lift]]`
 
 | Door key | |

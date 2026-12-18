@@ -224,6 +224,28 @@ fn several_totes_per_trip_replay_and_every_job_is_counted_once() {
     }
 }
 
+/// A controller that sends orders again (`[mqtt] resend_after`) is recorded with
+/// that setting. The messages take longer than it waits, so it does send again, and
+/// the robots get orders they already have.
+#[test]
+fn orders_sent_again_replay() {
+    let run = |resend: &str, name: &str| {
+        let file = scenario_file(name, "ring_jobs.toml", |t| {
+            let t = with_setting(&lasting(&t, 400), "message_delay = 2.0");
+            format!("{t}\n[mqtt]\n{resend}\n")
+        });
+        record_and_replay(&file, Policy::Baseline)
+    };
+    let (plain, plain_file) = run("", "resend-off");
+    let (again, again_file) = run("resend_after = 0.5", "resend-on");
+    // (the run with resends is another one: more messages, so other checksums)
+    assert_ne!(plain_file, again_file);
+    let j = &again.jobs;
+    assert_eq!(j.rejected, 0, "{j:?} without resends: {:?}", plain.jobs);
+    assert!(j.done > 0, "{j:?}");
+    assert_eq!(again.collision_count, 0);
+}
+
 /// A door on the first edge of the ring, `width` metres wide.
 fn door(width: f64) -> String {
     let lif = fs::read_to_string(scenarios().join("ring.lif.json")).unwrap();

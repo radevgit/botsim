@@ -75,6 +75,8 @@ pub enum Call {
     LoadWeight(f64),
     /// [`Controller::set_wait_weight`]
     WaitWeight(f64),
+    /// [`Controller::set_resend_after`]
+    ResendAfter(f64),
     /// [`Controller::set_charging`]
     Charging(ChargePolicy),
     /// [`Controller::set_charge_break`]
@@ -105,6 +107,7 @@ pub fn apply<P: TrafficPolicy>(controller: &mut Controller<P>, calls: &[Call]) {
         match call {
             Call::LoadWeight(weight) => controller.set_load_weight(*weight),
             Call::WaitWeight(weight) => controller.set_wait_weight(*weight),
+            Call::ResendAfter(seconds) => controller.set_resend_after(*seconds),
             Call::Charging(policy) => {
                 controller.set_charging(*policy);
             }
@@ -319,6 +322,10 @@ fn write_call(e: &mut Encoder, call: &Call) {
         Call::WaitWeight(weight) => {
             e.byte(1);
             e.float(*weight);
+        }
+        Call::ResendAfter(seconds) => {
+            e.byte(9);
+            e.float(*seconds);
         }
         Call::Charging(policy) => {
             e.byte(2);
@@ -621,6 +628,7 @@ fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
     Ok(match d.byte()? {
         0 => Call::LoadWeight(d.float()?),
         1 => Call::WaitWeight(d.float()?),
+        9 => Call::ResendAfter(d.float()?),
         2 => Call::Charging(ChargePolicy {
             low: d.float()?,
             high: d.float()?,

@@ -60,6 +60,8 @@ pub enum RobotStatus {
     Held,
     /// Stopped by its protective field: another robot is ahead (S54).
     Obstructed,
+    /// Broken down: cannot move until repaired.
+    Broken,
 }
 
 /// The whole world after one step.

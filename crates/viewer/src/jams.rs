@@ -3,7 +3,7 @@
 use botsim_record::{Recording, StatusRecord};
 
 /// How many statuses there are (the length of [`ALL_STATUSES`]).
-pub const N_STATUSES: usize = 11;
+pub const N_STATUSES: usize = 12;
 
 /// Every status a robot can have, in the order of the status panel and the strip
 /// (`Charging` directly after `Idle`, V4).
@@ -19,6 +19,7 @@ pub const ALL_STATUSES: [StatusRecord; N_STATUSES] = [
     StatusRecord::RidingLift,
     StatusRecord::Held,
     StatusRecord::Obstructed,
+    StatusRecord::Broken,
 ];
 
 /// The colour of a status (red, green, blue), the same in the strip and in the table.
@@ -36,6 +37,7 @@ pub fn status_colour(status: StatusRecord) -> [u8; 3] {
         StatusRecord::RidingLift => [200, 120, 220],
         StatusRecord::Held => [140, 100, 60],
         StatusRecord::Obstructed => [220, 30, 30],
+        StatusRecord::Broken => [196, 0, 0],
     }
 }
 

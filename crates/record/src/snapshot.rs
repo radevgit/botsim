@@ -104,6 +104,7 @@ pub enum StatusRecord {
     RidingLift,
     Held,
     Obstructed,
+    Broken,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +180,7 @@ impl From<RobotStatus> for StatusRecord {
             RobotStatus::RidingLift => StatusRecord::RidingLift,
             RobotStatus::Held => StatusRecord::Held,
             RobotStatus::Obstructed => StatusRecord::Obstructed,
+            RobotStatus::Broken => StatusRecord::Broken,
         }
     }
 }

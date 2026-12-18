@@ -132,12 +132,21 @@
 //!                                # robots run, somebody else's controller drives them
 //! version = "3.0.1"              # default; "2.1": the robots speak VDA 5050 2.1
 //!                                # (topics v2), only with fleet = "external"
+//! resend_after = 10.0            # optional: botsim's controller sends an order again that
+//!                                # the robot's states do not show after this many seconds
 //!
 //! [[mqtt.outage]]                # optional, any number: a robot's connection is cut
 //! manufacturer = "ACME"          # the robot
 //! serial = "R-001"
 //! at = 300.0                     # seconds from the start of the run
 //! length = 60.0                  # seconds without a connection
+//!
+//! [[mqtt.loss]]                  # optional, any number: messages of a robot are lost
+//! manufacturer = "ACME"          # the robot
+//! serial = "R-001"
+//! message = "order"              # "order", "instantActions" or "state"
+//! at = 300.0                     # seconds from the start of the run
+//! count = 1                      # default 1: how many messages are lost from `at` on
 //! ```
 //!
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
@@ -347,6 +356,47 @@ pub struct MqttSpec {
     /// `[[mqtt.outage]]`: times a robot has no connection to the broker.
     #[serde(rename = "outage")]
     pub outages: Vec<OutageConfig>,
+    /// botsim's own controller sends an order or update again when the robot's states
+    /// have not shown it after this many seconds; `None`: never.
+    pub resend_after: Option<f64>,
+    /// `[[mqtt.loss]]`: single messages of a robot that are lost.
+    #[serde(rename = "loss")]
+    pub losses: Vec<LossConfig>,
+}
+
+/// An `[[mqtt.loss]]` section: from a time on, the next `count` messages of one kind
+/// to or from a robot are lost. The connection stays; the broker never delivers them.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LossConfig {
+    /// The robot's `manufacturer` and serial number (e.g. `ACME` and `R-001`).
+    pub manufacturer: String,
+    pub serial: String,
+    /// Which messages are lost.
+    pub message: LostMessage,
+    /// Seconds from the start of the run.
+    pub at: f64,
+    /// How many messages are lost (default 1).
+    #[serde(default = "one")]
+    pub count: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// The kind of message an `[[mqtt.loss]]` loses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum LostMessage {
+    /// An order (or order update) to the robot.
+    #[serde(rename = "order")]
+    Order,
+    /// An instant action to the robot.
+    #[serde(rename = "instantActions")]
+    InstantActions,
+    /// A state from the robot.
+    #[serde(rename = "state")]
+    State,
 }
 
 /// An `[[mqtt.outage]]` section: a robot's connection to the broker is cut at a
@@ -398,6 +448,8 @@ impl Default for MqttSpec {
             fleet: FleetController::Botsim,
             version: MqttVersion::V301,
             outages: Vec::new(),
+            resend_after: None,
+            losses: Vec::new(),
         }
     }
 }
@@ -432,6 +484,21 @@ impl MqttSpec {
                 ));
             }
             positive(&format!("[[mqtt.outage]] {} length", i + 1), o.length)?;
+        }
+        if let Some(s) = self.resend_after {
+            positive("[mqtt] resend_after", s)?;
+        }
+        for (i, l) in self.losses.iter().enumerate() {
+            if !(l.at.is_finite() && l.at >= 0.0) {
+                return invalid(format!(
+                    "[[mqtt.loss]] {}: at must be 0 or more, got {}",
+                    i + 1,
+                    l.at
+                ));
+            }
+            if l.count == 0 {
+                return invalid(format!("[[mqtt.loss]] {}: count must be 1 or more", i + 1));
+            }
         }
         positive("[mqtt] speed", self.speed)
     }

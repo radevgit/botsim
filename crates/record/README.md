@@ -53,8 +53,9 @@ simulated seconds from the start either way.
 robot waits for others, not during its own stop.
 
 `status` has the values `Idle`, `Charging`, `Driving`, `Turning`, `Acting`,
-`WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`, `Held` and
-`Obstructed`. `Charging` (V4) is written instead of `Idle` for a robot that is idle
+`WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`, `Held`,
+`Obstructed` and `Broken` (broken down; a viewer made before it cannot read such a
+recording). `Charging` (V4) is written instead of `Idle` for a robot that is idle
 and charging (its `charging` flag is true); the simulator's own status stays `Idle`.
 An idle robot that is not charging, also one waiting near a charger, is `Idle`. The
 `charging` flag itself is written as before. Recordings made before V4 have no

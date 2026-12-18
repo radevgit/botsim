@@ -64,6 +64,7 @@ another one.
 The status table at the right lists every status, `Charging` (V4) directly after
 `Idle`, with a count; an idle robot that is charging is counted as `Charging`, not as
 `Idle`. Its swatch is the robot's own look (grey with the orange border).
+A robot that has broken down is `Broken`: red, with a white X on it.
 
 The time line at the bottom is a stacked histogram of the robot statuses over
 time (the colours of the table at the right, the first status at the top; `Charging` is

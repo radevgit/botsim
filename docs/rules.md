@@ -1575,10 +1575,24 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   last will (`CONNECTION_BROKEN`; in 2.1 `CONNECTIONBROKEN`). The robot goes on with its
   order, but sends no state and takes no message (an order sent meanwhile is lost, not
   kept by the broker). After `length` it connects again, publishes `ONLINE` and sends its
-  state at once. The factsheet stays retained at the broker. Lost or delayed single
-  messages: not yet. The robot must exist, `at` must be 0 or more and `length` above 0,
-  else the run is refused. With botsim's own controller (`fleet = "botsim"`) nothing
-  reacts to the silence.
+  state at once. The factsheet stays retained at the broker. The robot must exist,
+  `at` must be 0 or more and `length` above 0, else the run is refused. With botsim's
+  own controller (`fleet = "botsim"`) nothing reacts to the silence.
+- **Lost messages** (only with `[mqtt]`): one `[[mqtt.loss]]` section per loss
+  (`manufacturer`, `serial`, `message` = `order`, `instantActions` or `state`, `at`
+  seconds of world time, optional `count`, default 1). From `at` on, the next `count`
+  messages of that kind to the robot (orders, instant actions) or from it (states) never
+  arrive; the connection stays. A lost state counts as sent for the robot (so another
+  controller's robot does not send it again before its next event or heartbeat). Only
+  these three kinds, no random loss, and no delay of single messages (`message_delay`
+  delays all). The run's notes say how many were lost. The robot must exist, `at` 0
+  or more and `count` 1 or more, else the run is refused. botsim's own controller waits
+  for the robot's state to show an order; with `resend_after` in `[mqtt]` (seconds, above
+  0, default off) it sends the orders and updates not yet shown again, in their order,
+  when the oldest was sent that long ago (the same message, as a lost one would have
+  been). A robot that had it after all answers `SAME_ORDER_UPDATE_ID` or
+  `OUTDATED_ORDER_UPDATE`; with `resend_after` set these are not taken as refusals.
+  Without it a lost order stays unanswered and its job stays on the robot.
 
 ## 11. Scenario file and result
 

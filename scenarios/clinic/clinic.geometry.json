@@ -1,0 +1,6837 @@
+{
+ "version": 1,
+ "shapes": [
+  {
+   "id": "wall-0",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.657,
+     "y": 46.353
+    },
+    {
+     "x": 3.688,
+     "y": 40.827
+    }
+   ]
+  },
+  {
+   "id": "wall-1",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 40.827
+    },
+    {
+     "x": 3.688,
+     "y": 36.541
+    }
+   ]
+  },
+  {
+   "id": "wall-2",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 36.541
+    },
+    {
+     "x": 3.693,
+     "y": 33.125
+    }
+   ]
+  },
+  {
+   "id": "wall-3",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.693,
+     "y": 33.125
+    },
+    {
+     "x": 3.688,
+     "y": 30.129
+    }
+   ]
+  },
+  {
+   "id": "wall-4",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 30.129
+    },
+    {
+     "x": 3.688,
+     "y": 26.597
+    }
+   ]
+  },
+  {
+   "id": "wall-5",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 26.597
+    },
+    {
+     "x": 3.688,
+     "y": 22.928
+    }
+   ]
+  },
+  {
+   "id": "wall-6",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 22.928
+    },
+    {
+     "x": 3.688,
+     "y": 19.345
+    }
+   ]
+  },
+  {
+   "id": "wall-7",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 19.345
+    },
+    {
+     "x": 3.685,
+     "y": 17.901
+    }
+   ]
+  },
+  {
+   "id": "wall-8",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.685,
+     "y": 17.901
+    },
+    {
+     "x": 3.675,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-9",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.675,
+     "y": 16.879
+    },
+    {
+     "x": 4.589,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-10",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.589,
+     "y": 16.879
+    },
+    {
+     "x": 6.369,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-11",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.369,
+     "y": 16.879
+    },
+    {
+     "x": 6.801,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-12",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.801,
+     "y": 16.879
+    },
+    {
+     "x": 8.994,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-13",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.994,
+     "y": 16.879
+    },
+    {
+     "x": 9.725,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-14",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.771,
+     "y": 15.528
+    },
+    {
+     "x": 9.007,
+     "y": 15.528
+    }
+   ]
+  },
+  {
+   "id": "wall-15",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.007,
+     "y": 15.528
+    },
+    {
+     "x": 9.007,
+     "y": 14.95
+    }
+   ]
+  },
+  {
+   "id": "wall-16",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.369,
+     "y": 14.95
+    },
+    {
+     "x": 6.369,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-17",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.007,
+     "y": 14.95
+    },
+    {
+     "x": 9.007,
+     "y": 13.162
+    }
+   ]
+  },
+  {
+   "id": "wall-18",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.007,
+     "y": 13.162
+    },
+    {
+     "x": 9.007,
+     "y": 10.172
+    }
+   ]
+  },
+  {
+   "id": "wall-19",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.007,
+     "y": 10.172
+    },
+    {
+     "x": 12.442,
+     "y": 10.172
+    }
+   ]
+  },
+  {
+   "id": "wall-20",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.369,
+     "y": 14.95
+    },
+    {
+     "x": 5.878,
+     "y": 14.95
+    }
+   ]
+  },
+  {
+   "id": "wall-21",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.878,
+     "y": 12.391
+    },
+    {
+     "x": 5.167,
+     "y": 12.431
+    }
+   ]
+  },
+  {
+   "id": "wall-22",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.878,
+     "y": 14.95
+    },
+    {
+     "x": 5.878,
+     "y": 14.664
+    }
+   ]
+  },
+  {
+   "id": "wall-23",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.878,
+     "y": 14.664
+    },
+    {
+     "x": 5.167,
+     "y": 14.664
+    }
+   ]
+  },
+  {
+   "id": "wall-24",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.878,
+     "y": 14.664
+    },
+    {
+     "x": 5.878,
+     "y": 12.391
+    }
+   ]
+  },
+  {
+   "id": "wall-25",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.167,
+     "y": 12.431
+    },
+    {
+     "x": 5.526,
+     "y": 12.079
+    }
+   ]
+  },
+  {
+   "id": "wall-26",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.526,
+     "y": 12.079
+    },
+    {
+     "x": 5.878,
+     "y": 12.391
+    }
+   ]
+  },
+  {
+   "id": "wall-27",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.369,
+     "y": 14.95
+    },
+    {
+     "x": 7.765,
+     "y": 14.95
+    }
+   ]
+  },
+  {
+   "id": "wall-28",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.765,
+     "y": 14.95
+    },
+    {
+     "x": 7.765,
+     "y": 12.863
+    }
+   ]
+  },
+  {
+   "id": "wall-29",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.765,
+     "y": 14.95
+    },
+    {
+     "x": 9.007,
+     "y": 14.95
+    }
+   ]
+  },
+  {
+   "id": "wall-30",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 15.959,
+     "y": 10.172
+    },
+    {
+     "x": 28.355,
+     "y": 10.172
+    }
+   ]
+  },
+  {
+   "id": "wall-31",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.355,
+     "y": 10.172
+    },
+    {
+     "x": 34.421,
+     "y": 10.173
+    }
+   ]
+  },
+  {
+   "id": "wall-32",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.401,
+     "y": 6.952
+    },
+    {
+     "x": 48.072,
+     "y": 6.952
+    }
+   ]
+  },
+  {
+   "id": "wall-33",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.072,
+     "y": 6.952
+    },
+    {
+     "x": 48.072,
+     "y": 10.973
+    }
+   ]
+  },
+  {
+   "id": "wall-34",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.072,
+     "y": 10.973
+    },
+    {
+     "x": 52.802,
+     "y": 10.973
+    }
+   ]
+  },
+  {
+   "id": "wall-35",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.39,
+     "y": 46.412
+    },
+    {
+     "x": 48.318,
+     "y": 46.412
+    }
+   ]
+  },
+  {
+   "id": "wall-36",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.318,
+     "y": 46.412
+    },
+    {
+     "x": 48.318,
+     "y": 45.461
+    }
+   ]
+  },
+  {
+   "id": "wall-37",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.318,
+     "y": 45.461
+    },
+    {
+     "x": 47.395,
+     "y": 45.441
+    }
+   ]
+  },
+  {
+   "id": "wall-38",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 45.432
+    },
+    {
+     "x": 47.931,
+     "y": 42.72
+    }
+   ]
+  },
+  {
+   "id": "wall-39",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 42.72
+    },
+    {
+     "x": 48.311,
+     "y": 42.72
+    }
+   ]
+  },
+  {
+   "id": "wall-40",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.311,
+     "y": 42.72
+    },
+    {
+     "x": 48.311,
+     "y": 41.959
+    }
+   ]
+  },
+  {
+   "id": "wall-41",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 41.952
+    },
+    {
+     "x": 48.311,
+     "y": 41.959
+    }
+   ]
+  },
+  {
+   "id": "wall-42",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.311,
+     "y": 41.959
+    },
+    {
+     "x": 52.756,
+     "y": 41.959
+    }
+   ]
+  },
+  {
+   "id": "wall-43",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.125,
+     "y": 46.435
+    },
+    {
+     "x": 8.125,
+     "y": 46.04
+    }
+   ]
+  },
+  {
+   "id": "wall-44",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.125,
+     "y": 46.04
+    },
+    {
+     "x": 8.125,
+     "y": 45.491
+    }
+   ]
+  },
+  {
+   "id": "wall-45",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.125,
+     "y": 45.491
+    },
+    {
+     "x": 9.04,
+     "y": 45.491
+    }
+   ]
+  },
+  {
+   "id": "wall-46",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.04,
+     "y": 45.491
+    },
+    {
+     "x": 9.04,
+     "y": 46.069
+    }
+   ]
+  },
+  {
+   "id": "wall-47",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.04,
+     "y": 46.069
+    },
+    {
+     "x": 9.04,
+     "y": 46.45
+    }
+   ]
+  },
+  {
+   "id": "wall-48",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.04,
+     "y": 46.45
+    },
+    {
+     "x": 8.125,
+     "y": 46.435
+    }
+   ]
+  },
+  {
+   "id": "wall-49",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.967,
+     "y": 46.389
+    },
+    {
+     "x": 18.932,
+     "y": 46.389
+    }
+   ]
+  },
+  {
+   "id": "wall-50",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.932,
+     "y": 46.389
+    },
+    {
+     "x": 18.924,
+     "y": 46.079
+    }
+   ]
+  },
+  {
+   "id": "wall-51",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.924,
+     "y": 46.079
+    },
+    {
+     "x": 18.932,
+     "y": 45.492
+    }
+   ]
+  },
+  {
+   "id": "wall-52",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.932,
+     "y": 45.492
+    },
+    {
+     "x": 17.982,
+     "y": 45.492
+    }
+   ]
+  },
+  {
+   "id": "wall-53",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.982,
+     "y": 45.492
+    },
+    {
+     "x": 17.982,
+     "y": 46.072
+    }
+   ]
+  },
+  {
+   "id": "wall-54",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.982,
+     "y": 46.072
+    },
+    {
+     "x": 17.967,
+     "y": 46.389
+    }
+   ]
+  },
+  {
+   "id": "wall-55",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.809,
+     "y": 46.377
+    },
+    {
+     "x": 27.809,
+     "y": 46.098
+    }
+   ]
+  },
+  {
+   "id": "wall-56",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.809,
+     "y": 46.098
+    },
+    {
+     "x": 27.809,
+     "y": 45.45
+    }
+   ]
+  },
+  {
+   "id": "wall-57",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.809,
+     "y": 45.45
+    },
+    {
+     "x": 28.741,
+     "y": 45.45
+    }
+   ]
+  },
+  {
+   "id": "wall-58",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.741,
+     "y": 45.45
+    },
+    {
+     "x": 28.741,
+     "y": 46.086
+    }
+   ]
+  },
+  {
+   "id": "wall-59",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.741,
+     "y": 46.086
+    },
+    {
+     "x": 28.741,
+     "y": 46.382
+    }
+   ]
+  },
+  {
+   "id": "wall-60",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.741,
+     "y": 46.382
+    },
+    {
+     "x": 27.809,
+     "y": 46.377
+    }
+   ]
+  },
+  {
+   "id": "wall-61",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.613,
+     "y": 46.408
+    },
+    {
+     "x": 37.601,
+     "y": 45.471
+    }
+   ]
+  },
+  {
+   "id": "wall-62",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.539,
+     "y": 46.408
+    },
+    {
+     "x": 37.613,
+     "y": 46.408
+    }
+   ]
+  },
+  {
+   "id": "wall-63",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.657,
+     "y": 46.353
+    },
+    {
+     "x": 7.187,
+     "y": 46.353
+    }
+   ]
+  },
+  {
+   "id": "wall-64",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.187,
+     "y": 46.353
+    },
+    {
+     "x": 7.149,
+     "y": 46.043
+    }
+   ]
+  },
+  {
+   "id": "wall-65",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.149,
+     "y": 46.043
+    },
+    {
+     "x": 8.125,
+     "y": 46.04
+    }
+   ]
+  },
+  {
+   "id": "wall-66",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.04,
+     "y": 46.069
+    },
+    {
+     "x": 10.019,
+     "y": 46.069
+    }
+   ]
+  },
+  {
+   "id": "wall-67",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 10.019,
+     "y": 46.069
+    },
+    {
+     "x": 10.019,
+     "y": 46.345
+    }
+   ]
+  },
+  {
+   "id": "wall-68",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 10.019,
+     "y": 46.345
+    },
+    {
+     "x": 11.387,
+     "y": 46.345
+    }
+   ]
+  },
+  {
+   "id": "wall-69",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.387,
+     "y": 46.345
+    },
+    {
+     "x": 17.05,
+     "y": 46.345
+    }
+   ]
+  },
+  {
+   "id": "wall-70",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.05,
+     "y": 46.345
+    },
+    {
+     "x": 17.05,
+     "y": 46.066
+    }
+   ]
+  },
+  {
+   "id": "wall-71",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.05,
+     "y": 46.066
+    },
+    {
+     "x": 17.982,
+     "y": 46.072
+    }
+   ]
+  },
+  {
+   "id": "wall-72",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.924,
+     "y": 46.079
+    },
+    {
+     "x": 19.862,
+     "y": 46.079
+    }
+   ]
+  },
+  {
+   "id": "wall-73",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 19.862,
+     "y": 46.079
+    },
+    {
+     "x": 19.852,
+     "y": 46.374
+    }
+   ]
+  },
+  {
+   "id": "wall-74",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 19.852,
+     "y": 46.374
+    },
+    {
+     "x": 20.583,
+     "y": 46.374
+    }
+   ]
+  },
+  {
+   "id": "wall-75",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.583,
+     "y": 46.374
+    },
+    {
+     "x": 26.868,
+     "y": 46.374
+    }
+   ]
+  },
+  {
+   "id": "wall-76",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 26.868,
+     "y": 46.374
+    },
+    {
+     "x": 26.873,
+     "y": 46.096
+    }
+   ]
+  },
+  {
+   "id": "wall-77",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 26.873,
+     "y": 46.096
+    },
+    {
+     "x": 27.809,
+     "y": 46.098
+    }
+   ]
+  },
+  {
+   "id": "wall-78",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.741,
+     "y": 46.086
+    },
+    {
+     "x": 29.78,
+     "y": 46.086
+    }
+   ]
+  },
+  {
+   "id": "wall-79",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 29.78,
+     "y": 46.086
+    },
+    {
+     "x": 29.78,
+     "y": 46.379
+    }
+   ]
+  },
+  {
+   "id": "wall-80",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 35.001,
+     "y": 42.953
+    },
+    {
+     "x": 34.994,
+     "y": 43.336
+    }
+   ]
+  },
+  {
+   "id": "wall-81",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 35.001,
+     "y": 42.953
+    },
+    {
+     "x": 37.542,
+     "y": 42.96
+    }
+   ]
+  },
+  {
+   "id": "wall-82",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 29.78,
+     "y": 46.379
+    },
+    {
+     "x": 34.927,
+     "y": 46.411
+    }
+   ]
+  },
+  {
+   "id": "wall-83",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.927,
+     "y": 46.411
+    },
+    {
+     "x": 34.925,
+     "y": 46.076
+    }
+   ]
+  },
+  {
+   "id": "wall-84",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.925,
+     "y": 44.95
+    },
+    {
+     "x": 34.925,
+     "y": 44.544
+    }
+   ]
+  },
+  {
+   "id": "wall-85",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.929,
+     "y": 42.304
+    },
+    {
+     "x": 47.931,
+     "y": 42.72
+    }
+   ]
+  },
+  {
+   "id": "wall-86",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 41.952
+    },
+    {
+     "x": 47.929,
+     "y": 42.304
+    }
+   ]
+  },
+  {
+   "id": "wall-87",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.387,
+     "y": 46.345
+    },
+    {
+     "x": 11.387,
+     "y": 40.819
+    }
+   ]
+  },
+  {
+   "id": "wall-88",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.387,
+     "y": 40.819
+    },
+    {
+     "x": 11.097,
+     "y": 40.826
+    }
+   ]
+  },
+  {
+   "id": "wall-89",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 40.827
+    },
+    {
+     "x": 8.996,
+     "y": 40.824
+    }
+   ]
+  },
+  {
+   "id": "wall-90",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 40.824
+    },
+    {
+     "x": 8.996,
+     "y": 39.072
+    }
+   ]
+  },
+  {
+   "id": "wall-91",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 37.644
+    },
+    {
+     "x": 8.991,
+     "y": 36.554
+    }
+   ]
+  },
+  {
+   "id": "wall-92",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.991,
+     "y": 36.554
+    },
+    {
+     "x": 8.996,
+     "y": 35.72
+    }
+   ]
+  },
+  {
+   "id": "wall-93",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 35.72
+    },
+    {
+     "x": 8.152,
+     "y": 35.72
+    }
+   ]
+  },
+  {
+   "id": "wall-94",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.152,
+     "y": 35.72
+    },
+    {
+     "x": 8.167,
+     "y": 36.559
+    }
+   ]
+  },
+  {
+   "id": "wall-95",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.167,
+     "y": 36.559
+    },
+    {
+     "x": 8.991,
+     "y": 36.554
+    }
+   ]
+  },
+  {
+   "id": "wall-96",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 36.541
+    },
+    {
+     "x": 4.462,
+     "y": 36.541
+    }
+   ]
+  },
+  {
+   "id": "wall-97",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.35,
+     "y": 36.541
+    },
+    {
+     "x": 8.167,
+     "y": 36.559
+    }
+   ]
+  },
+  {
+   "id": "wall-98",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 34.178
+    },
+    {
+     "x": 8.993,
+     "y": 33.672
+    }
+   ]
+  },
+  {
+   "id": "wall-99",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.993,
+     "y": 33.672
+    },
+    {
+     "x": 8.996,
+     "y": 32.3
+    }
+   ]
+  },
+  {
+   "id": "wall-100",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 30.829
+    },
+    {
+     "x": 7.693,
+     "y": 30.891
+    }
+   ]
+  },
+  {
+   "id": "wall-101",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.693,
+     "y": 30.891
+    },
+    {
+     "x": 6.207,
+     "y": 31.304
+    }
+   ]
+  },
+  {
+   "id": "wall-102",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 31.304
+    },
+    {
+     "x": 6.207,
+     "y": 33.141
+    }
+   ]
+  },
+  {
+   "id": "wall-103",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 33.141
+    },
+    {
+     "x": 6.207,
+     "y": 33.662
+    }
+   ]
+  },
+  {
+   "id": "wall-104",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 33.662
+    },
+    {
+     "x": 8.993,
+     "y": 33.672
+    }
+   ]
+  },
+  {
+   "id": "wall-105",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.693,
+     "y": 33.125
+    },
+    {
+     "x": 6.207,
+     "y": 33.141
+    }
+   ]
+  },
+  {
+   "id": "wall-106",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 28.987
+    },
+    {
+     "x": 6.207,
+     "y": 26.645
+    }
+   ]
+  },
+  {
+   "id": "wall-107",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 26.645
+    },
+    {
+     "x": 3.688,
+     "y": 26.597
+    }
+   ]
+  },
+  {
+   "id": "wall-108",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 26.645
+    },
+    {
+     "x": 8.094,
+     "y": 26.645
+    }
+   ]
+  },
+  {
+   "id": "wall-109",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.094,
+     "y": 26.645
+    },
+    {
+     "x": 8.094,
+     "y": 25.89
+    }
+   ]
+  },
+  {
+   "id": "wall-110",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.094,
+     "y": 25.89
+    },
+    {
+     "x": 9.034,
+     "y": 25.89
+    }
+   ]
+  },
+  {
+   "id": "wall-111",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.034,
+     "y": 25.89
+    },
+    {
+     "x": 9.038,
+     "y": 26.648
+    }
+   ]
+  },
+  {
+   "id": "wall-112",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.038,
+     "y": 26.648
+    },
+    {
+     "x": 8.094,
+     "y": 26.645
+    }
+   ]
+  },
+  {
+   "id": "wall-113",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.038,
+     "y": 26.648
+    },
+    {
+     "x": 9.038,
+     "y": 27.968
+    }
+   ]
+  },
+  {
+   "id": "wall-114",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.038,
+     "y": 29.444
+    },
+    {
+     "x": 7.501,
+     "y": 29.353
+    }
+   ]
+  },
+  {
+   "id": "wall-115",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 7.501,
+     "y": 29.353
+    },
+    {
+     "x": 6.207,
+     "y": 28.987
+    }
+   ]
+  },
+  {
+   "id": "wall-116",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 30.129
+    },
+    {
+     "x": 6.207,
+     "y": 30.141
+    }
+   ]
+  },
+  {
+   "id": "wall-117",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 22.928
+    },
+    {
+     "x": 9.021,
+     "y": 22.928
+    }
+   ]
+  },
+  {
+   "id": "wall-118",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.021,
+     "y": 22.928
+    },
+    {
+     "x": 9.021,
+     "y": 24.301
+    }
+   ]
+  },
+  {
+   "id": "wall-119",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.021,
+     "y": 22.928
+    },
+    {
+     "x": 9.021,
+     "y": 20.9
+    }
+   ]
+  },
+  {
+   "id": "wall-120",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.688,
+     "y": 19.345
+    },
+    {
+     "x": 4.58,
+     "y": 19.345
+    }
+   ]
+  },
+  {
+   "id": "wall-121",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.58,
+     "y": 19.345
+    },
+    {
+     "x": 5.068,
+     "y": 19.345
+    }
+   ]
+  },
+  {
+   "id": "wall-122",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.417,
+     "y": 19.345
+    },
+    {
+     "x": 6.801,
+     "y": 19.349
+    }
+   ]
+  },
+  {
+   "id": "wall-123",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.217,
+     "y": 19.345
+    },
+    {
+     "x": 9.001,
+     "y": 19.345
+    }
+   ]
+  },
+  {
+   "id": "wall-124",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.001,
+     "y": 19.345
+    },
+    {
+     "x": 8.994,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-125",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.801,
+     "y": 19.349
+    },
+    {
+     "x": 6.801,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-126",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.58,
+     "y": 19.345
+    },
+    {
+     "x": 4.58,
+     "y": 17.922
+    }
+   ]
+  },
+  {
+   "id": "wall-127",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.58,
+     "y": 17.922
+    },
+    {
+     "x": 3.685,
+     "y": 17.901
+    }
+   ]
+  },
+  {
+   "id": "wall-128",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.58,
+     "y": 17.922
+    },
+    {
+     "x": 4.589,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "wall-129",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 41.952
+    },
+    {
+     "x": 47.931,
+     "y": 39.017
+    }
+   ]
+  },
+  {
+   "id": "wall-130",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 37.759
+    },
+    {
+     "x": 47.931,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-131",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.931,
+     "y": 36.625
+    },
+    {
+     "x": 48.379,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-132",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.379,
+     "y": 36.625
+    },
+    {
+     "x": 52.732,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-133",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.756,
+     "y": 41.959
+    },
+    {
+     "x": 52.732,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-134",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 36.625
+    },
+    {
+     "x": 52.732,
+     "y": 32.7
+    }
+   ]
+  },
+  {
+   "id": "wall-135",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 32.7
+    },
+    {
+     "x": 52.732,
+     "y": 25.903
+    }
+   ]
+  },
+  {
+   "id": "wall-136",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 25.903
+    },
+    {
+     "x": 52.732,
+     "y": 22.28
+    }
+   ]
+  },
+  {
+   "id": "wall-137",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 22.28
+    },
+    {
+     "x": 52.732,
+     "y": 18.616
+    }
+   ]
+  },
+  {
+   "id": "wall-138",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 18.616
+    },
+    {
+     "x": 52.802,
+     "y": 10.973
+    }
+   ]
+  },
+  {
+   "id": "wall-139",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 51.591,
+     "y": 22.28
+    },
+    {
+     "x": 47.386,
+     "y": 22.28
+    }
+   ]
+  },
+  {
+   "id": "wall-140",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.386,
+     "y": 22.28
+    },
+    {
+     "x": 47.395,
+     "y": 21.74
+    }
+   ]
+  },
+  {
+   "id": "wall-141",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.386,
+     "y": 22.28
+    },
+    {
+     "x": 47.386,
+     "y": 23.898
+    }
+   ]
+  },
+  {
+   "id": "wall-142",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.392,
+     "y": 20.171
+    },
+    {
+     "x": 47.392,
+     "y": 18.646
+    }
+   ]
+  },
+  {
+   "id": "wall-143",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.392,
+     "y": 18.646
+    },
+    {
+     "x": 52.732,
+     "y": 18.616
+    }
+   ]
+  },
+  {
+   "id": "wall-144",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 25.903
+    },
+    {
+     "x": 50.092,
+     "y": 25.903
+    }
+   ]
+  },
+  {
+   "id": "wall-145",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 50.092,
+     "y": 25.903
+    },
+    {
+     "x": 48.325,
+     "y": 25.903
+    }
+   ]
+  },
+  {
+   "id": "wall-146",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.325,
+     "y": 25.903
+    },
+    {
+     "x": 47.321,
+     "y": 25.903
+    }
+   ]
+  },
+  {
+   "id": "wall-147",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.321,
+     "y": 25.903
+    },
+    {
+     "x": 47.321,
+     "y": 26.832
+    }
+   ]
+  },
+  {
+   "id": "wall-148",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.325,
+     "y": 26.824
+    },
+    {
+     "x": 48.325,
+     "y": 25.903
+    }
+   ]
+  },
+  {
+   "id": "wall-149",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.321,
+     "y": 25.903
+    },
+    {
+     "x": 47.321,
+     "y": 25.202
+    }
+   ]
+  },
+  {
+   "id": "wall-150",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 50.092,
+     "y": 25.903
+    },
+    {
+     "x": 50.092,
+     "y": 27.604
+    }
+   ]
+  },
+  {
+   "id": "wall-151",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 50.092,
+     "y": 27.604
+    },
+    {
+     "x": 49.988,
+     "y": 28.286
+    }
+   ]
+  },
+  {
+   "id": "wall-152",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 49.988,
+     "y": 28.286
+    },
+    {
+     "x": 49.409,
+     "y": 28.881
+    }
+   ]
+  },
+  {
+   "id": "wall-153",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 49.409,
+     "y": 28.881
+    },
+    {
+     "x": 48.775,
+     "y": 29.017
+    }
+   ]
+  },
+  {
+   "id": "wall-154",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.775,
+     "y": 29.017
+    },
+    {
+     "x": 47.481,
+     "y": 29.017
+    }
+   ]
+  },
+  {
+   "id": "wall-155",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 29.017
+    },
+    {
+     "x": 47.457,
+     "y": 28.286
+    }
+   ]
+  },
+  {
+   "id": "wall-156",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 29.017
+    },
+    {
+     "x": 47.481,
+     "y": 31.572
+    }
+   ]
+  },
+  {
+   "id": "wall-157",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 32.946
+    },
+    {
+     "x": 47.481,
+     "y": 35.653
+    }
+   ]
+  },
+  {
+   "id": "wall-158",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 35.653
+    },
+    {
+     "x": 47.481,
+     "y": 36.633
+    }
+   ]
+  },
+  {
+   "id": "wall-159",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 36.633
+    },
+    {
+     "x": 47.931,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-160",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.481,
+     "y": 35.653
+    },
+    {
+     "x": 48.378,
+     "y": 35.65
+    }
+   ]
+  },
+  {
+   "id": "wall-161",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 48.378,
+     "y": 35.65
+    },
+    {
+     "x": 48.379,
+     "y": 36.625
+    }
+   ]
+  },
+  {
+   "id": "wall-162",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.321,
+     "y": 26.832
+    },
+    {
+     "x": 47.457,
+     "y": 26.829
+    }
+   ]
+  },
+  {
+   "id": "wall-163",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.457,
+     "y": 26.829
+    },
+    {
+     "x": 48.325,
+     "y": 26.824
+    }
+   ]
+  },
+  {
+   "id": "wall-164",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 24.74,
+     "y": 38.845
+    },
+    {
+     "x": 25.369,
+     "y": 38.33
+    }
+   ]
+  },
+  {
+   "id": "wall-165",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 38.33
+    },
+    {
+     "x": 25.369,
+     "y": 37.672
+    }
+   ]
+  },
+  {
+   "id": "wall-166",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 36.175
+    },
+    {
+     "x": 25.369,
+     "y": 34.936
+    }
+   ]
+  },
+  {
+   "id": "wall-167",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 34.936
+    },
+    {
+     "x": 25.369,
+     "y": 34.258
+    }
+   ]
+  },
+  {
+   "id": "wall-168",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 32.856
+    },
+    {
+     "x": 25.369,
+     "y": 31.402
+    }
+   ]
+  },
+  {
+   "id": "wall-169",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 31.402
+    },
+    {
+     "x": 25.369,
+     "y": 30.815
+    }
+   ]
+  },
+  {
+   "id": "wall-170",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 29.375
+    },
+    {
+     "x": 25.369,
+     "y": 28.038
+    }
+   ]
+  },
+  {
+   "id": "wall-171",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 28.038
+    },
+    {
+     "x": 25.369,
+     "y": 27.344
+    }
+   ]
+  },
+  {
+   "id": "wall-172",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 25.994
+    },
+    {
+     "x": 25.369,
+     "y": 24.608
+    }
+   ]
+  },
+  {
+   "id": "wall-173",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 24.608
+    },
+    {
+     "x": 25.369,
+     "y": 23.907
+    }
+   ]
+  },
+  {
+   "id": "wall-174",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.399,
+     "y": 22.523
+    },
+    {
+     "x": 25.399,
+     "y": 21.133
+    }
+   ]
+  },
+  {
+   "id": "wall-175",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.399,
+     "y": 21.133
+    },
+    {
+     "x": 25.321,
+     "y": 20.008
+    }
+   ]
+  },
+  {
+   "id": "wall-176",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.123,
+     "y": 18.662
+    },
+    {
+     "x": 24.604,
+     "y": 17.096
+    }
+   ]
+  },
+  {
+   "id": "wall-177",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 24.604,
+     "y": 17.096
+    },
+    {
+     "x": 20.137,
+     "y": 18.96
+    }
+   ]
+  },
+  {
+   "id": "wall-178",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.399,
+     "y": 21.133
+    },
+    {
+     "x": 20.572,
+     "y": 21.133
+    }
+   ]
+  },
+  {
+   "id": "wall-179",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 21.133
+    },
+    {
+     "x": 20.394,
+     "y": 20.197
+    }
+   ]
+  },
+  {
+   "id": "wall-180",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 21.133
+    },
+    {
+     "x": 20.572,
+     "y": 22.519
+    }
+   ]
+  },
+  {
+   "id": "wall-181",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 23.491
+    },
+    {
+     "x": 20.572,
+     "y": 24.573
+    }
+   ]
+  },
+  {
+   "id": "wall-182",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 24.573
+    },
+    {
+     "x": 20.572,
+     "y": 25.92
+    }
+   ]
+  },
+  {
+   "id": "wall-183",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 27.016
+    },
+    {
+     "x": 20.572,
+     "y": 28.013
+    }
+   ]
+  },
+  {
+   "id": "wall-184",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 28.013
+    },
+    {
+     "x": 20.572,
+     "y": 29.398
+    }
+   ]
+  },
+  {
+   "id": "wall-185",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 30.426
+    },
+    {
+     "x": 20.572,
+     "y": 31.423
+    }
+   ]
+  },
+  {
+   "id": "wall-186",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 31.423
+    },
+    {
+     "x": 20.572,
+     "y": 32.838
+    }
+   ]
+  },
+  {
+   "id": "wall-187",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 33.843
+    },
+    {
+     "x": 20.572,
+     "y": 34.885
+    }
+   ]
+  },
+  {
+   "id": "wall-188",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 34.885
+    },
+    {
+     "x": 20.572,
+     "y": 36.247
+    }
+   ]
+  },
+  {
+   "id": "wall-189",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 37.237
+    },
+    {
+     "x": 20.572,
+     "y": 38.827
+    }
+   ]
+  },
+  {
+   "id": "wall-190",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 38.827
+    },
+    {
+     "x": 24.74,
+     "y": 38.845
+    }
+   ]
+  },
+  {
+   "id": "wall-191",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 34.885
+    },
+    {
+     "x": 25.369,
+     "y": 34.936
+    }
+   ]
+  },
+  {
+   "id": "wall-192",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 31.423
+    },
+    {
+     "x": 25.369,
+     "y": 31.402
+    }
+   ]
+  },
+  {
+   "id": "wall-193",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 28.013
+    },
+    {
+     "x": 25.369,
+     "y": 28.038
+    }
+   ]
+  },
+  {
+   "id": "wall-194",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 24.573
+    },
+    {
+     "x": 25.369,
+     "y": 24.608
+    }
+   ]
+  },
+  {
+   "id": "wall-195",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 14.52,
+     "y": 38.827
+    },
+    {
+     "x": 18.073,
+     "y": 35.715
+    }
+   ]
+  },
+  {
+   "id": "wall-196",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 14.52,
+     "y": 38.827
+    },
+    {
+     "x": 13.643,
+     "y": 37.808
+    }
+   ]
+  },
+  {
+   "id": "wall-197",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 12.809,
+     "y": 36.618
+    },
+    {
+     "x": 12.263,
+     "y": 35.428
+    }
+   ]
+  },
+  {
+   "id": "wall-198",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 12.263,
+     "y": 35.428
+    },
+    {
+     "x": 16.759,
+     "y": 33.569
+    }
+   ]
+  },
+  {
+   "id": "wall-199",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.759,
+     "y": 33.569
+    },
+    {
+     "x": 17.323,
+     "y": 34.422
+    }
+   ]
+  },
+  {
+   "id": "wall-200",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.004,
+     "y": 35.452
+    },
+    {
+     "x": 18.073,
+     "y": 35.715
+    }
+   ]
+  },
+  {
+   "id": "wall-201",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 12.263,
+     "y": 35.428
+    },
+    {
+     "x": 11.811,
+     "y": 34.049
+    }
+   ]
+  },
+  {
+   "id": "wall-202",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.58,
+     "y": 32.686
+    },
+    {
+     "x": 11.498,
+     "y": 31.411
+    }
+   ]
+  },
+  {
+   "id": "wall-203",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 31.411
+    },
+    {
+     "x": 11.498,
+     "y": 29.946
+    }
+   ]
+  },
+  {
+   "id": "wall-204",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 28.589
+    },
+    {
+     "x": 11.498,
+     "y": 28.03
+    }
+   ]
+  },
+  {
+   "id": "wall-205",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 28.03
+    },
+    {
+     "x": 11.498,
+     "y": 26.415
+    }
+   ]
+  },
+  {
+   "id": "wall-206",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 25.105
+    },
+    {
+     "x": 11.446,
+     "y": 24.576
+    }
+   ]
+  },
+  {
+   "id": "wall-207",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.446,
+     "y": 24.576
+    },
+    {
+     "x": 11.498,
+     "y": 23.161
+    }
+   ]
+  },
+  {
+   "id": "wall-208",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 21.749
+    },
+    {
+     "x": 11.498,
+     "y": 21.113
+    }
+   ]
+  },
+  {
+   "id": "wall-209",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 21.113
+    },
+    {
+     "x": 11.584,
+     "y": 19.608
+    }
+   ]
+  },
+  {
+   "id": "wall-210",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.892,
+     "y": 18.271
+    },
+    {
+     "x": 12.275,
+     "y": 17.13
+    }
+   ]
+  },
+  {
+   "id": "wall-211",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 12.275,
+     "y": 17.13
+    },
+    {
+     "x": 12.921,
+     "y": 15.774
+    }
+   ]
+  },
+  {
+   "id": "wall-212",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 13.669,
+     "y": 14.69
+    },
+    {
+     "x": 14.501,
+     "y": 13.755
+    }
+   ]
+  },
+  {
+   "id": "wall-213",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 14.501,
+     "y": 13.755
+    },
+    {
+     "x": 15.024,
+     "y": 13.156
+    }
+   ]
+  },
+  {
+   "id": "wall-214",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 14.501,
+     "y": 13.755
+    },
+    {
+     "x": 17.458,
+     "y": 16.58
+    }
+   ]
+  },
+  {
+   "id": "wall-215",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.458,
+     "y": 16.58
+    },
+    {
+     "x": 17.979,
+     "y": 17.13
+    }
+   ]
+  },
+  {
+   "id": "wall-216",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.979,
+     "y": 17.13
+    },
+    {
+     "x": 18.166,
+     "y": 16.917
+    }
+   ]
+  },
+  {
+   "id": "wall-217",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.458,
+     "y": 16.58
+    },
+    {
+     "x": 18.572,
+     "y": 15.44
+    }
+   ]
+  },
+  {
+   "id": "wall-218",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.572,
+     "y": 15.44
+    },
+    {
+     "x": 18.192,
+     "y": 15.324
+    }
+   ]
+  },
+  {
+   "id": "wall-219",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.166,
+     "y": 16.917
+    },
+    {
+     "x": 18.45,
+     "y": 17.117
+    }
+   ]
+  },
+  {
+   "id": "wall-220",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.45,
+     "y": 17.117
+    },
+    {
+     "x": 18.998,
+     "y": 16.969
+    }
+   ]
+  },
+  {
+   "id": "wall-221",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.998,
+     "y": 16.969
+    },
+    {
+     "x": 19.753,
+     "y": 16.143
+    }
+   ]
+  },
+  {
+   "id": "wall-222",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 17.979,
+     "y": 17.13
+    },
+    {
+     "x": 17.446,
+     "y": 17.857
+    }
+   ]
+  },
+  {
+   "id": "wall-223",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 12.275,
+     "y": 17.13
+    },
+    {
+     "x": 16.79,
+     "y": 18.992
+    }
+   ]
+  },
+  {
+   "id": "wall-224",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.79,
+     "y": 18.992
+    },
+    {
+     "x": 16.582,
+     "y": 19.877
+    }
+   ]
+  },
+  {
+   "id": "wall-225",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 21.113
+    },
+    {
+     "x": 16.357,
+     "y": 21.141
+    }
+   ]
+  },
+  {
+   "id": "wall-226",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.357,
+     "y": 21.141
+    },
+    {
+     "x": 16.358,
+     "y": 22.201
+    }
+   ]
+  },
+  {
+   "id": "wall-227",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 23.188
+    },
+    {
+     "x": 16.358,
+     "y": 24.6
+    }
+   ]
+  },
+  {
+   "id": "wall-228",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 24.6
+    },
+    {
+     "x": 16.358,
+     "y": 25.667
+    }
+   ]
+  },
+  {
+   "id": "wall-229",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 26.626
+    },
+    {
+     "x": 16.36,
+     "y": 28.035
+    }
+   ]
+  },
+  {
+   "id": "wall-230",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.36,
+     "y": 28.035
+    },
+    {
+     "x": 16.358,
+     "y": 29.121
+    }
+   ]
+  },
+  {
+   "id": "wall-231",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 30.091
+    },
+    {
+     "x": 16.358,
+     "y": 31.445
+    }
+   ]
+  },
+  {
+   "id": "wall-232",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 31.445
+    },
+    {
+     "x": 16.506,
+     "y": 32.416
+    }
+   ]
+  },
+  {
+   "id": "wall-233",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 31.411
+    },
+    {
+     "x": 16.358,
+     "y": 31.445
+    }
+   ]
+  },
+  {
+   "id": "wall-234",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 28.03
+    },
+    {
+     "x": 16.36,
+     "y": 28.035
+    }
+   ]
+  },
+  {
+   "id": "wall-235",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.446,
+     "y": 24.576
+    },
+    {
+     "x": 16.358,
+     "y": 24.6
+    }
+   ]
+  },
+  {
+   "id": "wall-236",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.646,
+     "y": 27.023
+    },
+    {
+     "x": 28.967,
+     "y": 27.023
+    }
+   ]
+  },
+  {
+   "id": "wall-237",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.967,
+     "y": 27.023
+    },
+    {
+     "x": 28.967,
+     "y": 25.71
+    }
+   ]
+  },
+  {
+   "id": "wall-238",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.967,
+     "y": 25.71
+    },
+    {
+     "x": 27.662,
+     "y": 25.71
+    }
+   ]
+  },
+  {
+   "id": "wall-239",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.662,
+     "y": 25.71
+    },
+    {
+     "x": 27.646,
+     "y": 27.023
+    }
+   ]
+  },
+  {
+   "id": "wall-240",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.64,
+     "y": 37.023
+    },
+    {
+     "x": 28.948,
+     "y": 37.023
+    }
+   ]
+  },
+  {
+   "id": "wall-241",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.948,
+     "y": 37.023
+    },
+    {
+     "x": 28.948,
+     "y": 35.777
+    }
+   ]
+  },
+  {
+   "id": "wall-242",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.948,
+     "y": 35.777
+    },
+    {
+     "x": 27.658,
+     "y": 35.795
+    }
+   ]
+  },
+  {
+   "id": "wall-243",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.658,
+     "y": 35.795
+    },
+    {
+     "x": 27.64,
+     "y": 37.023
+    }
+   ]
+  },
+  {
+   "id": "wall-244",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 26.689,
+     "y": 15.881
+    },
+    {
+     "x": 27.699,
+     "y": 15.881
+    }
+   ]
+  },
+  {
+   "id": "wall-245",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.699,
+     "y": 15.881
+    },
+    {
+     "x": 27.699,
+     "y": 17.092
+    }
+   ]
+  },
+  {
+   "id": "wall-246",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.699,
+     "y": 17.092
+    },
+    {
+     "x": 28.84,
+     "y": 17.092
+    }
+   ]
+  },
+  {
+   "id": "wall-247",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.84,
+     "y": 17.092
+    },
+    {
+     "x": 28.84,
+     "y": 15.888
+    }
+   ]
+  },
+  {
+   "id": "wall-248",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.84,
+     "y": 15.888
+    },
+    {
+     "x": 29.905,
+     "y": 15.888
+    }
+   ]
+  },
+  {
+   "id": "wall-249",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 27.699,
+     "y": 15.881
+    },
+    {
+     "x": 28.84,
+     "y": 15.888
+    }
+   ]
+  },
+  {
+   "id": "wall-250",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 38.124
+    },
+    {
+     "x": 31.693,
+     "y": 38.67
+    }
+   ]
+  },
+  {
+   "id": "wall-251",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.693,
+     "y": 38.67
+    },
+    {
+     "x": 36.025,
+     "y": 38.67
+    }
+   ]
+  },
+  {
+   "id": "wall-252",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.236,
+     "y": 38.67
+    },
+    {
+     "x": 42.874,
+     "y": 37.955
+    }
+   ]
+  },
+  {
+   "id": "wall-253",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 43.643,
+     "y": 36.867
+    },
+    {
+     "x": 44.319,
+     "y": 35.444
+    }
+   ]
+  },
+  {
+   "id": "wall-254",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 44.319,
+     "y": 35.444
+    },
+    {
+     "x": 44.739,
+     "y": 34.247
+    }
+   ]
+  },
+  {
+   "id": "wall-255",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.019,
+     "y": 32.856
+    },
+    {
+     "x": 45.12,
+     "y": 31.442
+    }
+   ]
+  },
+  {
+   "id": "wall-256",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 31.442
+    },
+    {
+     "x": 45.12,
+     "y": 30.835
+    }
+   ]
+  },
+  {
+   "id": "wall-257",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 29.46
+    },
+    {
+     "x": 45.12,
+     "y": 28.053
+    }
+   ]
+  },
+  {
+   "id": "wall-258",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 28.053
+    },
+    {
+     "x": 45.12,
+     "y": 27.361
+    }
+   ]
+  },
+  {
+   "id": "wall-259",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 26.001
+    },
+    {
+     "x": 45.12,
+     "y": 24.594
+    }
+   ]
+  },
+  {
+   "id": "wall-260",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 24.594
+    },
+    {
+     "x": 45.12,
+     "y": 23.941
+    }
+   ]
+  },
+  {
+   "id": "wall-261",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 22.558
+    },
+    {
+     "x": 45.12,
+     "y": 21.19
+    }
+   ]
+  },
+  {
+   "id": "wall-262",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 21.19
+    },
+    {
+     "x": 45.058,
+     "y": 20.039
+    }
+   ]
+  },
+  {
+   "id": "wall-263",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 44.809,
+     "y": 18.664
+    },
+    {
+     "x": 44.303,
+     "y": 17.1
+    }
+   ]
+  },
+  {
+   "id": "wall-264",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 44.303,
+     "y": 17.1
+    },
+    {
+     "x": 39.838,
+     "y": 18.965
+    }
+   ]
+  },
+  {
+   "id": "wall-265",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.089,
+     "y": 20.2
+    },
+    {
+     "x": 40.235,
+     "y": 21.124
+    }
+   ]
+  },
+  {
+   "id": "wall-266",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 21.124
+    },
+    {
+     "x": 40.235,
+     "y": 22.506
+    }
+   ]
+  },
+  {
+   "id": "wall-267",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 23.516
+    },
+    {
+     "x": 40.235,
+     "y": 24.579
+    }
+   ]
+  },
+  {
+   "id": "wall-268",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 24.579
+    },
+    {
+     "x": 40.235,
+     "y": 25.952
+    }
+   ]
+  },
+  {
+   "id": "wall-269",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 26.962
+    },
+    {
+     "x": 40.235,
+     "y": 28.05
+    }
+   ]
+  },
+  {
+   "id": "wall-270",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 28.05
+    },
+    {
+     "x": 40.235,
+     "y": 29.38
+    }
+   ]
+  },
+  {
+   "id": "wall-271",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 30.373
+    },
+    {
+     "x": 40.235,
+     "y": 31.41
+    }
+   ]
+  },
+  {
+   "id": "wall-272",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.02,
+     "y": 32.714
+    },
+    {
+     "x": 39.821,
+     "y": 33.638
+    }
+   ]
+  },
+  {
+   "id": "wall-273",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 39.165,
+     "y": 34.631
+    },
+    {
+     "x": 38.603,
+     "y": 35.46
+    }
+   ]
+  },
+  {
+   "id": "wall-274",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.603,
+     "y": 35.46
+    },
+    {
+     "x": 39.424,
+     "y": 36.073
+    }
+   ]
+  },
+  {
+   "id": "wall-275",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 39.424,
+     "y": 36.073
+    },
+    {
+     "x": 42.236,
+     "y": 38.67
+    }
+   ]
+  },
+  {
+   "id": "wall-276",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 39.821,
+     "y": 33.638
+    },
+    {
+     "x": 44.319,
+     "y": 35.444
+    }
+   ]
+  },
+  {
+   "id": "wall-277",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 31.41
+    },
+    {
+     "x": 45.12,
+     "y": 31.442
+    }
+   ]
+  },
+  {
+   "id": "wall-278",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 28.05
+    },
+    {
+     "x": 45.12,
+     "y": 28.053
+    }
+   ]
+  },
+  {
+   "id": "wall-279",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 24.579
+    },
+    {
+     "x": 45.12,
+     "y": 24.594
+    }
+   ]
+  },
+  {
+   "id": "wall-280",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 21.124
+    },
+    {
+     "x": 45.12,
+     "y": 21.19
+    }
+   ]
+  },
+  {
+   "id": "wall-281",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 38.124
+    },
+    {
+     "x": 31.163,
+     "y": 37.229
+    }
+   ]
+  },
+  {
+   "id": "wall-282",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 35.76
+    },
+    {
+     "x": 31.163,
+     "y": 34.883
+    }
+   ]
+  },
+  {
+   "id": "wall-283",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 34.883
+    },
+    {
+     "x": 31.163,
+     "y": 33.592
+    }
+   ]
+  },
+  {
+   "id": "wall-284",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 32.016
+    },
+    {
+     "x": 31.163,
+     "y": 31.436
+    }
+   ]
+  },
+  {
+   "id": "wall-285",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 31.436
+    },
+    {
+     "x": 31.163,
+     "y": 29.919
+    }
+   ]
+  },
+  {
+   "id": "wall-286",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 28.604
+    },
+    {
+     "x": 31.163,
+     "y": 27.965
+    }
+   ]
+  },
+  {
+   "id": "wall-287",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 27.965
+    },
+    {
+     "x": 31.163,
+     "y": 26.614
+    }
+   ]
+  },
+  {
+   "id": "wall-288",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 25.169
+    },
+    {
+     "x": 31.163,
+     "y": 24.565
+    }
+   ]
+  },
+  {
+   "id": "wall-289",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 24.565
+    },
+    {
+     "x": 31.163,
+     "y": 23.167
+    }
+   ]
+  },
+  {
+   "id": "wall-290",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 21.781
+    },
+    {
+     "x": 31.163,
+     "y": 21.153
+    }
+   ]
+  },
+  {
+   "id": "wall-291",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 21.153
+    },
+    {
+     "x": 31.248,
+     "y": 19.613
+    }
+   ]
+  },
+  {
+   "id": "wall-292",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.579,
+     "y": 18.357
+    },
+    {
+     "x": 31.959,
+     "y": 17.125
+    }
+   ]
+  },
+  {
+   "id": "wall-293",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.959,
+     "y": 17.125
+    },
+    {
+     "x": 32.61,
+     "y": 15.846
+    }
+   ]
+  },
+  {
+   "id": "wall-294",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 33.345,
+     "y": 14.649
+    },
+    {
+     "x": 34.162,
+     "y": 13.749
+    }
+   ]
+  },
+  {
+   "id": "wall-295",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.162,
+     "y": 13.749
+    },
+    {
+     "x": 34.541,
+     "y": 13.334
+    }
+   ]
+  },
+  {
+   "id": "wall-296",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.657,
+     "y": 17.149
+    },
+    {
+     "x": 37.1,
+     "y": 17.931
+    }
+   ]
+  },
+  {
+   "id": "wall-297",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.657,
+     "y": 17.149
+    },
+    {
+     "x": 37.823,
+     "y": 16.912
+    }
+   ]
+  },
+  {
+   "id": "wall-298",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.823,
+     "y": 16.912
+    },
+    {
+     "x": 38.166,
+     "y": 17.125
+    }
+   ]
+  },
+  {
+   "id": "wall-299",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.166,
+     "y": 17.125
+    },
+    {
+     "x": 38.675,
+     "y": 17.007
+    }
+   ]
+  },
+  {
+   "id": "wall-300",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.675,
+     "y": 17.007
+    },
+    {
+     "x": 39.374,
+     "y": 16.272
+    }
+   ]
+  },
+  {
+   "id": "wall-301",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.285,
+     "y": 15.479
+    },
+    {
+     "x": 37.894,
+     "y": 15.36
+    }
+   ]
+  },
+  {
+   "id": "wall-302",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.657,
+     "y": 17.149
+    },
+    {
+     "x": 37.064,
+     "y": 16.58
+    }
+   ]
+  },
+  {
+   "id": "wall-303",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.064,
+     "y": 16.58
+    },
+    {
+     "x": 38.285,
+     "y": 15.479
+    }
+   ]
+  },
+  {
+   "id": "wall-304",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 37.064,
+     "y": 16.58
+    },
+    {
+     "x": 34.162,
+     "y": 13.749
+    }
+   ]
+  },
+  {
+   "id": "wall-305",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.46,
+     "y": 18.961
+    },
+    {
+     "x": 36.306,
+     "y": 19.897
+    }
+   ]
+  },
+  {
+   "id": "wall-306",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 21.177
+    },
+    {
+     "x": 36.046,
+     "y": 22.267
+    }
+   ]
+  },
+  {
+   "id": "wall-307",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 23.191
+    },
+    {
+     "x": 36.046,
+     "y": 24.612
+    }
+   ]
+  },
+  {
+   "id": "wall-308",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 24.612
+    },
+    {
+     "x": 36.046,
+     "y": 25.702
+    }
+   ]
+  },
+  {
+   "id": "wall-309",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 26.721
+    },
+    {
+     "x": 36.046,
+     "y": 28.036
+    }
+   ]
+  },
+  {
+   "id": "wall-310",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 28.036
+    },
+    {
+     "x": 36.046,
+     "y": 29.126
+    }
+   ]
+  },
+  {
+   "id": "wall-311",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 30.062
+    },
+    {
+     "x": 36.046,
+     "y": 31.436
+    }
+   ]
+  },
+  {
+   "id": "wall-312",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 31.436
+    },
+    {
+     "x": 36.046,
+     "y": 32.609
+    }
+   ]
+  },
+  {
+   "id": "wall-313",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 33.544
+    },
+    {
+     "x": 36.046,
+     "y": 34.907
+    }
+   ]
+  },
+  {
+   "id": "wall-314",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 34.907
+    },
+    {
+     "x": 36.046,
+     "y": 36.044
+    }
+   ]
+  },
+  {
+   "id": "wall-315",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 36.956
+    },
+    {
+     "x": 36.025,
+     "y": 38.67
+    }
+   ]
+  },
+  {
+   "id": "wall-316",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 34.883
+    },
+    {
+     "x": 36.046,
+     "y": 34.907
+    }
+   ]
+  },
+  {
+   "id": "wall-317",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 31.436
+    },
+    {
+     "x": 36.046,
+     "y": 31.436
+    }
+   ]
+  },
+  {
+   "id": "wall-318",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 27.965
+    },
+    {
+     "x": 36.046,
+     "y": 28.036
+    }
+   ]
+  },
+  {
+   "id": "wall-319",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 24.565
+    },
+    {
+     "x": 36.046,
+     "y": 24.612
+    }
+   ]
+  },
+  {
+   "id": "wall-320",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 21.153
+    },
+    {
+     "x": 36.046,
+     "y": 21.177
+    }
+   ]
+  },
+  {
+   "id": "wall-321",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.959,
+     "y": 17.125
+    },
+    {
+     "x": 36.46,
+     "y": 18.961
+    }
+   ]
+  },
+  {
+   "id": "wall-322",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 52.732,
+     "y": 32.7
+    },
+    {
+     "x": 49.718,
+     "y": 32.7
+    }
+   ]
+  },
+  {
+   "id": "wall-323",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.421,
+     "y": 10.173
+    },
+    {
+     "x": 34.421,
+     "y": 9.401
+    }
+   ]
+  },
+  {
+   "id": "wall-324",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.421,
+     "y": 7.747
+    },
+    {
+     "x": 34.401,
+     "y": 6.952
+    }
+   ]
+  },
+  {
+   "id": "wall-325",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 3.018,
+     "y": 12.158
+    },
+    {
+     "x": 2.35,
+     "y": 12.818
+    }
+   ]
+  },
+  {
+   "id": "wall-326",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 2.35,
+     "y": 12.818
+    },
+    {
+     "x": 0.0,
+     "y": 10.443
+    }
+   ]
+  },
+  {
+   "id": "wall-327",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 0.0,
+     "y": 10.443
+    },
+    {
+     "x": 2.269,
+     "y": 8.127
+    }
+   ]
+  },
+  {
+   "id": "wall-328",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 2.269,
+     "y": 8.127
+    },
+    {
+     "x": 4.659,
+     "y": 10.535
+    }
+   ]
+  },
+  {
+   "id": "wall-329",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.659,
+     "y": 10.535
+    },
+    {
+     "x": 4.02,
+     "y": 11.165
+    }
+   ]
+  },
+  {
+   "id": "wall-330",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.348,
+     "y": 9.856
+    },
+    {
+     "x": 4.659,
+     "y": 10.535
+    }
+   ]
+  },
+  {
+   "id": "wall-331",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.328,
+     "y": 8.847
+    },
+    {
+     "x": 6.98,
+     "y": 8.192
+    }
+   ]
+  },
+  {
+   "id": "wall-332",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.98,
+     "y": 8.192
+    },
+    {
+     "x": 4.588,
+     "y": 5.775
+    }
+   ]
+  },
+  {
+   "id": "wall-333",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 4.588,
+     "y": 5.775
+    },
+    {
+     "x": 2.269,
+     "y": 8.127
+    }
+   ]
+  },
+  {
+   "id": "wall-334",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.927,
+     "y": 46.411
+    },
+    {
+     "x": 37.613,
+     "y": 46.408
+    }
+   ]
+  },
+  {
+   "id": "wall-335",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.539,
+     "y": 46.408
+    },
+    {
+     "x": 38.537,
+     "y": 45.471
+    }
+   ]
+  },
+  {
+   "id": "wall-336",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.537,
+     "y": 45.471
+    },
+    {
+     "x": 37.601,
+     "y": 45.471
+    }
+   ]
+  },
+  {
+   "id": "wall-337",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.537,
+     "y": 45.471
+    },
+    {
+     "x": 38.537,
+     "y": 44.561
+    }
+   ]
+  },
+  {
+   "id": "wall-338",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.537,
+     "y": 44.561
+    },
+    {
+     "x": 38.533,
+     "y": 42.954
+    }
+   ]
+  },
+  {
+   "id": "wall-339",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.533,
+     "y": 42.954
+    },
+    {
+     "x": 37.542,
+     "y": 42.96
+    }
+   ]
+  },
+  {
+   "id": "wall-340",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.537,
+     "y": 44.561
+    },
+    {
+     "x": 34.925,
+     "y": 44.544
+    }
+   ]
+  },
+  {
+   "id": "wall-341",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.533,
+     "y": 42.954
+    },
+    {
+     "x": 39.561,
+     "y": 42.954
+    }
+   ]
+  },
+  {
+   "id": "wall-342",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 38.539,
+     "y": 46.408
+    },
+    {
+     "x": 42.04,
+     "y": 46.408
+    }
+   ]
+  },
+  {
+   "id": "wall-343",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.04,
+     "y": 46.408
+    },
+    {
+     "x": 42.046,
+     "y": 42.951
+    }
+   ]
+  },
+  {
+   "id": "wall-344",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.046,
+     "y": 42.951
+    },
+    {
+     "x": 40.959,
+     "y": 42.955
+    }
+   ]
+  },
+  {
+   "id": "wall-345",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.046,
+     "y": 42.951
+    },
+    {
+     "x": 43.191,
+     "y": 42.955
+    }
+   ]
+  },
+  {
+   "id": "wall-346",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.04,
+     "y": 46.408
+    },
+    {
+     "x": 45.722,
+     "y": 46.405
+    }
+   ]
+  },
+  {
+   "id": "wall-347",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.722,
+     "y": 46.405
+    },
+    {
+     "x": 45.721,
+     "y": 42.955
+    }
+   ]
+  },
+  {
+   "id": "wall-348",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.721,
+     "y": 42.955
+    },
+    {
+     "x": 44.603,
+     "y": 42.955
+    }
+   ]
+  },
+  {
+   "id": "wall-349",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.722,
+     "y": 46.405
+    },
+    {
+     "x": 47.39,
+     "y": 46.412
+    }
+   ]
+  },
+  {
+   "id": "wall-350",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.583,
+     "y": 46.374
+    },
+    {
+     "x": 20.583,
+     "y": 41.319
+    }
+   ]
+  },
+  {
+   "id": "wall-351",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.583,
+     "y": 41.319
+    },
+    {
+     "x": 21.163,
+     "y": 41.319
+    }
+   ]
+  },
+  {
+   "id": "wall-352",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 23.174,
+     "y": 41.319
+    },
+    {
+     "x": 28.677,
+     "y": 41.319
+    }
+   ]
+  },
+  {
+   "id": "wall-353",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.677,
+     "y": 41.319
+    },
+    {
+     "x": 31.906,
+     "y": 41.319
+    }
+   ]
+  },
+  {
+   "id": "wall-354",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 35.001,
+     "y": 42.953
+    },
+    {
+     "x": 35.001,
+     "y": 41.365
+    }
+   ]
+  },
+  {
+   "id": "wall-355",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 28.741,
+     "y": 45.45
+    },
+    {
+     "x": 28.677,
+     "y": 41.319
+    }
+   ]
+  },
+  {
+   "id": "wall-356",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 14.52,
+     "y": 38.827
+    },
+    {
+     "x": 17.472,
+     "y": 38.827
+    }
+   ]
+  },
+  {
+   "id": "wall-357",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 19.573,
+     "y": 38.827
+    },
+    {
+     "x": 20.572,
+     "y": 38.827
+    }
+   ]
+  },
+  {
+   "id": "wall-358",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.236,
+     "y": 38.67
+    },
+    {
+     "x": 39.541,
+     "y": 38.674
+    }
+   ]
+  },
+  {
+   "id": "wall-359",
+   "kind": "wall",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.967,
+     "y": 38.675
+    },
+    {
+     "x": 36.025,
+     "y": 38.67
+    }
+   ]
+  },
+  {
+   "id": "door-1",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 13.643,
+     "y": 37.808
+    },
+    {
+     "x": 12.809,
+     "y": 36.618
+    }
+   ]
+  },
+  {
+   "id": "door-2",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.811,
+     "y": 34.049
+    },
+    {
+     "x": 11.58,
+     "y": 32.686
+    }
+   ]
+  },
+  {
+   "id": "door-3",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 23.907
+    },
+    {
+     "x": 25.399,
+     "y": 22.523
+    }
+   ]
+  },
+  {
+   "id": "door-4",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 27.344
+    },
+    {
+     "x": 25.369,
+     "y": 25.994
+    }
+   ]
+  },
+  {
+   "id": "door-5",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 30.815
+    },
+    {
+     "x": 25.369,
+     "y": 29.375
+    }
+   ]
+  },
+  {
+   "id": "door-6",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 34.258
+    },
+    {
+     "x": 25.369,
+     "y": 32.856
+    }
+   ]
+  },
+  {
+   "id": "door-7",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.369,
+     "y": 36.175
+    },
+    {
+     "x": 25.369,
+     "y": 37.672
+    }
+   ]
+  },
+  {
+   "id": "door-8",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 13.669,
+     "y": 14.69
+    },
+    {
+     "x": 12.921,
+     "y": 15.774
+    }
+   ]
+  },
+  {
+   "id": "door-9",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.892,
+     "y": 18.271
+    },
+    {
+     "x": 11.584,
+     "y": 19.608
+    }
+   ]
+  },
+  {
+   "id": "door-10",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 21.749
+    },
+    {
+     "x": 11.498,
+     "y": 23.161
+    }
+   ]
+  },
+  {
+   "id": "door-11",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 25.105
+    },
+    {
+     "x": 11.498,
+     "y": 26.415
+    }
+   ]
+  },
+  {
+   "id": "door-12",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 11.498,
+     "y": 28.589
+    },
+    {
+     "x": 11.498,
+     "y": 29.946
+    }
+   ]
+  },
+  {
+   "id": "door-13",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 33.345,
+     "y": 14.649
+    },
+    {
+     "x": 32.61,
+     "y": 15.846
+    }
+   ]
+  },
+  {
+   "id": "door-14",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.579,
+     "y": 18.357
+    },
+    {
+     "x": 31.248,
+     "y": 19.613
+    }
+   ]
+  },
+  {
+   "id": "door-15",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 21.781
+    },
+    {
+     "x": 31.163,
+     "y": 23.167
+    }
+   ]
+  },
+  {
+   "id": "door-16",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 25.169
+    },
+    {
+     "x": 31.163,
+     "y": 26.614
+    }
+   ]
+  },
+  {
+   "id": "door-17",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 28.604
+    },
+    {
+     "x": 31.163,
+     "y": 29.919
+    }
+   ]
+  },
+  {
+   "id": "door-18",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 32.016
+    },
+    {
+     "x": 31.163,
+     "y": 33.592
+    }
+   ]
+  },
+  {
+   "id": "door-19",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 31.163,
+     "y": 35.76
+    },
+    {
+     "x": 31.163,
+     "y": 37.229
+    }
+   ]
+  },
+  {
+   "id": "door-20",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 42.874,
+     "y": 37.955
+    },
+    {
+     "x": 43.643,
+     "y": 36.867
+    }
+   ]
+  },
+  {
+   "id": "door-21",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 44.739,
+     "y": 34.247
+    },
+    {
+     "x": 45.019,
+     "y": 32.856
+    }
+   ]
+  },
+  {
+   "id": "door-22",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 30.835
+    },
+    {
+     "x": 45.12,
+     "y": 29.46
+    }
+   ]
+  },
+  {
+   "id": "door-23",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 27.361
+    },
+    {
+     "x": 45.12,
+     "y": 26.001
+    }
+   ]
+  },
+  {
+   "id": "door-24",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.12,
+     "y": 23.941
+    },
+    {
+     "x": 45.12,
+     "y": 22.558
+    }
+   ]
+  },
+  {
+   "id": "door-25",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 45.058,
+     "y": 20.039
+    },
+    {
+     "x": 44.809,
+     "y": 18.664
+    }
+   ]
+  },
+  {
+   "id": "door-27",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 25.321,
+     "y": 20.008
+    },
+    {
+     "x": 25.123,
+     "y": 18.662
+    }
+   ]
+  },
+  {
+   "id": "door-30",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 34.178
+    },
+    {
+     "x": 8.996,
+     "y": 35.72
+    }
+   ]
+  },
+  {
+   "id": "door-31",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 32.3
+    },
+    {
+     "x": 8.996,
+     "y": 30.829
+    }
+   ]
+  },
+  {
+   "id": "door-32",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.038,
+     "y": 27.968
+    },
+    {
+     "x": 9.038,
+     "y": 29.444
+    }
+   ]
+  },
+  {
+   "id": "door-33",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 28.987
+    },
+    {
+     "x": 6.207,
+     "y": 30.141
+    }
+   ]
+  },
+  {
+   "id": "door-34",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 6.207,
+     "y": 31.304
+    },
+    {
+     "x": 6.207,
+     "y": 30.141
+    }
+   ]
+  },
+  {
+   "id": "door-37",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.457,
+     "y": 28.286
+    },
+    {
+     "x": 47.457,
+     "y": 26.829
+    }
+   ]
+  },
+  {
+   "id": "door-38",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 47.321,
+     "y": 25.202
+    },
+    {
+     "x": 47.386,
+     "y": 23.898
+    }
+   ]
+  },
+  {
+   "id": "door-40",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.996,
+     "y": 40.824
+    },
+    {
+     "x": 11.097,
+     "y": 40.826
+    }
+   ]
+  },
+  {
+   "id": "door-41",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 32.838
+    },
+    {
+     "x": 20.572,
+     "y": 33.843
+    }
+   ]
+  },
+  {
+   "id": "door-42",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.017,
+     "y": 12.868
+    },
+    {
+     "x": 7.765,
+     "y": 12.863
+    }
+   ]
+  },
+  {
+   "id": "door-43",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 9.771,
+     "y": 15.528
+    },
+    {
+     "x": 9.725,
+     "y": 16.879
+    }
+   ]
+  },
+  {
+   "id": "door-44",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 8.217,
+     "y": 19.345
+    },
+    {
+     "x": 6.801,
+     "y": 19.349
+    }
+   ]
+  },
+  {
+   "id": "door-45",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 5.068,
+     "y": 19.345
+    },
+    {
+     "x": 6.417,
+     "y": 19.345
+    }
+   ]
+  },
+  {
+   "id": "door-46",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 18.004,
+     "y": 35.452
+    },
+    {
+     "x": 17.323,
+     "y": 34.422
+    }
+   ]
+  },
+  {
+   "id": "door-47",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.759,
+     "y": 33.569
+    },
+    {
+     "x": 16.506,
+     "y": 32.416
+    }
+   ]
+  },
+  {
+   "id": "door-48",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 30.091
+    },
+    {
+     "x": 16.358,
+     "y": 29.121
+    }
+   ]
+  },
+  {
+   "id": "door-49",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 26.626
+    },
+    {
+     "x": 16.358,
+     "y": 25.667
+    }
+   ]
+  },
+  {
+   "id": "door-50",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.358,
+     "y": 23.188
+    },
+    {
+     "x": 16.358,
+     "y": 22.201
+    }
+   ]
+  },
+  {
+   "id": "door-51",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.357,
+     "y": 21.141
+    },
+    {
+     "x": 16.582,
+     "y": 19.877
+    }
+   ]
+  },
+  {
+   "id": "door-52",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.137,
+     "y": 18.96
+    },
+    {
+     "x": 20.394,
+     "y": 20.197
+    }
+   ]
+  },
+  {
+   "id": "door-53",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 22.519
+    },
+    {
+     "x": 20.572,
+     "y": 23.491
+    }
+   ]
+  },
+  {
+   "id": "door-54",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 25.92
+    },
+    {
+     "x": 20.572,
+     "y": 27.016
+    }
+   ]
+  },
+  {
+   "id": "door-55",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 16.79,
+     "y": 18.992
+    },
+    {
+     "x": 17.446,
+     "y": 17.857
+    }
+   ]
+  },
+  {
+   "id": "door-56",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 36.247
+    },
+    {
+     "x": 20.572,
+     "y": 37.237
+    }
+   ]
+  },
+  {
+   "id": "door-57",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 20.572,
+     "y": 29.398
+    },
+    {
+     "x": 20.572,
+     "y": 30.426
+    }
+   ]
+  },
+  {
+   "id": "door-58",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.925,
+     "y": 46.076
+    },
+    {
+     "x": 34.925,
+     "y": 44.95
+    }
+   ]
+  },
+  {
+   "id": "door-59",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 34.925,
+     "y": 44.544
+    },
+    {
+     "x": 34.994,
+     "y": 43.336
+    }
+   ]
+  },
+  {
+   "id": "door-60",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 21.177
+    },
+    {
+     "x": 36.306,
+     "y": 19.897
+    }
+   ]
+  },
+  {
+   "id": "door-61",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 39.838,
+     "y": 18.965
+    },
+    {
+     "x": 40.089,
+     "y": 20.2
+    }
+   ]
+  },
+  {
+   "id": "door-62",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.46,
+     "y": 18.961
+    },
+    {
+     "x": 37.1,
+     "y": 17.931
+    }
+   ]
+  },
+  {
+   "id": "door-63",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 23.191
+    },
+    {
+     "x": 36.046,
+     "y": 22.267
+    }
+   ]
+  },
+  {
+   "id": "door-64",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 22.506
+    },
+    {
+     "x": 40.235,
+     "y": 23.516
+    }
+   ]
+  },
+  {
+   "id": "door-65",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 25.952
+    },
+    {
+     "x": 40.235,
+     "y": 26.962
+    }
+   ]
+  },
+  {
+   "id": "door-66",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 26.721
+    },
+    {
+     "x": 36.046,
+     "y": 25.702
+    }
+   ]
+  },
+  {
+   "id": "door-67",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 30.062
+    },
+    {
+     "x": 36.046,
+     "y": 29.126
+    }
+   ]
+  },
+  {
+   "id": "door-68",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 29.38
+    },
+    {
+     "x": 40.235,
+     "y": 30.373
+    }
+   ]
+  },
+  {
+   "id": "door-69",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 40.235,
+     "y": 31.41
+    },
+    {
+     "x": 40.02,
+     "y": 32.714
+    }
+   ]
+  },
+  {
+   "id": "door-70",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 33.544
+    },
+    {
+     "x": 36.046,
+     "y": 32.609
+    }
+   ]
+  },
+  {
+   "id": "door-71",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 39.821,
+     "y": 33.638
+    },
+    {
+     "x": 39.165,
+     "y": 34.631
+    }
+   ]
+  },
+  {
+   "id": "door-72",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 36.046,
+     "y": 36.956
+    },
+    {
+     "x": 36.046,
+     "y": 36.044
+    }
+   ]
+  },
+  {
+   "id": "door-73",
+   "kind": "other",
+   "mapId": "L1",
+   "shape": "polyline",
+   "vertices": [
+    {
+     "x": 21.163,
+     "y": 41.319
+    },
+    {
+     "x": 23.174,
+     "y": 41.319
+    }
+   ]
+  }
+ ]
+}

@@ -63,6 +63,8 @@ pub fn status(s: StatusRecord) -> Rgb {
         StatusRecord::RidingLift => [0x6B, 0x3F, 0xA0],
         StatusRecord::Held => [0x6D, 0x5A, 0x4A],
         StatusRecord::Obstructed => [0xD6, 0x45, 0x45],
+        // a stronger red than `Obstructed`; the robot also has an X on it
+        StatusRecord::Broken => [0xC4, 0x00, 0x00],
     }
 }
 

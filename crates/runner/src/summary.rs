@@ -573,6 +573,9 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
         Call::LoadWeight(scenario.route_load_weight),
         Call::WaitWeight(scenario.route_wait_weight),
     ];
+    if let Some(seconds) = scenario.mqtt.as_ref().and_then(|m| m.resend_after) {
+        calls.push(Call::ResendAfter(seconds));
+    }
     // robots with a low battery go to a charger (only with chargers in the world)
     if scenario.charger_power_w.is_some() {
         calls.push(Call::Charging(ChargePolicy {
