@@ -209,6 +209,13 @@ pub trait TrafficPolicy: Debug {
     /// said, not asked: the rules have to follow.
     fn route_changed(&mut self, _robot: usize, _route: &Plan) {}
 
+    /// The robot waits for a lift: until said otherwise, the rules take no road for
+    /// it beyond node `limit` of its route, also in what follows
+    /// ([`place`](TrafficPolicy::place), [`release`](TrafficPolicy::release),
+    /// [`route_changed`](TrafficPolicy::route_changed)); `None`: no such limit. A
+    /// policy that wraps another passes this call on.
+    fn claim_limit(&mut self, _robot: usize, _limit: Option<usize>) {}
+
     /// The controller wants to add a job to the trip of a robot to a parking place
     /// and asks first: `route` is the whole new route, beginning with what is
     /// released. `true`: the rules take it, and the controller sends it. `false`:
@@ -341,6 +348,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn route_changed(&mut self, robot: usize, route: &Plan) {
         (**self).route_changed(robot, route);
+    }
+    fn claim_limit(&mut self, robot: usize, limit: Option<usize>) {
+        (**self).claim_limit(robot, limit);
     }
     fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
         (**self).extend_route(robot, route)

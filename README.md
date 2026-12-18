@@ -5,6 +5,7 @@ fleet logic before you connect real robots.
 
 - Dispatching, traffic control and charging
 - VDA 5050 LIF layouts
+- Several floors, with robots riding lifts
 - Runs headless, 12 hours of warehouse work in minutes
 - Measured on throughput, waiting, deadlocks and collisions
 - Replay in a viewer or export as video

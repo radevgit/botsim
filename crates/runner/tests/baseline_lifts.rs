@@ -320,11 +320,14 @@ fn the_lift_desk_knows_the_waiting_node_of_every_ride() {
 
 /// R-1 goes up and R-2 comes down at the same time; returns (jobs done,
 /// collisions, deadlocks).
-fn opposite_jobs(waiting: bool) -> (usize, usize, usize) {
+fn opposite_jobs(waiting: bool, drops: [&str; 2]) -> (usize, usize, usize) {
     let g = two_way();
     let mut w = two_way_world(waiting);
     let mut c = connect::controller(&w);
-    let mut jobs = Some(vec![job(&g, 1, "G0", "U0"), job(&g, 2, "U0", "G0")]);
+    let mut jobs = Some(vec![
+        job(&g, 1, "G0", drops[0]),
+        job(&g, 2, "U0", drops[1]),
+    ]);
     for _ in 0..20000 {
         connect::step(&mut c, &mut w, jobs.take().unwrap_or_default());
         w.step();
@@ -338,13 +341,13 @@ fn opposite_jobs(waiting: bool) -> (usize, usize, usize) {
 
 #[test]
 fn with_a_lay_by_robots_going_opposite_ways_both_get_through() {
-    assert_eq!(opposite_jobs(true), (2, 0, 0));
+    assert_eq!(opposite_jobs(true, ["U0", "G0"]), (2, 0, 0));
 }
 
 #[test]
-fn without_a_lay_by_on_a_two_way_lane_the_robots_block_each_other() {
-    // the waiting robot stands on the lane the other one must leave by
-    let (done, collisions, _) = opposite_jobs(false);
-    assert!(done < 2, "done {done}");
-    assert_eq!(collisions, 0);
+fn without_a_lay_by_the_robot_waits_before_the_junction() {
+    // W is a dead end off J, so J is a junction: a robot waits before it, not on the
+    // lane the other one must leave by. (The drops are at W: the node before the
+    // junction is the robot's own start here.)
+    assert_eq!(opposite_jobs(false, ["UW", "GW"]), (2, 0, 0));
 }

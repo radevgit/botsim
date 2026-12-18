@@ -1088,19 +1088,25 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   - **Where a robot waits (S49, design rule §7d):** a lift stop can name a
     **waiting node** (lay-by, scenario key `waiting`, on the stop's map, not the
     stop itself, off the lane to the stop). The route of a job is planned
-    **through that node**: to the lay-by, back, to the entrance, the ride. Without
-    a waiting node the robot waits on the node **before** the entrance. That
-    node (or the lay-by) is the robot's **gate**. A robot that starts on the
-    entrance, or on the lay-by, gets no detour.
-  - A robot is **never released past its gate unless it owns the lift**. At the
-    gate it asks: if the lift is free it owns it from then on and is released
-    through the ride; otherwise it waits and asks again every cycle. (S47 asked
-    when the window reached the ride, which could release a robot onto the
-    entrance two nodes early; the gate rule fixes that.)
-  - **A two-way lane without a lay-by deadlocks:** the waiting robot stands on the
-    lane the robot coming out must leave by. The baseline does not detect or
-    resolve it (tested: robots going opposite ways are stuck without a lay-by,
-    both get through with one). The layout must provide the lay-by.
+    **through that node**: to the lay-by, back, to the entrance, the ride. A robot
+    that starts on the entrance, or on the lay-by, gets no detour.
+  - **The area of a stop:** the stop and the two-way lane that leads to it, up to
+    the first junction (a node with more than two neighbours; the lay-by's own
+    branch does not count). It is worked out from the layout on every floor. A
+    stop on a one-way lane has none.
+  - **The gate**, where a robot waits for the lift: the node before that junction.
+    With a lay-by, one robot at a time may wait there instead: the first that asks
+    while the lift is taken gets the lay-by, and the lift before the others. With
+    no junction before the entrance it is the lay-by, else the node before the
+    entrance.
+  - A robot is **never released past its gate unless it owns the lift**, and the
+    traffic rules take no road for it beyond the gate either, so that nobody is
+    ordered before the owner on road the owner needs. At the gate it asks: if the
+    lift is free it owns it from then on and is released through the ride;
+    otherwise it waits and asks again every cycle.
+  - **What the layout still has to give:** a gate that is off the two-way lanes.
+    A robot waiting before a junction on another two-way lane can block the robot
+    that comes out (deadlock); a lay-by beside the lift's lane avoids that.
   - **Calling:** the cabin is called to the entrance (floor and door of the
     stop) and called again every cycle until the robot is in the cabin (the
     lift tells the controller who is in the cabin).
@@ -1108,7 +1114,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
     is sent to the floor and door of the stop at the end of the ride.
   - **Exiting:** when the robot has got out, the door stays open until the robot
     has driven away from the end node (or its job is done); then the door is
-    released and the lift is free for the next robot.
+    released. The lift stays the robot's until it has left the area of that stop
+    (or its job is done); then it is free for the next robot.
   - Not yet: several robots in a cabin, choosing between lifts, taking the lift
     back from a robot that never comes, parking the cabin somewhere.
 - **Doors** (**S51**): a route with an edge through a door (§7h) needs the door

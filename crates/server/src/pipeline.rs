@@ -512,6 +512,9 @@ fn carry_on_robot<P: TrafficPolicy>(
     let wanted = plan.released_through(at, writes.policy.window());
     // a ride in the window needs its lift (S47)
     let wanted = writes.lifts.window(i, plan, at, from, wanted);
+    writes
+        .policy
+        .claim_limit(i, writes.lifts.claim(i, plan, at, from));
     // so does an edge through a door (S51)
     let wanted = writes.doors.window(i, plan, at, from, wanted);
     let answer = writes.policy.release(&Ask {
@@ -760,10 +763,12 @@ pub(crate) fn devices(
         .iter()
         .zip(&reports.known)
         .zip(&reports.node)
-        .map(|((&at, known), &node)| LiftRobot {
+        .enumerate()
+        .map(|(i, ((&at, known), &node))| LiftRobot {
             at,
             node,
             new: known.new,
+            last: at.and_then(|at| tasks.get(i)?.0.route.nodes.get(at).copied()),
         })
         .collect();
     lifts.update(lift_states, &robots, time, out);
@@ -1114,6 +1119,9 @@ impl<P: TrafficPolicy> Orders<'_, P> {
         let order_id = OrderId::new(format!("{}-{}", order_prefix(purpose), job.id));
         let wanted = plan.released_through(0, self.writes.policy.window());
         let wanted = self.writes.lifts.window(i, &plan, 0, 0, wanted);
+        self.writes
+            .policy
+            .claim_limit(i, self.writes.lifts.claim(i, &plan, 0, 0));
         let wanted = self.writes.doors.window(i, &plan, 0, 0, wanted);
         let answer = self.writes.policy.place(&Ask {
             robot: i,
@@ -1327,6 +1335,11 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             orientation_of(self.reads.site, robot.type_idx),
         );
         // the traffic rules are asked before anything is changed
+        if msg.is_some() {
+            self.writes
+                .policy
+                .claim_limit(i, self.writes.lifts.claim(i, &plan, from, from));
+        }
         if msg.is_some() && !self.writes.policy.extend_route(i, &plan) {
             if let Some((_, order)) = self.writes.tasks.get_mut(i) {
                 order.extension_refused = true;
@@ -1976,6 +1989,9 @@ fn send_fresh_order<P: TrafficPolicy>(
     let graph = &reads.site.graph;
     let wanted = plan.released_through(0, writes.policy.window());
     let wanted = writes.lifts.window(i, &plan, 0, 0, wanted);
+    writes
+        .policy
+        .claim_limit(i, writes.lifts.claim(i, &plan, 0, 0));
     let wanted = writes.doors.window(i, &plan, 0, 0, wanted);
     let answer = writes.policy.place(&Ask {
         robot: i,

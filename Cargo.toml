@@ -5,7 +5,7 @@ members = ["crates/model", "crates/link", "crates/vda", "crates/sim", "crates/sc
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 license = "MIT"
 repository = "https://github.com/radevgit/botsim"
 

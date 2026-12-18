@@ -84,7 +84,12 @@ fn a_lift_of_a_silent_robot_is_not_sent_on_or_let_go() {
     };
     let mut desk = lift_desk(&g);
     assert_eq!(desk.window(0, &plan, 0, 0, 2), 2, "it gets the lift");
-    let robot = |at, node, new| LiftRobot { at, node, new };
+    let robot = |at, node, new| LiftRobot {
+        at,
+        node,
+        new,
+        last: node,
+    };
     let at_gate = robot(Some(0), node("P"), true);
     assert_eq!(update(&mut desk, &[], at_gate), [call("F1")]);
 

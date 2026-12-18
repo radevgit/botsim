@@ -5,21 +5,26 @@
 //! with messages to the lift ([`LiftCommand::Call`], [`LiftCommand::Release`]);
 //! the robot only drives and waits.
 //!
-//! **One robot uses a lift at a time** (it "owns" it), first come first served:
-//! - **Where a robot waits** (design rule §7d: outside the approach to the
-//!   entrance): at the stop's **waiting node** (lay-by) if the layout has one
-//!   (`waiting` of the stop, S49) — then the route to the lift is planned
-//!   through that node
-//!   ([`route_through_waiting`](botsim_router::lift::route_through_waiting) with
-//!   [`LiftDesk::waiting_nodes`]) — else at the node **before** the
-//!   entrance. That node is the robot's **gate**. A robot that starts on the
-//!   entrance cannot wait outside.
-//! - A robot is never released past its gate unless it owns the lift. At the
-//!   gate it asks for the lift: if the lift is free the robot owns it from then
-//!   on and is released through the ride; if another robot owns it, the robot
-//!   waits at the gate and asks again every cycle. Without a waiting node in a
-//!   two-way layout the robot waits on the approach and can block the robot that
-//!   comes out (deadlock): the layout must provide the lay-by.
+//! **One robot uses a lift at a time** (it "owns" it), first come first served.
+//! The lift and the road around it, on every floor, are one thing:
+//! - **The area of a stop** is the stop and the two-way lane that leads to it, up
+//!   to the first junction (a lay-by beside the lane belongs to it and makes no
+//!   junction). A stop on a one-way lane has no area.
+//! - **Where a robot waits** (design rule §7d: outside the area): on the node
+//!   before the junction. With a **waiting node** (lay-by, `waiting` of the stop,
+//!   S49; the route to the lift is planned through it,
+//!   [`route_through_waiting`](botsim_router::lift::route_through_waiting) with
+//!   [`LiftDesk::waiting_nodes`]) one robot at a time may wait there instead:
+//!   the lay-by is given to the first that asks while the lift is taken, and it
+//!   gets the lift before the others. A lay-by the owner's route still passes is
+//!   not given out. Where the layout has no junction before the
+//!   entrance, a robot waits at the lay-by, else on the node before the entrance.
+//! - That node is the robot's **gate**. A robot is never released past its gate
+//!   unless it owns the lift, and the traffic rules are told that it takes no road
+//!   beyond it ([`LiftDesk::claim`]): nobody is ordered before the owner on road
+//!   the owner needs. At the gate it asks for the lift: if the lift is free the
+//!   robot owns it from then on and is released through the ride; else it waits
+//!   and asks again every cycle.
 //! - **Calling:** the controller calls the cabin to the entrance (floor and
 //!   door of the stop) and keeps calling until the robot is in the cabin.
 //! - **Riding:** when the robot is in the cabin (the lift reports its rider)
@@ -27,8 +32,10 @@
 //!   of the stop at the end of the ride.
 //! - **Exiting:** when the robot has got out (its last node is the end of the
 //!   ride) the door stays open until the robot has driven away from the node, or
-//!   its job is done; then the controller releases the door and the lift is free
-//!   for the next robot.
+//!   its job is done; then the controller releases the door.
+//! - **Clearing:** the lift stays the robot's until its last node is outside the
+//!   area of the stop it got out at, or its job is done; then it is free for the
+//!   next robot.
 //! - **A silent robot** (no new report, see [`crate::cycle`]) keeps its lift,
 //!   and nothing goes on: the lift is not sent on or let go; before the robot has
 //!   been seen in the cabin it is only called to the entrance again. So a ride
@@ -39,7 +46,7 @@
 //! layout edge), giving the lift back if a robot never comes, a lift going
 //! somewhere else while idle (the cabin stays where the last ride ended).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -77,6 +84,7 @@ enum Stage {
     Calling,
     Riding,
     Exiting,
+    Clearing,
 }
 
 /// The robot that owns a lift, and where it is in the ride.
@@ -87,6 +95,9 @@ struct Owner {
     ride: usize,
     edge: EdgeIdx,
     stage: Stage,
+    /// A lay-by its route still passes, and at which plan index: nobody else is
+    /// given it until the owner is past.
+    through: Option<(NodeIdx, usize)>,
 }
 
 #[derive(Debug)]
@@ -98,6 +109,9 @@ struct Stop {
     car_door: u32,
     /// The lay-by for robots that wait for the lift.
     waiting: Option<NodeIdx>,
+    /// The nodes around the stop that are the owner's alone (see the module text);
+    /// empty for a stop on a one-way lane.
+    area: HashSet<NodeIdx>,
 }
 
 #[derive(Debug)]
@@ -122,6 +136,56 @@ pub struct LiftRobot {
     /// Its report arrived in this cycle. Without a new one the desk takes no step
     /// for a lift the robot owns.
     pub new: bool,
+    /// The last node of its plan that it has reached, at plan index `at`.
+    pub last: Option<NodeIdx>,
+}
+
+/// The nodes around the stop `stop` with the lay-by `waiting`: the stop and the
+/// two-way lane from it up to, not including, the first node with more than two
+/// neighbours, the lay-by's own branch not counted. Empty if no two-way lane leads
+/// to the stop.
+fn area(
+    neighbours: &[HashSet<NodeIdx>],
+    two_way: &HashSet<(NodeIdx, NodeIdx)>,
+    stop: NodeIdx,
+    waiting: Option<NodeIdx>,
+) -> HashSet<NodeIdx> {
+    let empty = HashSet::new();
+    let of = |n: NodeIdx| neighbours.get(n).unwrap_or(&empty);
+    // the lay-by's branch: from it as far as the road does not fork
+    let mut lay_by: HashSet<NodeIdx> = waiting.into_iter().collect();
+    let mut todo: Vec<NodeIdx> = waiting.into_iter().filter(|&w| of(w).len() <= 2).collect();
+    while let Some(n) = todo.pop() {
+        for &m in of(n) {
+            if m != stop && of(m).len() <= 2 && lay_by.insert(m) {
+                todo.push(m);
+            }
+        }
+    }
+    let ways = |n: NodeIdx| of(n).iter().filter(|m| !lay_by.contains(m)).count();
+    if ways(stop) > 2 || !of(stop).iter().any(|&m| two_way.contains(&(stop, m))) {
+        return HashSet::new();
+    }
+    let mut area = HashSet::from([stop]);
+    let mut todo = vec![stop];
+    while let Some(n) = todo.pop() {
+        for &m in of(n) {
+            if two_way.contains(&(n, m)) && !lay_by.contains(&m) && ways(m) <= 2 && area.insert(m) {
+                todo.push(m);
+            }
+        }
+    }
+    area.extend(lay_by);
+    area
+}
+
+/// Where a robot waits for one ride of its plan, as plan indices.
+#[derive(Debug, Clone, Copy)]
+struct Gate {
+    /// Where it asks for the lift and waits if it has no lay-by.
+    ask: usize,
+    /// The lay-by further on, if one robot at a time may wait there.
+    lay_by: Option<(NodeIdx, usize)>,
 }
 
 #[derive(Debug)]
@@ -133,6 +197,8 @@ pub struct LiftDesk {
     /// (fixed; the controller shares it).
     waiting: Arc<HashMap<EdgeIdx, Option<NodeIdx>>>,
     owners: Vec<Option<Owner>>,
+    /// The robots that have a lay-by: (lift, lay-by) → (robot, its plan index).
+    spots: BTreeMap<(usize, NodeIdx), (usize, usize)>,
     /// For each lift, the sequence number of the next command to it.
     seqs: Vec<u32>,
 }
@@ -142,6 +208,21 @@ impl LiftDesk {
     /// `graph`. A stop at a node the layout does not have, or with a door the lift
     /// does not have, is left out.
     pub fn new(graph: &Graph, lifts: &[Lift]) -> LiftDesk {
+        let mut neighbours = vec![HashSet::new(); graph.nodes.len()];
+        let mut driven = HashSet::new();
+        for e in graph.edges.iter().filter(|e| !e.map_transition) {
+            driven.insert((e.start, e.end));
+            for (a, b) in [(e.start, e.end), (e.end, e.start)] {
+                if let Some(of) = neighbours.get_mut(a) {
+                    of.insert(b);
+                }
+            }
+        }
+        let two_way: HashSet<(NodeIdx, NodeIdx)> = driven
+            .iter()
+            .copied()
+            .filter(|&(a, b)| driven.contains(&(b, a)))
+            .collect();
         let stop = |lift: &Lift, st: &LiftStop| {
             let map = graph.nodes.get(st.node)?.map;
             graph.maps.get(map)?;
@@ -151,6 +232,7 @@ impl LiftDesk {
                 map,
                 car_door: u32::try_from(st.door).ok()?,
                 waiting: st.waiting,
+                area: area(&neighbours, &two_way, st.node, st.waiting),
             })
         };
         let lifts: Vec<LiftInfo> = lifts
@@ -173,6 +255,7 @@ impl LiftDesk {
         }
         LiftDesk {
             owners: vec![None; lifts.len()],
+            spots: BTreeMap::new(),
             seqs: vec![0; lifts.len()],
             lifts,
             rides,
@@ -188,10 +271,15 @@ impl LiftDesk {
             rides: _,
             waiting: _,
             owners,
+            spots,
             seqs,
         } = self;
         owners.hash(h);
         seqs.hash(h);
+        // (only when a lay-by is taken: a run without one keeps its checksum)
+        if !spots.is_empty() {
+            spots.hash(h);
+        }
     }
 
     /// Every ride with the waiting node of its entrance (`None` if the stop has
@@ -205,15 +293,67 @@ impl LiftDesk {
         Arc::clone(&self.waiting)
     }
 
-    /// The plan index of the node where a robot must wait for the ride `k` of
-    /// `plan` (its gate): the last time the plan passes the waiting node of the
-    /// entrance before the ride, else the node before the entrance.
-    fn gate(&self, plan: &Plan, k: usize, lift: usize, entrance: NodeIdx) -> usize {
-        self.lifts[lift]
-            .stop(entrance)
-            .and_then(|s| s.waiting)
-            .and_then(|w| plan.nodes[..k].iter().rposition(|&n| n == w))
-            .unwrap_or(k.saturating_sub(1))
+    /// Where a robot waits for the ride `k` of `plan` (see the module text).
+    fn gate(&self, plan: &Plan, k: usize, lift: usize, entrance: NodeIdx) -> Gate {
+        let before = k.saturating_sub(1);
+        let at = |ask| Gate { ask, lay_by: None };
+        let Some(stop) = self.lifts[lift].stop(entrance) else {
+            return at(before);
+        };
+        // (only the road on this floor: from where the ride before got out)
+        let first = plan
+            .edges
+            .iter()
+            .take(k)
+            .rposition(|e| self.rides.contains_key(e))
+            .map_or(0, |ride| ride + 1);
+        let road = plan.nodes.get(first..k).unwrap_or_default();
+        let lay_by = stop
+            .waiting
+            .and_then(|w| Some((w, first + road.iter().rposition(|&n| n == w)?)));
+        // the node before the junction the area begins at
+        let outer = (!stop.area.is_empty())
+            .then(|| road.iter().rposition(|n| !stop.area.contains(n)))
+            .flatten()
+            .map(|junction| (first + junction).saturating_sub(1).max(first));
+        match (outer, lay_by) {
+            (Some(ask), Some((w, i))) if ask < i => Gate {
+                ask,
+                lay_by: Some((w, i)),
+            },
+            (_, Some((_, i))) => at(i),
+            (outer, None) => at(outer.unwrap_or(before)),
+        }
+    }
+
+    /// The last node `robot` may be given while it does not own `lift`: its lay-by
+    /// if it has one there, else where it asks.
+    fn limit(&self, robot: usize, lift: usize, gate: Gate) -> usize {
+        match gate.lay_by {
+            Some((w, i)) if self.spots.get(&(lift, w)).is_some_and(|s| s.0 == robot) => i,
+            _ => gate.ask,
+        }
+    }
+
+    /// Does the robot own `lift` for the ride at plan index `ride`?
+    fn owns_ride(&self, robot: usize, lift: usize, ride: usize) -> bool {
+        matches!(&self.owners[lift], Some(o) if o.robot == robot && o.ride == ride)
+    }
+
+    /// The last node of `plan` that `robot`, at plan node `at` and released up to
+    /// `from`, may take road to, for the traffic rules: the gate of its next ride
+    /// of a lift it does not own; `None` if there is no such ride. Ask after
+    /// [`LiftDesk::window`].
+    pub fn claim(&self, robot: usize, plan: &Plan, at: usize, from: usize) -> Option<usize> {
+        plan.edges
+            .iter()
+            .enumerate()
+            .skip(at)
+            .find_map(|(k, edge)| {
+                let &(l, a, _) = self.rides.get(edge)?;
+                (!self.owns_ride(robot, l, k))
+                    .then(|| self.limit(robot, l, self.gate(plan, k, l, a)).max(from))
+            })
     }
 
     /// How far the order of `robot` may be released: `wanted` is the last node
@@ -229,26 +369,48 @@ impl LiftDesk {
         from: usize,
         wanted: usize,
     ) -> usize {
+        // a lay-by the robot's plan no longer leads to is given up
+        self.spots.retain(|&(_, w), &mut (r, i)| {
+            r != robot || (i >= at && plan.nodes.get(i) == Some(&w))
+        });
         for (k, &edge) in plan.edges.iter().enumerate().skip(at) {
             let Some(&(l, a, _)) = self.rides.get(&edge) else {
                 continue;
             };
+            if self.owns_ride(robot, l, k) {
+                continue;
+            }
             let gate = self.gate(plan, k, l, a);
-            if wanted <= gate {
+            if wanted <= gate.ask {
                 return wanted; // the window does not reach the gate yet
             }
-            match &self.owners[l] {
-                Some(o) if o.robot == robot && o.ride == k => {}
-                None if at >= gate => {
-                    self.owners[l] = Some(Owner {
-                        robot,
-                        ride: k,
-                        edge,
-                        stage: Stage::Calling,
-                    });
-                }
-                _ => return gate.max(from),
+            let free = self.owners[l].as_ref().is_none_or(|o| {
+                o.robot == robot && matches!(o.stage, Stage::Exiting | Stage::Clearing)
+            });
+            // a robot with a lay-by goes before the others
+            let mine = gate
+                .lay_by
+                .is_some_and(|(w, _)| self.spots.get(&(l, w)).is_some_and(|s| s.0 == robot));
+            let first = mine || !self.spots.keys().any(|&(lift, _)| lift == l);
+            if free && first && at >= gate.ask {
+                self.owners[l] = Some(Owner {
+                    robot,
+                    ride: k,
+                    edge,
+                    stage: Stage::Calling,
+                    through: gate.lay_by.filter(|&(_, i)| at <= i),
+                });
+                continue;
             }
+            if let Some((w, i)) = gate.lay_by
+                && at >= gate.ask
+                && !self.owners[l]
+                    .as_ref()
+                    .is_some_and(|o| o.through.is_some_and(|(n, _)| n == w))
+            {
+                self.spots.entry((l, w)).or_insert((robot, i));
+            }
+            return wanted.min(self.limit(robot, l, gate)).max(from);
         }
         wanted
     }
@@ -260,7 +422,7 @@ impl LiftDesk {
             let Some(&(l, a, _)) = self.rides.get(&edge) else {
                 continue;
             };
-            if self.gate(plan, k, l, a) > from {
+            if self.limit(robot, l, self.gate(plan, k, l, a)) > from {
                 return None; // the route may go on up to the gate
             }
             let owner = self.owners[l].as_ref().map(|o| o.robot);
@@ -285,6 +447,7 @@ impl LiftDesk {
 
     /// The robot's order was refused: it gives back any lift it was given.
     pub fn forget(&mut self, robot: usize) {
+        self.spots.retain(|_, s| s.0 != robot);
         for o in &mut self.owners {
             if o.as_ref().is_some_and(|o| o.robot == robot) {
                 *o = None;
@@ -305,6 +468,12 @@ impl LiftDesk {
         time: Millis,
         out: &mut Vec<Message>,
     ) {
+        // a lay-by is free once its robot has passed it, or its job is over
+        self.spots.retain(|_, &mut (r, i)| {
+            robots
+                .get(r)
+                .is_some_and(|r| !r.new || r.at.is_some_and(|at| at <= i))
+        });
         for l in 0..self.owners.len() {
             let Some(mut o) = self.owners[l].clone() else {
                 continue;
@@ -349,7 +518,9 @@ impl LiftDesk {
             }
             let Some(at) = r.at else {
                 // the job is over: the door is let go and the lift is free
-                send(LiftCommand::Release);
+                if o.stage != Stage::Clearing {
+                    send(LiftCommand::Release);
+                }
                 self.owners[l] = None;
                 continue;
             };
@@ -368,11 +539,17 @@ impl LiftDesk {
                     send(call(stop_a));
                 }
             }
+            if o.through.is_some_and(|(_, i)| at > i) {
+                o.through = None;
+            }
             if o.stage == Stage::Riding && at > o.ride {
                 o.stage = Stage::Exiting;
             }
             if o.stage == Stage::Exiting && r.node != Some(b) {
                 send(LiftCommand::Release);
+                o.stage = Stage::Clearing;
+            }
+            if o.stage == Stage::Clearing && r.last.is_none_or(|n| !stop_b.area.contains(&n)) {
                 self.owners[l] = None;
                 continue;
             }

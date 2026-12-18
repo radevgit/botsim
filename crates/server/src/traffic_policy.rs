@@ -203,6 +203,11 @@ pub struct TrafficAdapter {
     /// waits behind them, and the nodes the step must keep off (the waiting robot's
     /// route and the nodes it needs). Kept until the robot is on its node and asked.
     yield_asks: BTreeMap<usize, BTreeSet<NodeIdx>>,
+    /// By controller number: the last node of its route the module may be given,
+    /// for a robot that waits for a lift ([`TrafficPolicy::claim_limit`]).
+    claims: BTreeMap<usize, usize>,
+    /// By controller number: the limit the route the module has was cut at.
+    claimed: BTreeMap<usize, usize>,
 }
 
 /// A route the controller gave up, of which the module holds what was released.
@@ -514,6 +519,8 @@ impl TrafficAdapter {
             given_up: BTreeMap::new(),
             stub_zones,
             yield_asks: BTreeMap::new(),
+            claims: BTreeMap::new(),
+            claimed: BTreeMap::new(),
         })
     }
 
@@ -525,17 +532,23 @@ impl TrafficAdapter {
         self
     }
 
-    /// The route of a robot in the module's terms; `None` if the plan names what
-    /// the layout does not have.
+    /// The route of a robot in the module's terms, up to the limit of its claim;
+    /// `None` if the plan names what the layout does not have.
     fn route(&self, robot: usize, plan: &Plan) -> Option<Route> {
+        let last = self
+            .claims
+            .get(&robot)
+            .map_or(plan.edges.len(), |&l| l.min(plan.edges.len()));
         let nodes: Option<Vec<&str>> = plan
             .nodes
             .iter()
+            .take(last + 1)
             .map(|&n| self.nodes.get(n).map(String::as_str))
             .collect();
         let edges: Option<Vec<&str>> = plan
             .edges
             .iter()
+            .take(last)
             .map(|&e| self.edges.get(e).map(|(id, _)| id.as_str()))
             .collect();
         Route::new(self.types.get(robot)?, &nodes?, &edges?)
@@ -596,8 +609,38 @@ impl TrafficAdapter {
         }
     }
 
+    /// Note that the module has the robot's route as its claim says now.
+    fn note_claim(&mut self, robot: usize) {
+        match self.claims.get(&robot) {
+            Some(&limit) => self.claimed.insert(robot, limit),
+            None => self.claimed.remove(&robot),
+        };
+    }
+
+    /// Give the module the route again if the robot's claim on it has changed: a
+    /// lift it waited for is its own now, or it has a lay-by.
+    fn reclaim(&mut self, ask: &Ask) {
+        if self.claims.get(&ask.robot) == self.claimed.get(&ask.robot) {
+            return;
+        }
+        let Some(route) = self.route(ask.robot, ask.route) else {
+            return;
+        };
+        let Some(Some(known)) = self.robots.get_mut(ask.robot) else {
+            return;
+        };
+        if known.pending.is_some() {
+            known.pending = Some(route);
+        } else {
+            // what the module cannot take now it keeps, and says in the releases
+            let _ = self.module.change().change(known.number, route);
+        }
+        self.note_claim(ask.robot);
+    }
+
     /// Offer what is pending, then ask the module how far the robot may go.
     fn answer(&mut self, ask: &Ask) -> Release {
+        self.reclaim(ask);
         self.offer(ask.robot);
         let wait = Release {
             through: ask.released_through,
@@ -1104,6 +1147,7 @@ impl TrafficPolicy for TrafficAdapter {
             }
             _ => self.enter(ask.robot, route, Some(before)),
         }
+        self.note_claim(ask.robot);
         self.answer(ask)
     }
 
@@ -1140,10 +1184,18 @@ impl TrafficPolicy for TrafficAdapter {
             })
     }
 
+    fn claim_limit(&mut self, robot: usize, limit: Option<usize>) {
+        match limit {
+            Some(limit) => self.claims.insert(robot, limit),
+            None => self.claims.remove(&robot),
+        };
+    }
+
     fn route_changed(&mut self, robot: usize, route: &Plan) {
         let Some(route) = self.route(robot, route) else {
             return;
         };
+        self.note_claim(robot);
         let Some(Some(known)) = self.robots.get_mut(robot) else {
             return;
         };
@@ -1168,7 +1220,11 @@ impl TrafficPolicy for TrafficAdapter {
             return false;
         }
         let number = known.number;
-        self.module.change().change_whole(number, route).is_ok()
+        let taken = self.module.change().change_whole(number, route).is_ok();
+        if taken {
+            self.note_claim(robot);
+        }
+        taken
     }
 
     fn route_dropped(
@@ -1388,6 +1444,8 @@ impl TrafficPolicy for TrafficAdapter {
             // (fixed by the setup)
             stub_zones: _,
             yield_asks,
+            claims,
+            claimed,
             // (the clock is set from the fleet at each cycle)
             now: _,
             standing,
@@ -1414,6 +1472,11 @@ impl TrafficPolicy for TrafficAdapter {
         // (only when there is a yield asked: a run without one keeps its checksum)
         if !yield_asks.is_empty() {
             yield_asks.hash(&mut hasher);
+        }
+        // (only while a robot waits for a lift: a run without lifts keeps its checksum)
+        if !claims.is_empty() || !claimed.is_empty() {
+            claims.hash(&mut hasher);
+            claimed.hash(&mut hasher);
         }
     }
 
@@ -1667,6 +1730,22 @@ mod tests {
         }]);
         assert_eq!(a.short_of_held_stub(waiter, &into, 1, 3), 3);
         assert_eq!(a.module.change().release(waiter, 3).unwrap().through, 3);
+    }
+
+    #[test]
+    fn a_robot_that_waits_for_a_lift_has_no_road_beyond_its_claim() {
+        let (graph, mut a) = started(false);
+        let along = plan(&graph, &["A", "B", "D", "F"]);
+        a.claim_limit(0, Some(1));
+        let route = a.route(0, &along).unwrap();
+        a.enter(0, route, None);
+        let robot = number(&a, 0);
+        assert_eq!(a.module.get().route_end(robot), Some(1));
+        assert_eq!(a.module.change().release(robot, 3).unwrap().through, 1);
+        // the lift is its own: the whole route is given to the module
+        a.claim_limit(0, None);
+        a.route_changed(0, &along);
+        assert_eq!(a.module.get().route_end(robot), Some(3));
     }
 
     /// Robot 0 is on the route `nodes` (its order, no order sent: it is entered as
