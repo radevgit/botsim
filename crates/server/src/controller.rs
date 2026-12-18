@@ -222,8 +222,8 @@ impl<P: TrafficPolicy> Controller<P> {
         mut dispatcher: Box<dyn Dispatcher>,
     ) -> Controller<P> {
         let graph = &config.graph;
-        let lifts = LiftDesk::new(graph, &config.lifts);
-        let (site, type_of) = Site::new(config, lifts.shared_waiting_nodes());
+        let mut lifts = LiftDesk::new(graph, &config.lifts);
+        let (site, type_of) = Site::new(config, lifts.shared_route_rides());
         let fixed: Vec<Fixed> = type_of
             .into_iter()
             .enumerate()
@@ -256,6 +256,7 @@ impl<P: TrafficPolicy> Controller<P> {
             robots: &policy_robots,
             zones: site::zones_of(config),
         });
+        lifts.keep_clear(graph, |node, edge| policy.in_the_way(node, edge));
         let robots = fixed.len();
         dispatcher.start(graph, robots);
         Controller {

@@ -199,6 +199,9 @@ pub struct TrafficAdapter {
     given_up: BTreeMap<usize, GivenUp>,
     /// The stubs given to the module as zones: the zone id (the place) and its pieces.
     stub_zones: Vec<(String, BTreeSet<Piece>)>,
+    /// The node-edge conflicts of the map: a robot on the node is in the way of one
+    /// that drives the edge ([`TrafficPolicy::in_the_way`]).
+    node_edge: BTreeSet<(String, String)>,
     /// By controller number: the robots asked to step aside (yield) for a robot that
     /// waits behind them, and the nodes the step must keep off (the waiting robot's
     /// route and the nodes it needs). Kept until the robot is on its node and asked.
@@ -206,7 +209,8 @@ pub struct TrafficAdapter {
     /// By controller number: the last node of its route the module may be given,
     /// for a robot that waits for a lift ([`TrafficPolicy::claim_limit`]).
     claims: BTreeMap<usize, usize>,
-    /// By controller number: the limit the route the module has was cut at.
+    /// By controller number: where the route the module has was cut (see
+    /// [`TrafficAdapter::cut`]).
     claimed: BTreeMap<usize, usize>,
 }
 
@@ -518,6 +522,12 @@ impl TrafficAdapter {
             zone_inside: Vec::new(),
             given_up: BTreeMap::new(),
             stub_zones,
+            node_edge: map
+                .node_pairs
+                .iter()
+                .flat_map(|p| p.conflicts.iter())
+                .map(|c| (c.node.clone(), c.edge.clone()))
+                .collect(),
             yield_asks: BTreeMap::new(),
             claims: BTreeMap::new(),
             claimed: BTreeMap::new(),
@@ -532,13 +542,68 @@ impl TrafficAdapter {
         self
     }
 
-    /// The route of a robot in the module's terms, up to the limit of its claim;
+    /// Where the route of a robot is cut for the module, beyond node `floor` of it: at
+    /// the limit of its claim, or before the mouth of a stub another robot holds. A
+    /// robot kept short of the mouth ([`TrafficAdapter::short_of_held_stub`]) must not
+    /// keep its turn there either: the robot inside would be ordered behind it and
+    /// could not come out. `None`: the whole route.
+    fn cut(&self, robot: usize, plan: &Plan, floor: usize) -> Option<usize> {
+        let claim = self.claims.get(&robot).copied();
+        let upto = claim.map_or(plan.edges.len(), |l| l.min(plan.edges.len()));
+        let number = self
+            .robots
+            .get(robot)
+            .and_then(Option::as_ref)
+            .map_or(usize::MAX, |known| known.number);
+        (floor + 1..=upto)
+            .find(|&node| !self.mouth_holders(number, plan, node).is_empty())
+            .map(|mouth| self.before_mouth(plan, mouth, floor))
+            .or(claim.filter(|&l| l < plan.edges.len()))
+    }
+
+    /// Where a robot waits before the mouth at node `mouth` of `route`: the node
+    /// before it, or further back, not behind `floor`, while a robot standing there
+    /// would be in the way of one that drives the stub.
+    fn before_mouth(&self, route: &Plan, mouth: usize, floor: usize) -> usize {
+        let Some(entry) = route.edges.get(mouth).and_then(|&e| self.edges.get(e)) else {
+            return mouth - 1;
+        };
+        let entry = Piece::Edge(entry.0.clone());
+        let in_the_way = |node: usize| {
+            let Some(name) = route.nodes.get(node).and_then(|&n| self.nodes.get(n)) else {
+                return false;
+            };
+            self.stub_zones
+                .iter()
+                .filter(|(_, pieces)| pieces.contains(&entry))
+                .flat_map(|(_, pieces)| pieces)
+                .any(|piece| match piece {
+                    Piece::Edge(edge) => self.node_edge.contains(&(name.clone(), edge.clone())),
+                    Piece::Node(_) => false,
+                })
+        };
+        let mut at = mouth - 1;
+        while at > floor && in_the_way(at) {
+            at -= 1;
+        }
+        at
+    }
+
+    /// How far along its route a robot has been released: nothing of it is cut off
+    /// there. 0 for a route the module has not started.
+    fn floor(&self, robot: usize) -> usize {
+        self.robots
+            .get(robot)
+            .and_then(Option::as_ref)
+            .filter(|known| known.pending.is_none())
+            .and_then(|known| self.module.get().graph().released(known.number))
+            .unwrap_or(0)
+    }
+
+    /// The route of a robot in the module's terms, up to where it is cut (`cut`);
     /// `None` if the plan names what the layout does not have.
-    fn route(&self, robot: usize, plan: &Plan) -> Option<Route> {
-        let last = self
-            .claims
-            .get(&robot)
-            .map_or(plan.edges.len(), |&l| l.min(plan.edges.len()));
+    fn route(&self, robot: usize, plan: &Plan, cut: Option<usize>) -> Option<Route> {
+        let last = cut.unwrap_or(plan.edges.len()).min(plan.edges.len());
         let nodes: Option<Vec<&str>> = plan
             .nodes
             .iter()
@@ -609,21 +674,23 @@ impl TrafficAdapter {
         }
     }
 
-    /// Note that the module has the robot's route as its claim says now.
-    fn note_claim(&mut self, robot: usize) {
-        match self.claims.get(&robot) {
-            Some(&limit) => self.claimed.insert(robot, limit),
+    /// Note where the route the module has of a robot was cut.
+    fn note_claim(&mut self, robot: usize, cut: Option<usize>) {
+        match cut {
+            Some(limit) => self.claimed.insert(robot, limit),
             None => self.claimed.remove(&robot),
         };
     }
 
-    /// Give the module the route again if the robot's claim on it has changed: a
-    /// lift it waited for is its own now, or it has a lay-by.
+    /// Give the module the route again if it is to be cut elsewhere now: a lift the
+    /// robot waited for is its own, it has a lay-by, or a stub it wants into was
+    /// taken or left.
     fn reclaim(&mut self, ask: &Ask) {
-        if self.claims.get(&ask.robot) == self.claimed.get(&ask.robot) {
+        let cut = self.cut(ask.robot, ask.route, self.floor(ask.robot));
+        if cut == self.claimed.get(&ask.robot).copied() {
             return;
         }
-        let Some(route) = self.route(ask.robot, ask.route) else {
+        let Some(route) = self.route(ask.robot, ask.route, cut) else {
             return;
         };
         let Some(Some(known)) = self.robots.get_mut(ask.robot) else {
@@ -635,7 +702,7 @@ impl TrafficAdapter {
             // what the module cannot take now it keeps, and says in the releases
             let _ = self.module.change().change(known.number, route);
         }
-        self.note_claim(ask.robot);
+        self.note_claim(ask.robot, cut);
     }
 
     /// Offer what is pending, then ask the module how far the robot may go.
@@ -698,9 +765,14 @@ impl TrafficAdapter {
         released_through: usize,
         limit: usize,
     ) -> usize {
-        (released_through + 1..=limit)
+        // (a mouth a little beyond the limit counts: the place to wait may be short
+        // of the limit)
+        let upto = (limit + 2).min(route.edges.len());
+        (released_through + 1..=upto)
             .find(|&node| !self.mouth_holders(number, route, node).is_empty())
-            .map_or(limit, |mouth| mouth - 1)
+            .map_or(limit, |mouth| {
+                self.before_mouth(route, mouth, released_through).min(limit)
+            })
     }
 
     /// The robots that hold a stub which robot `number` enters from node `node` of `route`,
@@ -743,7 +815,7 @@ impl TrafficAdapter {
             .copied()
             .collect();
         let mut asked = false;
-        for holder in self.stub_holders(number, ask.route, ask.at) {
+        for holder in self.holders_ahead(number, ask.route, ask.at) {
             if !self.standing.is_standing(holder, self.now) {
                 continue;
             }
@@ -758,6 +830,37 @@ impl TrafficAdapter {
             let stub = self.stub_nodes(ask.route, ask.at);
             self.yield_asks.entry(ask.robot).or_insert(stub);
         }
+    }
+
+    /// Who keeps the robot `number`, which stands at `at` in `route`, from going on:
+    /// the holders of the stubs ahead ([`TrafficAdapter::stub_holders`]) and the
+    /// holder of the node it needs next, if that one does not move on by itself
+    /// ([`TrafficAdapter::stays`]).
+    fn holders_ahead(&self, number: usize, route: &Plan, at: usize) -> Vec<usize> {
+        let mut holders = self.stub_holders(number, route, at);
+        if let Some(next) = route.nodes.get(at + 1).and_then(|&n| self.nodes.get(n))
+            && let Some(holder) = self.module.get().holder(&Piece::Node(next.clone()))
+            && holder != number
+            && !holders.contains(&holder)
+            && self.stays(number, holder)
+        {
+            holders.push(holder);
+        }
+        holders
+    }
+
+    /// Does the robot `holder` stay in the way of robot `number`: it waits for a lift
+    /// or a held stub (its route is cut), or the two wait in a ring. Any other holder
+    /// is in a queue that moves on; to ask those makes more jams than it solves.
+    fn stays(&self, number: usize, holder: usize) -> bool {
+        self.controller_of(holder)
+            .is_some_and(|robot| self.claimed.contains_key(&robot))
+            || self
+                .module
+                .get()
+                .waiting_on_rings()
+                .get(&number)
+                .is_some_and(|ring| ring.contains(&holder))
     }
 
     /// The nodes of the stub zones of the next node and of the next edge of a robot that
@@ -1133,7 +1236,8 @@ impl TrafficPolicy for TrafficAdapter {
         // a route given up before is proven over, if it is, before the new one waits
         // behind it
         self.settle(ask.robot, ask.state);
-        let Some(route) = self.route(ask.robot, ask.route) else {
+        let cut = self.cut(ask.robot, ask.route, 0);
+        let Some(route) = self.route(ask.robot, ask.route, cut) else {
             return Release {
                 through: ask.released_through,
                 reroute: None,
@@ -1147,7 +1251,7 @@ impl TrafficPolicy for TrafficAdapter {
             }
             _ => self.enter(ask.robot, route, Some(before)),
         }
-        self.note_claim(ask.robot);
+        self.note_claim(ask.robot, cut);
         self.answer(ask)
     }
 
@@ -1184,6 +1288,13 @@ impl TrafficPolicy for TrafficAdapter {
             })
     }
 
+    fn in_the_way(&self, node: NodeIdx, edge: EdgeIdx) -> bool {
+        let (Some(node), Some((edge, _))) = (self.nodes.get(node), self.edges.get(edge)) else {
+            return false;
+        };
+        self.node_edge.contains(&(node.clone(), edge.clone()))
+    }
+
     fn claim_limit(&mut self, robot: usize, limit: Option<usize>) {
         match limit {
             Some(limit) => self.claims.insert(robot, limit),
@@ -1192,10 +1303,11 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn route_changed(&mut self, robot: usize, route: &Plan) {
-        let Some(route) = self.route(robot, route) else {
+        let cut = self.cut(robot, route, self.floor(robot));
+        let Some(route) = self.route(robot, route, cut) else {
             return;
         };
-        self.note_claim(robot);
+        self.note_claim(robot, cut);
         let Some(Some(known)) = self.robots.get_mut(robot) else {
             return;
         };
@@ -1209,7 +1321,8 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
-        let Some(route) = self.route(robot, route) else {
+        let cut = self.cut(robot, route, self.floor(robot));
+        let Some(route) = self.route(robot, route, cut) else {
             return false;
         };
         let Some(Some(known)) = self.robots.get(robot) else {
@@ -1222,7 +1335,7 @@ impl TrafficPolicy for TrafficAdapter {
         let number = known.number;
         let taken = self.module.change().change_whole(number, route).is_ok();
         if taken {
-            self.note_claim(robot);
+            self.note_claim(robot, cut);
         }
         taken
     }
@@ -1443,6 +1556,7 @@ impl TrafficPolicy for TrafficAdapter {
             given_up,
             // (fixed by the setup)
             stub_zones: _,
+            node_edge: _,
             yield_asks,
             claims,
             claimed,
@@ -1708,9 +1822,9 @@ mod tests {
         let out = plan(&graph, &["S", "M", "F"]);
         let into = plan(&graph, &["A", "B", "M", "S"]);
         let past = plan(&graph, &["A", "B", "M", "F"]);
-        let route = a.route(1, &out).unwrap();
+        let route = a.route(1, &out, None).unwrap();
         a.enter(1, route, None);
-        let route = a.route(0, &into).unwrap();
+        let route = a.route(0, &into, None).unwrap();
         a.enter(0, route, None);
         let (waiter, inside) = (number(&a, 0), number(&a, 1));
 
@@ -1733,11 +1847,79 @@ mod tests {
     }
 
     #[test]
+    fn a_robot_waits_further_back_from_a_mouth_it_would_block() {
+        // the node before the mouth M is 1 m from it: a robot there is in the way of
+        // one that drives out of the stall
+        let layout = lif_of(
+            &[
+                ("A", 0.0, 0.0),
+                ("B", 19.0, 0.0),
+                ("M", 20.0, 0.0),
+                ("F", 30.0, 0.0),
+                ("S", 20.0, 5.0),
+            ],
+            &[("A", "B"), ("B", "M"), ("M", "F"), ("M", "S"), ("S", "M")],
+            "[]",
+        );
+        let (graph, mut a) = started_on(layout);
+        let out = plan(&graph, &["S", "M", "F"]);
+        let into = plan(&graph, &["A", "B", "M", "S"]);
+        let route = a.route(1, &out, None).unwrap();
+        a.enter(1, route, None);
+        let route = a.route(0, &into, None).unwrap();
+        a.enter(0, route, None);
+        let waiter = number(&a, 0);
+
+        assert_eq!(a.short_of_held_stub(waiter, &into, 0, 3), 0);
+        // (the mouth counts when it is just beyond the limit)
+        assert_eq!(a.short_of_held_stub(waiter, &into, 0, 1), 0);
+        assert_eq!(a.cut(0, &into, 0), Some(0));
+        // what is released is not taken back
+        assert_eq!(a.short_of_held_stub(waiter, &into, 1, 3), 1);
+    }
+
+    #[test]
+    fn the_holder_of_the_next_node_is_asked_only_if_it_stays_there() {
+        let (graph, mut a) = started(false);
+        a.idle(1, node(&graph, "D"));
+        let along = plan(&graph, &["A", "B", "D", "F"]);
+        let route = a.route(0, &along, None).unwrap();
+        a.enter(0, route, None);
+        let (waiter, holder) = (number(&a, 0), number(&a, 1));
+        // it holds D, but waits for nothing
+        assert_eq!(a.holders_ahead(waiter, &along, 1), Vec::<usize>::new());
+        // it waits for a lift or a held stub: its route is cut
+        a.note_claim(1, Some(0));
+        assert_eq!(a.holders_ahead(waiter, &along, 0), Vec::<usize>::new());
+        assert_eq!(a.holders_ahead(waiter, &along, 1), [holder]);
+    }
+
+    #[test]
+    fn a_robot_before_a_held_stubs_mouth_has_no_turn_there() {
+        let (graph, mut a) = started_on(spur_lif());
+        // robot 1 stands in the stall; robot 0 is placed with a route into it
+        a.idle(1, node(&graph, "S"));
+        let into = plan(&graph, &["A", "B", "M", "S"]);
+        let cut = a.cut(0, &into, 0);
+        assert_eq!(cut, Some(1), "short of the mouth M");
+        let route = a.route(0, &into, cut).unwrap();
+        a.enter(0, route, None);
+        a.note_claim(0, cut);
+        let (waiter, inside) = (number(&a, 0), number(&a, 1));
+        assert_eq!(a.module.get().route_end(waiter), Some(1));
+        // the robot inside gets its way out only now, and is not behind the waiter
+        let out = plan(&graph, &["S", "M", "F"]);
+        let route = a.route(1, &out, None).unwrap();
+        a.module.change().new_order(inside, route).unwrap();
+        assert_eq!(a.module.change().release(inside, 2).unwrap().through, 2);
+    }
+
+    #[test]
     fn a_robot_that_waits_for_a_lift_has_no_road_beyond_its_claim() {
         let (graph, mut a) = started(false);
         let along = plan(&graph, &["A", "B", "D", "F"]);
         a.claim_limit(0, Some(1));
-        let route = a.route(0, &along).unwrap();
+        let route = a.route(0, &along, a.cut(0, &along, 0)).unwrap();
         a.enter(0, route, None);
         let robot = number(&a, 0);
         assert_eq!(a.module.get().route_end(robot), Some(1));
@@ -1769,7 +1951,7 @@ mod tests {
             adapter.idle(1, node(&graph, "B"));
         }
         let plan = plan(&graph, nodes);
-        let route = adapter.route(0, &plan).unwrap();
+        let route = adapter.route(0, &plan, None).unwrap();
         adapter.enter(0, route, None);
         // the waiter is released to its first node, as the controller does at the start
         let waiter = number(&adapter, 0);

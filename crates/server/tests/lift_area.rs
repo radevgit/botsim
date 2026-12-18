@@ -107,6 +107,40 @@ fn one_robot_waits_in_the_lay_by_and_the_next_before_the_junction() {
 }
 
 #[test]
+fn only_a_robot_that_has_to_wait_is_sent_to_the_lay_by() {
+    let g = layout();
+    let lay_by = g.node_idx("GW").unwrap();
+    // straight to the lift: the ride is edge 4, the gate node 1
+    let direct = plan(&g, &["GA", "GR", "GJ", "GF", "GS", "US", "UF", "UJ"]);
+    let mut desk = desk(&g, true);
+    // the lift is free: nothing to wait for
+    assert_eq!(desk.wants_lay_by(0, &direct, 1), None);
+    assert_eq!(desk.window(0, &direct, 1, 1, 7), 7);
+    // it is taken: the next one is sent there once it stands at its gate
+    assert_eq!(desk.wants_lay_by(1, &direct, 0), None);
+    assert_eq!(desk.wants_lay_by(1, &direct, 1), Some((lay_by, 4)));
+    let up = plan(&g, &UP);
+    assert_eq!(desk.window(1, &up, 1, 1, 9), 4);
+    // its plan leads there now, and nobody else is sent after it
+    assert_eq!(desk.wants_lay_by(1, &up, 1), None);
+    assert_eq!(desk.wants_lay_by(2, &direct, 1), None);
+}
+
+#[test]
+fn nobody_waits_for_a_lift_in_the_way_of_the_road_around_it() {
+    let g = layout();
+    let up = plan(&g, &UP);
+    let mut desk = desk(&g, true);
+    // a robot on R, the node before the junction, is in the way of the branch J - T
+    let (r, branch) = (g.node_idx("GR").unwrap(), g.edge_idx("GJ-GT").unwrap());
+    desk.keep_clear(&g, |node, edge| (node, edge) == (r, branch));
+    assert_eq!(desk.window(0, &up, 0, 0, 9), 9);
+    // the other one waits a node further back
+    assert_eq!(desk.claim(1, &up, 0, 0), Some(0));
+    assert_eq!(desk.window(2, &up, 0, 0, 9), 0);
+}
+
+#[test]
 fn a_one_way_lane_to_the_stop_has_no_area() {
     let g = setup::graph(
         &[

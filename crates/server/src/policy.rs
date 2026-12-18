@@ -216,6 +216,15 @@ pub trait TrafficPolicy: Debug {
     /// policy that wraps another passes this call on.
     fn claim_limit(&mut self, _robot: usize, _limit: Option<usize>) {}
 
+    /// Whether a robot standing on `node` is in the way of a robot that drives
+    /// `edge`, which does not touch the node. Asked after
+    /// [`start`](TrafficPolicy::start), to choose where robots wait for a lift;
+    /// `false` if the rules do not say. A policy that wraps another passes this call
+    /// on.
+    fn in_the_way(&self, _node: NodeIdx, _edge: EdgeIdx) -> bool {
+        false
+    }
+
     /// The controller wants to add a job to the trip of a robot to a parking place
     /// and asks first: `route` is the whole new route, beginning with what is
     /// released. `true`: the rules take it, and the controller sends it. `false`:
@@ -351,6 +360,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn claim_limit(&mut self, robot: usize, limit: Option<usize>) {
         (**self).claim_limit(robot, limit);
+    }
+    fn in_the_way(&self, node: NodeIdx, edge: EdgeIdx) -> bool {
+        (**self).in_the_way(node, edge)
     }
     fn extend_route(&mut self, robot: usize, route: &Plan) -> bool {
         (**self).extend_route(robot, route)

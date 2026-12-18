@@ -303,17 +303,16 @@ fn two_way_world(waiting: bool) -> World {
 }
 
 #[test]
-fn the_lift_desk_knows_the_waiting_node_of_every_ride() {
+fn routes_are_planned_straight_to_the_lift() {
     let g = two_way();
-    let n = |s: &str| g.node_idx(s).unwrap();
     let e = |s: &str| g.edge_idx(s).unwrap();
 
-    for (waiting, up, down) in [(true, Some(n("GW")), Some(n("UW"))), (false, None, None)] {
+    for waiting in [true, false] {
         let w = two_way_world(waiting);
         let desk = LiftDesk::new(w.graph(), &connect::config(&w).lifts);
         assert_eq!(
-            desk.waiting_nodes(),
-            &HashMap::from([(e("G2-U2"), up), (e("U2-G2"), down)])
+            desk.route_rides(),
+            &HashMap::from([(e("G2-U2"), None), (e("U2-G2"), None)])
         );
     }
 }

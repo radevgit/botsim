@@ -1087,17 +1087,21 @@ gets); the `botsim` command chooses by the scenario's `policy`.
     *owned* by the robot that asks first.
   - **Where a robot waits (S49, design rule §7d):** a lift stop can name a
     **waiting node** (lay-by, scenario key `waiting`, on the stop's map, not the
-    stop itself, off the lane to the stop). The route of a job is planned
-    **through that node**: to the lay-by, back, to the entrance, the ride. A robot
-    that starts on the entrance, or on the lay-by, gets no detour.
+    stop itself, off the lane to the stop). The route of a job leads **straight**
+    to the entrance. A robot that stands at its gate while the lift is not free
+    for it is led into the lay-by and back, if nobody has the lay-by: its route
+    changes to the lay-by, back, the entrance, the ride. A robot that finds the
+    lift free never goes there.
   - **The area of a stop:** the stop and the two-way lane that leads to it, up to
     the first junction (a node with more than two neighbours; the lay-by's own
     branch does not count). It is worked out from the layout on every floor. A
     stop on a one-way lane has none.
-  - **The gate**, where a robot waits for the lift: the node before that junction.
-    With a lay-by, one robot at a time may wait there instead: the first that asks
-    while the lift is taken gets the lay-by, and the lift before the others. With
-    no junction before the entrance it is the lay-by, else the node before the
+  - **The gate**, where a robot waits for the lift: the node before that junction,
+    or, with `policy = "traffic"`, further back while a robot standing there would
+    be in the way of one that drives the lane or a road at the junction. With a
+    lay-by, one robot at a time may wait there instead: the first that asks while
+    the lift is taken gets the lay-by, and the lift before the others. With no
+    junction before the entrance it is the lay-by, else the node before the
     entrance.
   - A robot is **never released past its gate unless it owns the lift**, and the
     traffic rules take no road for it beyond the gate either, so that nobody is
@@ -1256,11 +1260,18 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   dead-end spur that holds a station form one zone; only a robot whose route goes into
   the stub is let in, and only one robot at a time. While another robot holds the
   stub, a robot whose route goes into it is not released onto the node in front of it
-  (the stub's mouth): it waits one node earlier, so the robot inside can leave. A
-  robot that only passes the mouth is not held. (2) **Step aside:** a robot on the
-  mouth of a stub, while another robot needs to pass it, steps to a free node nearby
-  that the rest of its route does not pass, and comes back when the way is clear; with no
-  such node it waits where it is. Neither that node nor one on the way to it may be one
+  (the stub's mouth): it waits one node earlier, or further back while a robot
+  standing there would be in the way of one that drives the stub, so the robot inside
+  can leave, and it has no turn at the mouth meanwhile, so the robot inside is not
+  ordered behind it. A robot that only passes the mouth is not held. (2) **Step aside:**
+  when a robot has stood 60 s behind robots that stand too, they and it are asked to
+  step aside: the holders of a stub ahead of it, or the holder of the node it needs
+  next if that one waits for a lift or a held stub, or the two wait in a ring. A
+  robot that is asked, and stands on its node, steps to a free node nearby that the rest
+  of its route does not pass, and comes back when the way is clear; with no such node it
+  waits where it is. A robot that has a lift or a door does not step aside; one further
+  along its route does not stop it, and a robot that is stepping aside may step again.
+  Neither that node nor one on the way to it may be one
   another robot keeps: a node it holds and stands on, or a dead end it holds. Nor is the node one on the road ahead of a robot that waits to pass (its next node beyond what is released to it is the one the stepping robot stands on): from there the stepping robot would wait for the one that waits for it. The order is cancelled first and sent again
   with the step, and the job stays with the robot. (3) **Junction zone:** a junction
   (two nodes sharing at least two exits, each of which conflicts with the other's

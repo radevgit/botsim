@@ -12,13 +12,14 @@
 //!   junction). A stop on a one-way lane has no area.
 //! - **Where a robot waits** (design rule §7d: outside the area): on the node
 //!   before the junction. With a **waiting node** (lay-by, `waiting` of the stop,
-//!   S49; the route to the lift is planned through it,
-//!   [`route_through_waiting`](botsim_router::lift::route_through_waiting) with
-//!   [`LiftDesk::waiting_nodes`]) one robot at a time may wait there instead:
-//!   the lay-by is given to the first that asks while the lift is taken, and it
-//!   gets the lift before the others. A lay-by the owner's route still passes is
-//!   not given out. Where the layout has no junction before the
-//!   entrance, a robot waits at the lay-by, else on the node before the entrance.
+//!   S49) one robot at a time may wait there instead. A route leads straight to
+//!   the lift; the first that finds it taken at its gate is led into the lay-by
+//!   and back ([`LiftDesk::wants_lay_by`]), and gets the lift before the others.
+//!   A lay-by the owner's route still passes is not given out. Where the layout
+//!   has no junction before the entrance, a robot waits at the lay-by, else on
+//!   the node before the entrance.
+//!   It waits further back while a robot standing there would be in the way of
+//!   the roads at the junction ([`LiftDesk::keep_clear`]).
 //! - That node is the robot's **gate**. A robot is never released past its gate
 //!   unless it owns the lift, and the traffic rules are told that it takes no road
 //!   beyond it ([`LiftDesk::claim`]): nobody is ordered before the owner on road
@@ -112,6 +113,12 @@ struct Stop {
     /// The nodes around the stop that are the owner's alone (see the module text);
     /// empty for a stop on a one-way lane.
     area: HashSet<NodeIdx>,
+    /// The roads in and around the area: the edges that touch it or a junction it
+    /// begins at.
+    around: Vec<EdgeIdx>,
+    /// The nodes outside the area where a waiting robot would be in the way of one
+    /// of the roads `around` (see [`LiftDesk::keep_clear`]).
+    crowded: HashSet<NodeIdx>,
 }
 
 #[derive(Debug)]
@@ -193,9 +200,9 @@ pub struct LiftDesk {
     lifts: Vec<LiftInfo>,
     /// Layout edge → (lift index, start node, end node) for every ride.
     rides: HashMap<EdgeIdx, (usize, NodeIdx, NodeIdx)>,
-    /// Every ride → the waiting node of its entrance, for the route search
-    /// (fixed; the controller shares it).
-    waiting: Arc<HashMap<EdgeIdx, Option<NodeIdx>>>,
+    /// Every ride, for the route search, with no node the route must pass: it
+    /// leads straight to the lift (fixed; the controller shares it).
+    straight: Arc<HashMap<EdgeIdx, Option<NodeIdx>>>,
     owners: Vec<Option<Owner>>,
     /// The robots that have a lay-by: (lift, lay-by) → (robot, its plan index).
     spots: BTreeMap<(usize, NodeIdx), (usize, usize)>,
@@ -227,12 +234,25 @@ impl LiftDesk {
             let map = graph.nodes.get(st.node)?.map;
             graph.maps.get(map)?;
             lift.doors.get(st.door)?;
+            let area = area(&neighbours, &two_way, st.node, st.waiting);
+            let mut at = area.clone();
+            at.extend(area.iter().filter_map(|&n| neighbours.get(n)).flatten());
+            let around = graph
+                .edges
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| !e.map_transition)
+                .filter(|(_, e)| at.contains(&e.start) || at.contains(&e.end))
+                .map(|(i, _)| i)
+                .collect();
             Some(Stop {
                 node: st.node,
                 map,
                 car_door: u32::try_from(st.door).ok()?,
                 waiting: st.waiting,
-                area: area(&neighbours, &two_way, st.node, st.waiting),
+                area,
+                around,
+                crowded: HashSet::new(),
             })
         };
         let lifts: Vec<LiftInfo> = lifts
@@ -242,7 +262,7 @@ impl LiftDesk {
             })
             .collect();
         let mut rides = HashMap::new();
-        let mut waiting = HashMap::new();
+        let mut straight = HashMap::new();
         for (i, e) in graph.edges.iter().enumerate() {
             if !e.map_transition {
                 continue;
@@ -250,7 +270,7 @@ impl LiftDesk {
             let on = |l: &LiftInfo, n| l.stops.iter().any(|s| s.node == n);
             if let Some(l) = lifts.iter().position(|l| on(l, e.start) && on(l, e.end)) {
                 rides.insert(i, (l, e.start, e.end));
-                waiting.insert(i, lifts[l].stop(e.start).and_then(|s| s.waiting));
+                straight.insert(i, None);
             }
         }
         LiftDesk {
@@ -259,7 +279,20 @@ impl LiftDesk {
             seqs: vec![0; lifts.len()],
             lifts,
             rides,
-            waiting: Arc::new(waiting),
+            straight: Arc::new(straight),
+        }
+    }
+
+    /// Say where a robot standing on a node is in the way of one driving an edge, so
+    /// that nobody waits for a lift there; to be said before the first cycle.
+    /// Without it a robot waits on the node before the junction, however near that
+    /// is to the road of the robot that has the lift.
+    pub fn keep_clear(&mut self, graph: &Graph, in_the_way: impl Fn(NodeIdx, EdgeIdx) -> bool) {
+        for stop in self.lifts.iter_mut().flat_map(|l| &mut l.stops) {
+            stop.crowded = (0..graph.nodes.len())
+                .filter(|n| !stop.area.contains(n))
+                .filter(|&n| stop.around.iter().any(|&e| in_the_way(n, e)))
+                .collect();
         }
     }
 
@@ -269,7 +302,7 @@ impl LiftDesk {
             // (fixed by the setup)
             lifts: _,
             rides: _,
-            waiting: _,
+            straight: _,
             owners,
             spots,
             seqs,
@@ -282,15 +315,64 @@ impl LiftDesk {
         }
     }
 
-    /// Every ride with the waiting node of its entrance (`None` if the stop has
-    /// none), as the router takes it to plan routes through those nodes.
-    pub fn waiting_nodes(&self) -> &HashMap<EdgeIdx, Option<NodeIdx>> {
-        &self.waiting
+    /// Every ride as the router takes it, with no waiting node to plan through: a
+    /// route goes straight to its lift, and only a robot that has to wait is led
+    /// into the lay-by ([`LiftDesk::wants_lay_by`]).
+    pub fn route_rides(&self) -> &HashMap<EdgeIdx, Option<NodeIdx>> {
+        &self.straight
     }
 
-    /// [`LiftDesk::waiting_nodes`], to keep beside the desk.
-    pub(crate) fn shared_waiting_nodes(&self) -> Arc<HashMap<EdgeIdx, Option<NodeIdx>>> {
-        Arc::clone(&self.waiting)
+    /// [`LiftDesk::route_rides`], to keep beside the desk.
+    pub(crate) fn shared_route_rides(&self) -> Arc<HashMap<EdgeIdx, Option<NodeIdx>>> {
+        Arc::clone(&self.straight)
+    }
+
+    /// Is `lift` free for `robot`: nobody's, its own, or left by its owner but for
+    /// the road around it?
+    fn free_for(&self, robot: usize, lift: usize) -> bool {
+        self.owners[lift]
+            .as_ref()
+            .is_none_or(|o| o.robot == robot && matches!(o.stage, Stage::Exiting | Stage::Clearing))
+    }
+
+    /// The plan index the road to the ride `k` of `plan` begins at on its floor:
+    /// where the ride before it got out, else the start.
+    fn road_start(&self, plan: &Plan, k: usize) -> usize {
+        plan.edges
+            .iter()
+            .take(k)
+            .rposition(|e| self.rides.contains_key(e))
+            .map_or(0, |ride| ride + 1)
+    }
+
+    /// The lay-by `robot`, at plan node `at`, is to wait in, and the plan index of
+    /// the entrance it waits for: it is at its gate, the lift is not free for it,
+    /// the stop has a lay-by nobody has, and the plan does not lead there. The
+    /// caller leads the plan there and back before it asks [`LiftDesk::window`],
+    /// which then gives the lay-by out.
+    pub fn wants_lay_by(&self, robot: usize, plan: &Plan, at: usize) -> Option<(NodeIdx, usize)> {
+        let (k, l, a) = plan
+            .edges
+            .iter()
+            .enumerate()
+            .skip(at)
+            .find_map(|(k, edge)| {
+                let &(l, a, _) = self.rides.get(edge)?;
+                (!self.owns_ride(robot, l, k)).then_some((k, l, a))
+            })?;
+        let w = self.lifts[l].stop(a)?.waiting?;
+        let road = plan.nodes.get(self.road_start(plan, k)..k)?;
+        if road.contains(&w) || at < self.gate(plan, k, l, a).ask {
+            return None;
+        }
+        let waited_for = self.spots.keys().any(|&(lift, _)| lift == l);
+        if self.free_for(robot, l) && !waited_for {
+            return None;
+        }
+        let passed = self.owners[l]
+            .as_ref()
+            .is_some_and(|o| o.through.is_some_and(|(n, _)| n == w));
+        (!passed && !self.spots.contains_key(&(l, w))).then_some((w, k))
     }
 
     /// Where a robot waits for the ride `k` of `plan` (see the module text).
@@ -301,21 +383,28 @@ impl LiftDesk {
             return at(before);
         };
         // (only the road on this floor: from where the ride before got out)
-        let first = plan
-            .edges
-            .iter()
-            .take(k)
-            .rposition(|e| self.rides.contains_key(e))
-            .map_or(0, |ride| ride + 1);
+        let first = self.road_start(plan, k);
         let road = plan.nodes.get(first..k).unwrap_or_default();
         let lay_by = stop
             .waiting
             .and_then(|w| Some((w, first + road.iter().rposition(|&n| n == w)?)));
-        // the node before the junction the area begins at
+        // the node before the junction the area begins at, or further back while a
+        // robot there would be in the way
         let outer = (!stop.area.is_empty())
             .then(|| road.iter().rposition(|n| !stop.area.contains(n)))
             .flatten()
-            .map(|junction| (first + junction).saturating_sub(1).max(first));
+            .map(|junction| {
+                let mut ask = (first + junction).saturating_sub(1).max(first);
+                while ask > first
+                    && plan
+                        .nodes
+                        .get(ask)
+                        .is_some_and(|n| stop.crowded.contains(n))
+                {
+                    ask -= 1;
+                }
+                ask
+            });
         match (outer, lay_by) {
             (Some(ask), Some((w, i))) if ask < i => Gate {
                 ask,
@@ -384,9 +473,7 @@ impl LiftDesk {
             if wanted <= gate.ask {
                 return wanted; // the window does not reach the gate yet
             }
-            let free = self.owners[l].as_ref().is_none_or(|o| {
-                o.robot == robot && matches!(o.stage, Stage::Exiting | Stage::Clearing)
-            });
+            let free = self.free_for(robot, l);
             // a robot with a lay-by goes before the others
             let mine = gate
                 .lay_by

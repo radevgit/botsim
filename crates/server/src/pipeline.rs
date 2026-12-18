@@ -44,6 +44,7 @@ use botsim_model::job::Job;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::waiting::{HeldBack, WaitReason};
+use botsim_router::lift::route_through_waiting_avoiding;
 use botsim_router::load::{self, Load};
 use botsim_router::route::{Arrival, Mover, blocked_for_target, plan_path};
 
@@ -504,6 +505,9 @@ fn carry_on_robot<P: TrafficPolicy>(
         return;
     }
 
+    // a robot that has to wait for a lift is led into the lay-by beside it (S49)
+    let detoured = wait_in_lay_by(i, at, from, &reads, writes, closed);
+
     // ask the policy how far the route may be released now
     let Some((route, notes)) = writes.tasks.get(i) else {
         return;
@@ -584,7 +588,7 @@ fn carry_on_robot<P: TrafficPolicy>(
         );
         // no route round the nodes: a yield, if the rules ask for one of a robot that
         // stands on the node it was released to
-        if other.is_none() && wish_aside && at == from && rt == from && notes.aside.is_none() {
+        if other.is_none() && wish_aside && at == from && rt == from {
             let taken = |n: NodeIdx| {
                 writes.policy.node_holder(n).is_some_and(|h| {
                     let holder_at = reads.reports.node.get(h).copied().flatten();
@@ -616,7 +620,7 @@ fn carry_on_robot<P: TrafficPolicy>(
                 rt,
             ) {
                 other = Some(stepped);
-                aside_now = Some(aside);
+                aside_now = Some(step_after(aside, notes.aside.as_ref()));
             } else {
                 writes.policy.aside_refused(i);
             }
@@ -648,7 +652,7 @@ fn carry_on_robot<P: TrafficPolicy>(
         );
         return;
     }
-    let changed = other.is_some();
+    let changed = detoured || other.is_some();
     if let Some(plan) = other {
         writes.tasks.set_plan(i, plan, writes.changes);
         if let Some((route, _)) = writes.tasks.get(i) {
@@ -1770,6 +1774,102 @@ fn reroute(
     })
 }
 
+/// Leads the route of robot `i`, at plan node `at` and released up to `from`, into the
+/// lay-by it is to wait in for a lift, and back ([`LiftDesk::wants_lay_by`]). `true` if
+/// the plan was changed.
+fn wait_in_lay_by<P: TrafficPolicy>(
+    i: usize,
+    at: usize,
+    from: usize,
+    reads: &Reads,
+    writes: &mut Writes<'_, P>,
+    closed: &Blocked,
+) -> bool {
+    let Some((route, order)) = writes.tasks.get(i) else {
+        return false;
+    };
+    let Some((lay_by, entrance)) = writes.lifts.wants_lay_by(i, &route.route, at) else {
+        return false;
+    };
+    let kind = &reads.site.types[reads.fixed[i].type_idx];
+    let mover = if pays_areas(kind, order.purpose, &order.job) {
+        kind.mover_area()
+    } else {
+        kind.mover()
+    };
+    let none = std::collections::HashSet::new();
+    let (stalls, transit) = avoid_set(&none, closed, reads.reports.node[i]);
+    let Some(plan) = via_lay_by(
+        &reads.site.graph,
+        &stalls,
+        &transit,
+        writes.lifts,
+        &mover,
+        &route.route,
+        from,
+        lay_by,
+        entrance,
+    ) else {
+        return false;
+    };
+    writes.tasks.set_plan(i, plan, writes.changes);
+    if let Some((route, _)) = writes.tasks.get(i) {
+        writes.policy.route_changed(i, &route.route);
+    }
+    true
+}
+
+/// `plan` led to `lay_by` and back before the lift entrance at plan index `entrance`:
+/// from the last node before it that the job stops at, or from `from`, the node the
+/// robot is released to, if there is none. `None` if it cannot get there and back.
+#[allow(clippy::too_many_arguments)]
+fn via_lay_by(
+    graph: &Graph,
+    stalls: &std::collections::HashSet<NodeIdx>,
+    transit: &std::collections::HashSet<NodeIdx>,
+    lifts: &LiftDesk,
+    mover: &Mover,
+    plan: &Plan,
+    from: usize,
+    lay_by: NodeIdx,
+    entrance: usize,
+) -> Option<Plan> {
+    let from = (from + 1..entrance)
+        .rev()
+        .find(|&j| plan.actions.get(j).is_some_and(|a| !a.is_empty()))
+        .unwrap_or(from);
+    let arrival = match from.checked_sub(1).and_then(|k| plan.edges.get(k)) {
+        Some(&e) => Arrival::Edge(e),
+        None => Arrival::Free,
+    };
+    let leg = |a: NodeIdx, arrival, b: NodeIdx| {
+        let blocked = blocked_for_target(stalls, transit, b);
+        plan_path(graph, mover, arrival, a, b, &blocked, |e| lifts.is_ride(e))
+    };
+    let out = leg(*plan.nodes.get(from)?, arrival, lay_by)?;
+    let there = out.last().map_or(arrival, |&e| Arrival::Edge(e));
+    let back = leg(lay_by, there, *plan.nodes.get(entrance)?)?;
+
+    let mut edges = plan.edges.get(..from)?.to_vec();
+    edges.extend(out);
+    edges.extend(back);
+    let mut nodes = plan.nodes.get(..=from)?.to_vec();
+    nodes.extend(edges.get(from..)?.iter().map(|&e| graph.edges[e].end));
+    let mut actions = plan.actions.get(..=from)?.to_vec();
+    actions.resize(nodes.len(), Vec::new());
+    // (what the job does at the entrance stays there)
+    actions.last_mut()?.clone_from(plan.actions.get(entrance)?);
+
+    edges.extend_from_slice(plan.edges.get(entrance..)?);
+    nodes.extend_from_slice(plan.nodes.get(entrance + 1..)?);
+    actions.extend_from_slice(plan.actions.get(entrance + 1..)?);
+    Some(Plan {
+        nodes,
+        edges,
+        actions,
+    })
+}
+
 /// How many nodes a robot that steps aside looks through, counted from its own node, for a
 /// free one.
 const ASIDE_SEARCH: usize = 12;
@@ -1791,14 +1891,24 @@ fn keeps(graph: &Graph, node: NodeIdx, holder_at: Option<NodeIdx>) -> bool {
     holder_at == Some(node) || neighbours.all(|n| Some(n) == first)
 }
 
+/// The step aside `next` of a robot whose job had the step `before` in progress, if
+/// any: a robot that is stepping aside already may step again, and what its job has
+/// still to do is as before the first step.
+fn step_after(next: Aside, before: Option<&Aside>) -> Aside {
+    Aside {
+        back: next.back,
+        rest: before.map_or(next.rest, |a| a.rest.clone()),
+    }
+}
+
 /// The plan of a step aside (a yield) of robot `robot`, which stands on node `at` of
 /// `plan`, the node it was released to: its route goes to a free neighbour of that node
 /// (one that the plan does not pass, that `stalls` and `transit` do not hold, that is
 /// not on the road of a robot waiting to pass, `waited_road`, and that
 /// is reached over no node another robot keeps, as `taken` says), and
 /// ends there. What the job still does is kept in the [`Aside`] (see
-/// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot or the
-/// rest of its route needs a lift or a door.
+/// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot has a lift
+/// or a door now. The step itself goes through neither; the rest of the job may.
 #[allow(clippy::too_many_arguments)]
 fn step_aside(
     graph: &Graph,
@@ -1818,7 +1928,6 @@ fn step_aside(
         || doors.owns(robot)
         || at >= plan.last()
         || !plan.actions.get(at)?.is_empty()
-        || plan.edges.get(at..)?.iter().any(|&e| special(e))
     {
         return None;
     }
@@ -1930,7 +2039,6 @@ fn resume_after_aside<P: TrafficPolicy>(
     let own = reads.reports.node[i];
     let none = std::collections::HashSet::new();
     let (stalls, transit) = avoid_set(&none, closed, own);
-    let special = |e| writes.lifts.is_ride(e) || writes.doors.is_guarded(e);
     let mut nodes = vec![start];
     let mut edges = Vec::new();
     let mut actions = vec![Vec::new()];
@@ -1940,8 +2048,17 @@ fn resume_after_aside<P: TrafficPolicy>(
         None => Arrival::Free,
     };
     for (target, acts) in &aside.rest {
-        let blocked = blocked_for_target(&stalls, &transit, *target);
-        let Some(path) = plan_path(graph, &mover, arrival, here, *target, &blocked, special) else {
+        // (as a first route: through doors, and straight to lifts)
+        let Some(path) = route_through_waiting_avoiding(
+            graph,
+            &mover,
+            writes.lifts.route_rides(),
+            arrival,
+            here,
+            *target,
+            &stalls,
+            &transit,
+        ) else {
             return;
         };
         for e in path {
@@ -2147,10 +2264,13 @@ mod tests {
 
     /// [`aside_from_a`] while another robot holds the nodes `held`.
     fn aside_from_a_held(g: &Graph, held: &[&str]) -> Option<String> {
+        aside_from_a_with(g, held, &DoorDesk::new(&[]))
+    }
+
+    fn aside_from_a_with(g: &Graph, held: &[&str], doors: &DoorDesk) -> Option<String> {
         let held: Vec<NodeIdx> = held.iter().filter_map(|id| g.node_idx(id)).collect();
         let routing = TypeRouting::new(g, Kinematics::Differential, "ACME", "X1", &[]);
         let lifts = LiftDesk::new(g, &[]);
-        let doors = DoorDesk::new(&[]);
         let none = std::collections::HashSet::new();
         let (stepped, _) = step_aside(
             g,
@@ -2159,13 +2279,35 @@ mod tests {
             &none,
             &|n| held.contains(&n),
             &lifts,
-            &doors,
+            doors,
             &routing.mover(),
             0,
             &route_abdf(g),
             0,
         )?;
         Some(g.nodes[*stepped.nodes.last()?].id.clone())
+    }
+
+    #[test]
+    fn a_waiting_robot_is_led_to_the_lay_by_and_on_to_the_entrance() {
+        // E stands for the lay-by, D for the lift entrance
+        let g = graph(true, false);
+        let node = |id: &str| g.node_idx(id).unwrap();
+        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
+        let lifts = LiftDesk::new(&g, &[]);
+        let none = std::collections::HashSet::new();
+        let led = |plan: &Plan| {
+            let mover = routing.mover();
+            via_lay_by(&g, &none, &none, &lifts, &mover, plan, 0, node("E"), 2)
+        };
+        let through = led(&route_abdf(&g)).unwrap();
+        assert_eq!(through.nodes, ["A", "E", "D", "F"].map(node));
+        assert_eq!(through.edges.len(), 3);
+        assert_eq!(through.actions.len(), 4);
+        // a job stop at B comes first, and there is no way from B to E
+        let mut stops_at_b = route_abdf(&g);
+        stops_at_b.actions[1].push(crate::order_builder::PlanAction::new(DROP));
+        assert_eq!(led(&stops_at_b), None);
     }
 
     #[test]
@@ -2179,6 +2321,35 @@ mod tests {
     fn a_robot_steps_aside_to_a_node_off_its_route() {
         // B is nearer in the search, but the route passes it
         assert_eq!(aside_from_a(&graph(true, false)).as_deref(), Some("E"));
+    }
+
+    #[test]
+    fn a_robot_steps_aside_though_a_door_is_further_along_its_route() {
+        let g = graph(true, false);
+        let [d, f] = ["D", "F"].map(|id| g.node_idx(id).unwrap());
+        let edge = g
+            .edges
+            .iter()
+            .position(|e| e.start == d && e.end == f)
+            .unwrap();
+        let doors = DoorDesk::new(&[crate::doors::Door {
+            id: "door".into(),
+            edges: vec![edge],
+        }]);
+        assert_eq!(aside_from_a_with(&g, &[], &doors).as_deref(), Some("E"));
+    }
+
+    #[test]
+    fn a_second_step_aside_keeps_what_the_job_has_still_to_do() {
+        let step = |back, target| Aside {
+            back,
+            rest: vec![(target, Vec::new())],
+        };
+        let first = step_after(step(0, 3), None);
+        let again = step_after(step(4, 1), Some(&first));
+        assert_eq!(again.back, 4);
+        assert_eq!(again.rest.len(), 1);
+        assert_eq!(again.rest[0].0, 3, "the job's target, not the first step's");
     }
 
     #[test]
