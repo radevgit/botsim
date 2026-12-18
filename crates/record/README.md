@@ -81,8 +81,14 @@ Walls and racks are not in LIF. They come from a separate file
 ]}
 ```
 
-`kind`: `wall`, `rack`, `shelf`, `station`, `other`; `shape`: `polygon` or
+`kind`: `wall`, `rack`, `shelf`, `station`, `other`, `image`; `shape`: `polygon` or
 `polyline`. Coordinates are metres on the map `mapId`.
+
+`image` is a picture on the floor, such as a floor plan: `"image": "plan.png"` names a PNG
+file (relative to the geometry file). It is stretched over the box of the shape's vertices,
+drawn under everything else, and stored in the recording. It is for looks only: a wall that
+is only in the picture stops no robot. A viewer made before it cannot read such a
+recording.
 
 A shape can carry a name for the viewer and the movie exporter: `label` (the text,
 written over the middle of the shape's box), `label_angle` (degrees counter-clockwise,

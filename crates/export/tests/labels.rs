@@ -37,6 +37,7 @@ fn floor(label: Option<(&str, Option<f64>, Option<f64>)>) -> LayoutLine {
             label: label.map(|l| l.0.to_string()),
             label_angle: label.and_then(|l| l.1),
             label_size: label.and_then(|l| l.2),
+            image: None,
         }],
         robots: vec![],
         areas: Vec::new(),
@@ -105,7 +106,11 @@ fn a_turned_label_reads_upwards_and_a_bigger_one_is_bigger() {
         return;
     }
     let without = picture(&floor(None));
-    let flat = changed(&without, &picture(&floor(Some(("Rack 12", None, Some(2.0)))))).unwrap();
+    let flat = changed(
+        &without,
+        &picture(&floor(Some(("Rack 12", None, Some(2.0))))),
+    )
+    .unwrap();
     let up = changed(
         &without,
         &picture(&floor(Some(("Rack 12", Some(90.0), Some(2.0))))),

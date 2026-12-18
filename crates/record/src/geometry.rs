@@ -13,10 +13,17 @@
 //! ```
 //!
 //! Shapes are drawn in file order, later ones on top.
+//!
+//! A shape of kind `image` is a picture on the floor, such as a floor plan: its `image`
+//! names a PNG file (relative to the geometry file), stretched over the box of its
+//! vertices and drawn under all other shapes. [`GeometryFile::load`] reads the file and
+//! puts its content (base64) in `image`, so a recording carries the picture itself.
 
 use std::fmt;
 use std::path::Path;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 
 /// The version of the geometry file format.
@@ -31,6 +38,8 @@ pub enum GeometryKind {
     Shelf,
     Station,
     Other,
+    /// A picture on the floor (see the module documentation).
+    Image,
 }
 
 /// Closed and filled, or an open line.
@@ -81,6 +90,10 @@ pub struct GeometryShape {
     /// is [`DEFAULT_LABEL_SIZE`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_size: Option<f64>,
+    /// For the kind `image` only: the PNG file, relative to the geometry file (after
+    /// [`GeometryFile::load`], its content in base64).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 /// The height of a label's text in metres when the shape gives none.
@@ -113,6 +126,9 @@ pub struct StaticShape {
     /// See [`GeometryShape::label_size`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_size: Option<f64>,
+    /// The PNG of a shape of kind `image`, in base64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,6 +157,10 @@ pub enum GeometryError {
     BadLabel {
         shape: String,
     },
+    /// An `image` shape without `image`, or `image` on another kind.
+    BadImage {
+        shape: String,
+    },
     /// The shape is on a map that the layout does not have.
     UnknownMap {
         shape: String,
@@ -167,6 +187,10 @@ impl fmt::Display for GeometryError {
                 f,
                 "geometry {shape}: label_angle must be a finite number of degrees and label_size a finite number of metres above 0"
             ),
+            GeometryError::BadImage { shape } => write!(
+                f,
+                "geometry {shape}: a shape of kind `image` needs `image`, and no other kind has it"
+            ),
             GeometryError::UnknownMap { shape, map_id } => {
                 write!(f, "geometry {shape}: the layout has no map '{map_id}'")
             }
@@ -190,7 +214,21 @@ impl GeometryFile {
             path: path.display().to_string(),
             message: e.to_string(),
         })?;
-        GeometryFile::from_json_str(&text)
+        let mut file = GeometryFile::from_json_str(&text)?;
+        let folder = path.parent().unwrap_or(Path::new(""));
+        for image in file.shapes.iter_mut().filter_map(|s| s.image.as_mut()) {
+            let source = folder.join(&*image);
+            let bad = |message: String| GeometryError::Read {
+                path: source.display().to_string(),
+                message,
+            };
+            let bytes = std::fs::read(&source).map_err(|e| bad(e.to_string()))?;
+            if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                return Err(bad("not a PNG file".to_string()));
+            }
+            *image = STANDARD.encode(bytes);
+        }
+        Ok(file)
     }
 
     /// Version, vertex counts and finite coordinates. (Whether the maps exist is
@@ -223,6 +261,9 @@ impl GeometryFile {
             if !(angle_ok && size_ok) {
                 return Err(GeometryError::BadLabel { shape: name });
             }
+            if (s.kind == GeometryKind::Image) != s.image.is_some() {
+                return Err(GeometryError::BadImage { shape: name });
+            }
         }
         Ok(())
     }
@@ -249,6 +290,7 @@ impl GeometryFile {
                     label: s.label.clone(),
                     label_angle: s.label_angle,
                     label_size: s.label_size,
+                    image: s.image.clone(),
                 })
             })
             .collect()

@@ -1,0 +1,28 @@
+# Clinic
+
+Two floors of a clinic: delivery robots carry goods between nurse stations, treatment rooms
+and waiting areas, through sliding doors and by two lifts. In the viewer, the floor menu
+shows one floor or both side by side.
+
+    cargo run --release -p botsim -- --record clinic.jsonl \
+        --geometry scenarios/clinic/clinic.geometry.json scenarios/clinic/clinic.toml
+    cargo run --release -p botsim-viewer -- clinic.jsonl
+
+The walls, doors, lanes, places, furniture and people are from floors L1 and L2 of the `clinic` map
+of [Open-RMF's demos](https://github.com/open-rmf/rmf_demos) (Apache License 2.0), converted
+to botsim's files. Furniture and people are drawn for looks only: only the walls and doors
+stop the robots. The objects outside the building are left out. The job rate and the door,
+lift and pick/drop times are assumed.
+
+The robot's speed, acceleration and turning speed are those of the demo's delivery robot
+(`rmf_demos/config/clinic/deliveryRobot_config.yaml`), and its 0.85 m square body fits
+inside that robot's circle of 0.6 m radius. Deceleration, height and load are assumed.
+
+The outlines of the furniture and people are traced from above from the 3D models of the
+owner OpenRobotics on [Gazebo Fuel](https://app.gazebosim.org/fuel/models), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0 1.0: Toilet, CoffeeTable,
+DeskChair, OfficeChairGrey, PotatoChipChair, NurseTable, MainTable, Table, MetalCabinet,
+MonitorAndKeyboard, CGMVanguard, SurgicalTrolleyMed, IVStand, LitterBin, MopCart2,
+VendingMachine, NurseDesk, Nurse, Scrubs, OpScrubs, FemaleVisitor, FemaleVisitorSit, MaleVisitorSit,
+MaleVisitorOnPhone, VisitorKidSit, PatientFSit, PatientWheelChair, ElderLadyPatient and
+ElderMalePatient.

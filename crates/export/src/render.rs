@@ -1,11 +1,19 @@
 //! Drawing one frame: geometry, track graph and robots of one floor.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use botsim_record::{
     AreaNodeRecord, AreaPolygonRecord, AreaRecord, DEFAULT_LABEL_SIZE, EdgePath, EdgeRecord,
     GeometryKind, LayoutLine, Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine,
     StaticShape, StatusRecord,
 };
-use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{
+    FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
+    Stroke, Transform,
+};
 
 use crate::clock::{Clock, Digital, NoFont, Plate, digital_in_image, overlaps};
 use crate::depth::{self, Shadows};
@@ -627,6 +635,7 @@ fn floor(
 ) -> Option<Pixmap> {
     let mut pixmap = Pixmap::new(view.width, view.height)?;
     pixmap.fill(color(palette::BACKGROUND));
+    draw_images(&mut pixmap, layout, view, map);
     if deep {
         draw_deep_geometry(&mut pixmap, layout, view, map);
     } else {
@@ -639,6 +648,63 @@ fn floor(
         draw_labels(&mut pixmap, layout, view, map, font);
     }
     Some(pixmap)
+}
+
+/// How many decoded pictures are kept (see [`decoded`]).
+const PICTURES_KEPT: usize = 8;
+
+thread_local! {
+    /// The pictures decoded last, each with the text it was decoded from.
+    static PICTURES: RefCell<Vec<(String, Rc<Pixmap>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The picture in `text` (a PNG, base64). It is decoded once and kept: the viewer makes a
+/// new renderer at every step of a zoom, and decoding a large plan takes much longer than
+/// drawing the rest of the floor. `None` if it cannot be decoded.
+fn decoded(text: &str) -> Option<Rc<Pixmap>> {
+    PICTURES.with_borrow_mut(|kept| {
+        if let Some((_, picture)) = kept.iter().find(|(from, _)| from.as_str() == text) {
+            return Some(picture.clone());
+        }
+        let bytes = STANDARD.decode(text).ok()?;
+        let picture = Rc::new(Pixmap::decode_png(&bytes).ok()?);
+        if kept.len() >= PICTURES_KEPT {
+            kept.remove(0);
+        }
+        kept.push((text.to_owned(), picture.clone()));
+        Some(picture)
+    })
+}
+
+/// The pictures on the floor (shapes of kind `image`), under everything else: each
+/// stretched over the box of its vertices. One that cannot be decoded is left out.
+fn draw_images(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
+    for shape in layout.geometry.iter().filter(|s| s.map == map) {
+        let Some(picture) = shape.image.as_deref().and_then(decoded) else {
+            continue;
+        };
+        let start = (f64::INFINITY, f64::NEG_INFINITY);
+        let end = (f64::NEG_INFINITY, f64::INFINITY);
+        // the top left and the bottom right corner (y is up in the world)
+        let (top_left, bottom_right) = shape.vertices.iter().fold((start, end), |(a, b), v| {
+            ((a.0.min(v.x), a.1.max(v.y)), (b.0.max(v.x), b.1.min(v.y)))
+        });
+        let (x0, y0) = view.to_px(top_left.0, top_left.1);
+        let (x1, y1) = view.to_px(bottom_right.0, bottom_right.1);
+        let transform = Transform::from_row(
+            (x1 - x0) / picture.width() as f32,
+            0.0,
+            0.0,
+            (y1 - y0) / picture.height() as f32,
+            x0,
+            y0,
+        );
+        let paint = PixmapPaint {
+            quality: FilterQuality::Bilinear,
+            ..PixmapPaint::default()
+        };
+        pixmap.draw_pixmap(0, 0, (*picture).as_ref(), &paint, transform, None);
+    }
 }
 
 fn draw_geometry(pixmap: &mut Pixmap, layout: &LayoutLine, view: &View, map: usize) {
@@ -705,6 +771,10 @@ fn line_width(shape: &StaticShape) -> f64 {
 
 /// One shape of the geometry, flat.
 fn draw_shape(pixmap: &mut Pixmap, view: &View, shape: &StaticShape) {
+    // (drawn by `draw_images`)
+    if shape.kind == GeometryKind::Image {
+        return;
+    }
     let style = palette::kind(shape.kind);
     let points: Vec<(f64, f64)> = shape.vertices.iter().map(|v| (v.x, v.y)).collect();
     match shape.shape {

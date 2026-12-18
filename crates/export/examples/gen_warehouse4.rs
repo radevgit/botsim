@@ -2677,6 +2677,7 @@ impl Shapes {
             label: None,
             label_angle: None,
             label_size: None,
+            image: None,
         });
     }
 

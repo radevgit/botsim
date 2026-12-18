@@ -4,6 +4,9 @@
 //! drawing), made for the size of the window. Below it: play / pause, a slider to
 //! scrub through the run, and the speed.
 
+mod floors_view;
+mod overlays;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -20,8 +23,8 @@ use botsim_record::{
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, band_heights, busiest_edges,
     centre_on_node, chargers_total, describe, find_node, fleet_figures, group_table,
-    groups_from_json, most_waited_nodes, node_info, parse_clock, pick_node, pick_robot, point_at,
-    read_station_kinds, status_colour, status_series, usage_between,
+    groups_from_json, most_waited_nodes, node_info, parse_clock, point_at, read_station_kinds,
+    status_colour, status_series, usage_between,
 };
 use eframe::egui;
 
@@ -150,6 +153,10 @@ struct ViewerApp {
     recording: Recording,
     /// The floor that is shown (an index into the layout's maps).
     map: usize,
+    /// All floors are shown side by side instead of one (see `floors_view`).
+    all_floors: bool,
+    /// The pictures of the floors in that view (`None`: a floor with nothing to show).
+    tiles: Vec<Option<floors_view::Tile>>,
     playback: Playback,
     /// The renderer for the current view (window size, zoom, where).
     renderer: Option<(Renderer, View)>,
@@ -201,6 +208,8 @@ impl ViewerApp {
         let last = recording.snapshots.last().map_or(0.0, |s| s.time);
         let jobs_done = jobs_done_by_snapshot(&recording.snapshots);
         let chargers_total = chargers_total(&station_kinds);
+        // a layout with more than one floor opens with all of them
+        let all_floors = recording.layout.maps.len() > 1;
         ViewerApp {
             check,
             check_error: None,
@@ -228,6 +237,8 @@ impl ViewerApp {
                 .any(|s| s.robots.iter().any(|r| r.waiting.is_some())),
             recording,
             map: 0,
+            all_floors,
+            tiles: Vec::new(),
             playback: Playback::new(first, last),
             renderer: None,
             problem: None,
@@ -293,10 +304,16 @@ impl ViewerApp {
             return;
         };
         let (map, x, y) = (n.map, n.x, n.y);
+        // (another floor shown now: that floor, whole; with all floors shown the node is
+        // only ringed, the view stays)
+        if !self.all_floors && self.map != map {
+            self.show_floor(Some(map));
+        }
         self.selected_node = Some(node);
         self.jump_message = None;
-        self.map = map;
-        self.camera = centre_on_node(self.camera, x, y);
+        if !self.all_floors {
+            self.camera = centre_on_node(self.camera, x, y);
+        }
     }
 
     /// The renderer for this view; made again when the view changes.
@@ -620,6 +637,23 @@ impl eframe::App for ViewerApp {
                     self.camera = None;
                 }
                 ui.label(format!("{zoom:.1}×"));
+                // the floor picker, for a layout with more than one floor
+                if self.recording.layout.maps.len() > 1 {
+                    let shown = (!self.all_floors).then_some(self.map);
+                    let mut floor = shown;
+                    let maps = &self.recording.layout.maps;
+                    egui::ComboBox::from_id_salt("floor")
+                        .selected_text(floor.map_or("All floors", |m| maps[m].as_str()))
+                        .show_ui(ui, |ui| {
+                            for (m, name) in maps.iter().enumerate() {
+                                ui.selectable_value(&mut floor, Some(m), name);
+                            }
+                            ui.selectable_value(&mut floor, None, "All floors");
+                        });
+                    if floor != shown {
+                        self.show_floor(floor);
+                    }
+                }
                 // the jump box: a node id (N466, or just 466), then Enter centres the picture on it
                 ui.label("node");
                 let jump = ui.add(
@@ -1002,6 +1036,10 @@ impl eframe::App for ViewerApp {
 
         // the picture, for the size of what is left of the window
         egui::CentralPanel::default().show(ui, |ui| {
+            if self.all_floors {
+                self.all_floors_picture(ui, &snapshot, time);
+                return;
+            }
             let ppp = ui.ctx().pixels_per_point();
             let points = ui.available_size();
             let size = [
@@ -1075,189 +1113,12 @@ impl eframe::App for ViewerApp {
                 egui::Image::new(texture)
                     .fit_to_exact_size(points)
                     .paint_at(ui, rect);
-                // the heat map: only the roads, coloured by how long they were reserved (grey
-                // little, yellow, red most; the width goes with it), and a red disc at the nodes
-                // where robots waited (by how long)
-                if let (true, Some(u)) = (self.show_heat, &self.usage) {
-                    let painter = ui.painter_at(rect);
-                    painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(250, 250, 252));
-                    let layout = &self.recording.layout;
-                    let view = renderer.view();
-                    let at = |x: f64, y: f64| {
-                        let (px, py) = view.to_px(x, y);
-                        rect.min + egui::vec2(px, py) / ppp
-                    };
-                    let max = u.max_edge_share().max(1e-9);
-                    let mut order: Vec<usize> = (0..layout.edges.len()).collect();
-                    order.sort_by(|&a, &b| u.edge_share(a).total_cmp(&u.edge_share(b)));
-                    for e in order {
-                        let edge = &layout.edges[e];
-                        let (Some(a), Some(b)) =
-                            (layout.nodes.get(edge.start), layout.nodes.get(edge.end))
-                        else {
-                            continue;
-                        };
-                        if a.map != self.map {
-                            continue;
-                        }
-                        let t = (u.edge_share(e) / max).sqrt();
-                        let colour = heat_colour(t);
-                        let stroke = egui::Stroke::new(1.0 + 3.5 * t as f32, colour);
-                        let points: Vec<egui::Pos2> = match edge.paths.first() {
-                            Some(p) if p.points.len() >= 2 => {
-                                p.points.iter().map(|q| at(q[0], q[1])).collect()
-                            }
-                            _ => vec![at(a.x, a.y), at(b.x, b.y)],
-                        };
-                        painter.add(egui::Shape::line(points, stroke));
-                    }
-                    let wait_max = u.max_node_wait_share().max(1e-9);
-                    for (n, node) in layout.nodes.iter().enumerate() {
-                        let share = u.node_wait_share(n);
-                        if node.map != self.map || share <= 0.0 {
-                            continue;
-                        }
-                        let t = (share / wait_max).sqrt() as f32;
-                        painter.circle_filled(
-                            at(node.x, node.y),
-                            2.0 + 9.0 * t,
-                            egui::Color32::from_rgba_unmultiplied(200, 30, 30, 120),
-                        );
-                    }
-                }
-                // the nodes of this floor: a small dot each, the selected node ringed
-                {
-                    let painter = ui.painter_at(rect);
-                    let view = renderer.view();
-                    for (n, node) in self.recording.layout.nodes.iter().enumerate() {
-                        if node.map != self.map {
-                            continue;
-                        }
-                        let (px, py) = view.to_px(node.x, node.y);
-                        let at = rect.min + egui::vec2(px, py) / ppp;
-                        painter.circle_filled(
-                            at,
-                            1.5,
-                            egui::Color32::from_rgba_unmultiplied(60, 70, 90, 170),
-                        );
-                        if self.selected_node == Some(n) {
-                            painter.circle_stroke(
-                                at,
-                                6.0,
-                                egui::Stroke::new(2.0, egui::Color32::from_rgb(20, 20, 20)),
-                            );
-                        }
-                    }
-                }
-                // the layout check: a ring for each placed finding (red error, orange
-                // warning, blue info); the text shows when the pointer is near
-                {
-                    let painter = ui.painter_at(rect);
-                    let hover = response.hover_pos();
-                    let mut tip: Option<&Mark> = None;
-                    let click = if response.clicked() {
-                        response.interact_pointer_pos()
-                    } else {
-                        None
-                    };
-                    let mut clicked_finding: Option<usize> = None;
-                    if self.show_conflicts {
-                        let stroke = egui::Stroke::new(
-                            1.5,
-                            egui::Color32::from_rgba_unmultiplied(200, 40, 160, 160),
-                        );
-                        for c in self.conflicts.iter().filter(|c| c.map == self.map) {
-                            let (ax, ay) = renderer.view().to_px(c.from.0, c.from.1);
-                            let (bx, by) = renderer.view().to_px(c.to.0, c.to.1);
-                            painter.line_segment(
-                                [
-                                    rect.min + egui::vec2(ax, ay) / ppp,
-                                    rect.min + egui::vec2(bx, by) / ppp,
-                                ],
-                                stroke,
-                            );
-                        }
-                    }
-                    let shown = |l: Level| match l {
-                        Level::Error => self.show_levels[0],
-                        Level::Warning => self.show_levels[1],
-                        Level::Info => self.show_levels[2],
-                    };
-                    for m in self
-                        .marks
-                        .iter()
-                        .filter(|m| m.map == self.map && shown(m.level))
-                    {
-                        let (px, py) = renderer.view().to_px(m.x, m.y);
-                        let at = rect.min + egui::vec2(px, py) / ppp;
-                        let colour = match m.level {
-                            Level::Error => egui::Color32::from_rgb(220, 30, 30),
-                            Level::Warning => egui::Color32::from_rgb(240, 150, 0),
-                            Level::Info => egui::Color32::from_rgb(60, 120, 220),
-                        };
-                        // the selected finding's places are drawn bigger and thicker
-                        if self.selected_finding == Some(m.finding) {
-                            painter.circle_stroke(at, 10.0, egui::Stroke::new(4.0, colour));
-                        } else {
-                            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.0, colour));
-                        }
-                        if hover.is_some_and(|h| h.distance(at) < 9.0) {
-                            tip = Some(m);
-                        }
-                        if click.is_some_and(|c| c.distance(at) < 9.0) {
-                            clicked_finding = Some(m.finding);
-                        }
-                    }
-                    if let Some(m) = tip {
-                        response.clone().on_hover_text(&m.text);
-                    } else if let Some(text) = response
-                        .hover_pos()
-                        .and_then(|hp| {
-                            let pixel = (hp - rect.min) * ppp;
-                            pick_node(
-                                &self.recording.layout.nodes,
-                                self.map,
-                                renderer.view(),
-                                (pixel.x, pixel.y),
-                            )
-                        })
-                        .map(|n| node_tooltip(&self.recording.layout, &self.station_kinds, n))
-                    {
-                        response.clone().on_hover_text(text);
-                    }
-                    if click.is_some() {
-                        self.selected_finding = clicked_finding;
-                    }
-                }
-                // a click that misses every ring picks the robot under it; without one, the
-                // node under it; else nothing
-                if response.clicked()
-                    && self.selected_finding.is_none()
-                    && let Some(pos) = response.interact_pointer_pos()
-                {
-                    let pixel = (pos - rect.min) * ppp;
-                    let picked = pick_robot(
-                        &snapshot.robots,
-                        self.map,
-                        renderer.view(),
-                        (pixel.x, pixel.y),
-                    );
-                    match picked {
-                        Some(i) => {
-                            self.selected = Some(snapshot.robots[i].id.clone());
-                            self.selected_node = None;
-                        }
-                        None => {
-                            self.selected = None;
-                            self.selected_node = pick_node(
-                                &self.recording.layout.nodes,
-                                self.map,
-                                renderer.view(),
-                                (pixel.x, pixel.y),
-                            );
-                        }
-                    }
-                }
+                let picture = overlays::Picture {
+                    map: self.map,
+                    view: *renderer.view(),
+                    rect,
+                };
+                self.overlays(ui, &response, &picture, &snapshot);
             }
         });
     }

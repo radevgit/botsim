@@ -1,6 +1,7 @@
 //! The botsim replay viewer: the parts that need no window.
 
 mod fleet;
+mod grid;
 mod info;
 mod jams;
 mod lif;
@@ -11,6 +12,7 @@ mod time;
 mod usage;
 
 pub use fleet::{CHARGE_LOW, FleetFigures, chargers_total, fleet_figures};
+pub use grid::floor_grid;
 pub use info::{RobotInfo, describe};
 pub use jams::{
     ALL_STATUSES, N_STATUSES, StatusPoint, band_heights, point_at, status_colour, status_series,

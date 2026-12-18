@@ -36,6 +36,7 @@ fn hall() -> LayoutLine {
             label: None,
             label_angle: None,
             label_size: None,
+            image: None,
         }],
         robots: vec![],
         areas: Vec::new(),

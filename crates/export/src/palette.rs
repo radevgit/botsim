@@ -100,6 +100,11 @@ pub fn kind(k: GeometryKind) -> KindStyle {
             fill: Some([0xE2, 0xE2, 0xE2]),
             line: [0xA0, 0xA0, 0xA0],
         },
+        // a picture is drawn as it is
+        GeometryKind::Image => KindStyle {
+            fill: None,
+            line: [0xA0, 0xA0, 0xA0],
+        },
     }
 }
 

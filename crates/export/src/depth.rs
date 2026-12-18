@@ -34,7 +34,7 @@ pub(crate) fn height(kind: GeometryKind) -> Option<f64> {
         GeometryKind::Wall => Some(0.25),
         GeometryKind::Rack => Some(0.2),
         GeometryKind::Shelf => Some(0.15),
-        GeometryKind::Station | GeometryKind::Other => None,
+        GeometryKind::Station | GeometryKind::Other | GeometryKind::Image => None,
     }
 }
 

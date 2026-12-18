@@ -1,8 +1,8 @@
-# One floor of a clinic: delivery robots carry goods between nurse stations,
-# treatment rooms and waiting areas, through sliding doors. See README.md.
+# Two floors of a clinic: delivery robots carry goods between nurse stations,
+# treatment rooms and waiting areas, through sliding doors and by lift. See README.md.
 # Run it from the repository root:
 #   cargo run --release -p botsim -- scenarios/clinic/clinic.toml
-# ASSUMED values: the robot, the job rate, the door and pick/drop times.
+# ASSUMED values: the job rate, the door, lift and pick/drop times.
 name = "clinic"
 seed = 1
 duration = 3600.0
@@ -16,7 +16,7 @@ claim_horizon = 3
 manufacturer = "ACME"
 serial_prefix = "C"
 factsheet = "delivery_robot.factsheet.json"
-start_nodes = ["V390", "V431", "V407", "V425"]
+start_nodes = ["L1_V390", "L1_V431", "L2_V328", "L2_V329"]
 action_time = 1.0
 
 [robot.action_times]
@@ -25,76 +25,124 @@ drop = 10.0
 
 [jobs]
 rate_per_hour = 60.0
-nodes = ["V384", "V392", "V395", "V398", "V400", "V403", "V407", "V409", "V411", "V418", "V422", "V424", "V425", "V428", "V429", "V445"]
+nodes = ["L1_V384", "L1_V392", "L1_V395", "L1_V398", "L1_V400", "L1_V403", "L1_V407", "L1_V409", "L1_V411", "L1_V418", "L1_V422", "L1_V424", "L1_V425", "L1_V428", "L1_V429", "L1_V445", "L2_V294", "L2_V297", "L2_V299", "L2_V302", "L2_V304", "L2_V313", "L2_V319", "L2_V321", "L2_V323", "L2_V331"]
+
+[[lift]]
+id = "lift_1"
+floors = ["L1", "L2"]
+stops = [{ node = "L1_V370" }, { node = "L2_V281" }]
+travel_seconds_per_floor = 10.0
+door_open_seconds = 3.0
+door_close_seconds = 3.0
+
+[[lift]]
+id = "lift_25"
+floors = ["L1", "L2"]
+stops = [{ node = "L1_V363" }, { node = "L2_V280" }]
+travel_seconds_per_floor = 10.0
+door_open_seconds = 3.0
+door_close_seconds = 3.0
 
 [[door]]
-id = "door-0"
-edges = ["V387-V388", "V388-V387"]
+id = "L1-door-0"
+edges = ["L1_V387-L1_V388", "L1_V388-L1_V387"]
 passage_width = 3.52
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-26"
-edges = ["V414-V415", "V415-V414"]
+id = "L1-door-26"
+edges = ["L1_V414-L1_V415", "L1_V415-L1_V414"]
 passage_width = 1.65
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-28"
-edges = ["V384-V393", "V393-V384"]
+id = "L1-door-28"
+edges = ["L1_V384-L1_V393", "L1_V393-L1_V384"]
 passage_width = 1.43
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-29"
-edges = ["V391-V392", "V392-V391"]
+id = "L1-door-29"
+edges = ["L1_V391-L1_V392", "L1_V392-L1_V391"]
 passage_width = 1.59
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-35"
-edges = ["V407-V448", "V448-V407"]
+id = "L1-door-35"
+edges = ["L1_V407-L1_V448", "L1_V448-L1_V407"]
 passage_width = 1.26
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-36"
-edges = ["V408-V409", "V409-V408"]
+id = "L1-door-36"
+edges = ["L1_V408-L1_V409", "L1_V409-L1_V408"]
 passage_width = 1.37
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-39"
-edges = ["V410-V411", "V411-V410"]
+id = "L1-door-39"
+edges = ["L1_V410-L1_V411", "L1_V411-L1_V410"]
 passage_width = 1.57
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-74"
-edges = ["V396-V397", "V397-V396"]
+id = "L1-door-74"
+edges = ["L1_V396-L1_V397", "L1_V397-L1_V396"]
 passage_width = 2.1
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0
 
 [[door]]
-id = "door-75"
-edges = ["V401-V402", "V402-V401"]
+id = "L1-door-75"
+edges = ["L1_V401-L1_V402", "L1_V402-L1_V401"]
 passage_width = 2.57
+open_seconds = 4.0
+close_seconds = 4.0
+hold_seconds = 20.0
+
+[[door]]
+id = "L2-door-0"
+edges = ["L2_V305-L2_V306", "L2_V306-L2_V305"]
+passage_width = 3.52
+open_seconds = 4.0
+close_seconds = 4.0
+hold_seconds = 20.0
+
+[[door]]
+id = "L2-door-26"
+edges = ["L2_V308-L2_V309", "L2_V309-L2_V308"]
+passage_width = 1.65
+open_seconds = 4.0
+close_seconds = 4.0
+hold_seconds = 20.0
+
+[[door]]
+id = "L2-door-54"
+edges = ["L2_V295-L2_V296", "L2_V296-L2_V295"]
+passage_width = 2.0
+open_seconds = 4.0
+close_seconds = 4.0
+hold_seconds = 20.0
+
+[[door]]
+id = "L2-door-55"
+edges = ["L2_V292-L2_V293", "L2_V293-L2_V292"]
+passage_width = 1.88
 open_seconds = 4.0
 close_seconds = 4.0
 hold_seconds = 20.0

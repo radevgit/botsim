@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64 = "0.23.1"
 botsim-model = { path = "../model" }
 botsim-sim = { path = "../sim" }
 serde = { version = "1.0.228", features = ["derive"] }

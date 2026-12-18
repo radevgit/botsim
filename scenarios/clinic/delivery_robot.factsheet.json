@@ -1,11 +1,11 @@
 {
     "headerId": 1,
-    "timestamp": "2026-11-22T10:00:00.000Z",
+    "timestamp": "2026-12-18T10:00:00.000Z",
     "version": "3.0.1",
     "manufacturer": "ACME",
     "serialNumber": "C-001",
     "typeSpecification": {
-        "seriesName": "C5",
+        "seriesName": "DR",
         "mobileRobotKinematics": "DIFFERENTIAL",
         "mobileRobotClass": "CARRIER",
         "maximumLoadMass": 100.0,
@@ -14,14 +14,14 @@
     },
     "physicalParameters": {
         "minimumSpeed": 0.1,
-        "maximumSpeed": 1.8,
-        "maximumAngularSpeed": 2.0,
-        "maximumAcceleration": 0.8,
-        "maximumDeceleration": 1.2,
+        "maximumSpeed": 0.7,
+        "maximumAngularSpeed": 0.6,
+        "maximumAcceleration": 0.75,
+        "maximumDeceleration": 0.75,
         "minimumHeight": 0.2,
         "maximumHeight": 0.3,
-        "width": 0.5,
-        "length": 0.5
+        "width": 0.85,
+        "length": 0.85
     },
     "protocolLimits": {
         "maximumStringLengths": {},

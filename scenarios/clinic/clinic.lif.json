@@ -14,10 +14,10 @@
      "layoutVersion": "1",
      "nodes": [
       {
-       "nodeId": "V363",
+       "nodeId": "L1_V363",
        "mapId": "L1",
        "nodePosition": {
-        "x": 4.728,
+        "x": 4.756,
         "y": 8.247
        },
        "mobileRobotTypeNodeProperties": [
@@ -25,17 +25,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V370",
+       "nodeId": "L1_V370",
        "mapId": "L1",
        "nodePosition": {
-        "x": 40.265,
+        "x": 40.293,
         "y": 44.511
        },
        "mobileRobotTypeNodeProperties": [
@@ -43,17 +43,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V384",
+       "nodeId": "L1_V384",
        "mapId": "L1",
        "nodePosition": {
-        "x": 7.289,
+        "x": 7.317,
         "y": 38.334
        },
        "mobileRobotTypeNodeProperties": [
@@ -61,17 +61,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V386",
+       "nodeId": "L1_V386",
        "mapId": "L1",
        "nodePosition": {
-        "x": 6.8,
+        "x": 6.828,
         "y": 10.467
        },
        "mobileRobotTypeNodeProperties": [
@@ -79,17 +79,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V387",
+       "nodeId": "L1_V387",
        "mapId": "L1",
        "nodePosition": {
-        "x": 14.093,
+        "x": 14.121,
         "y": 8.837
        },
        "mobileRobotTypeNodeProperties": [
@@ -97,17 +97,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V388",
+       "nodeId": "L1_V388",
        "mapId": "L1",
        "nodePosition": {
-        "x": 14.081,
+        "x": 14.109,
         "y": 11.619
        },
        "mobileRobotTypeNodeProperties": [
@@ -115,17 +115,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V389",
+       "nodeId": "L1_V389",
        "mapId": "L1",
        "nodePosition": {
-        "x": 10.65,
+        "x": 10.678,
         "y": 18.156
        },
        "mobileRobotTypeNodeProperties": [
@@ -133,17 +133,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V390",
+       "nodeId": "L1_V390",
        "mapId": "L1",
        "nodePosition": {
-        "x": 5.197,
+        "x": 5.225,
         "y": 20.207
        },
        "mobileRobotTypeNodeProperties": [
@@ -151,17 +151,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V391",
+       "nodeId": "L1_V391",
        "mapId": "L1",
        "nodePosition": {
-        "x": 10.4,
+        "x": 10.428,
         "y": 25.176
        },
        "mobileRobotTypeNodeProperties": [
@@ -169,17 +169,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V392",
+       "nodeId": "L1_V392",
        "mapId": "L1",
        "nodePosition": {
-        "x": 7.413,
+        "x": 7.441,
         "y": 25.085
        },
        "mobileRobotTypeNodeProperties": [
@@ -187,17 +187,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V393",
+       "nodeId": "L1_V393",
        "mapId": "L1",
        "nodePosition": {
-        "x": 10.429,
+        "x": 10.457,
         "y": 38.427
        },
        "mobileRobotTypeNodeProperties": [
@@ -205,17 +205,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V394",
+       "nodeId": "L1_V394",
        "mapId": "L1",
        "nodePosition": {
-        "x": 12.731,
+        "x": 12.759,
         "y": 40.313
        },
        "mobileRobotTypeNodeProperties": [
@@ -223,17 +223,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V395",
+       "nodeId": "L1_V395",
        "mapId": "L1",
        "nodePosition": {
-        "x": 12.433,
+        "x": 12.461,
         "y": 41.655
        },
        "mobileRobotTypeNodeProperties": [
@@ -241,17 +241,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V396",
+       "nodeId": "L1_V396",
        "mapId": "L1",
        "nodePosition": {
-        "x": 18.646,
+        "x": 18.673,
         "y": 40.345
        },
        "mobileRobotTypeNodeProperties": [
@@ -259,17 +259,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V397",
+       "nodeId": "L1_V397",
        "mapId": "L1",
        "nodePosition": {
-        "x": 18.672,
+        "x": 18.7,
         "y": 37.138
        },
        "mobileRobotTypeNodeProperties": [
@@ -277,17 +277,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V398",
+       "nodeId": "L1_V398",
        "mapId": "L1",
        "nodePosition": {
-        "x": 18.714,
+        "x": 18.742,
         "y": 32.315
        },
        "mobileRobotTypeNodeProperties": [
@@ -295,17 +295,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V399",
+       "nodeId": "L1_V399",
        "mapId": "L1",
        "nodePosition": {
-        "x": 34.038,
+        "x": 34.065,
         "y": 40.43
        },
        "mobileRobotTypeNodeProperties": [
@@ -313,17 +313,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V400",
+       "nodeId": "L1_V400",
        "mapId": "L1",
        "nodePosition": {
-        "x": 34.06,
+        "x": 34.087,
         "y": 41.908
        },
        "mobileRobotTypeNodeProperties": [
@@ -331,17 +331,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V401",
+       "nodeId": "L1_V401",
        "mapId": "L1",
        "nodePosition": {
-        "x": 38.225,
+        "x": 38.252,
         "y": 40.452
        },
        "mobileRobotTypeNodeProperties": [
@@ -349,17 +349,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V402",
+       "nodeId": "L1_V402",
        "mapId": "L1",
        "nodePosition": {
-        "x": 38.118,
+        "x": 38.146,
         "y": 36.328
        },
        "mobileRobotTypeNodeProperties": [
@@ -367,17 +367,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V403",
+       "nodeId": "L1_V403",
        "mapId": "L1",
        "nodePosition": {
-        "x": 38.095,
+        "x": 38.123,
         "y": 31.726
        },
        "mobileRobotTypeNodeProperties": [
@@ -385,17 +385,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V404",
+       "nodeId": "L1_V404",
        "mapId": "L1",
        "nodePosition": {
-        "x": 40.235,
+        "x": 40.263,
         "y": 41.495
        },
        "mobileRobotTypeNodeProperties": [
@@ -403,17 +403,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V405",
+       "nodeId": "L1_V405",
        "mapId": "L1",
        "nodePosition": {
-        "x": 40.246,
+        "x": 40.273,
         "y": 40.464
        },
        "mobileRobotTypeNodeProperties": [
@@ -421,17 +421,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V406",
+       "nodeId": "L1_V406",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.054,
+        "x": 46.081,
         "y": 40.495
        },
        "mobileRobotTypeNodeProperties": [
@@ -439,17 +439,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V407",
+       "nodeId": "L1_V407",
        "mapId": "L1",
        "nodePosition": {
-        "x": 49.502,
+        "x": 49.529,
         "y": 38.491
        },
        "mobileRobotTypeNodeProperties": [
@@ -457,17 +457,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V408",
+       "nodeId": "L1_V408",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.063,
+        "x": 46.091,
         "y": 32.113
        },
        "mobileRobotTypeNodeProperties": [
@@ -475,17 +475,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V409",
+       "nodeId": "L1_V409",
        "mapId": "L1",
        "nodePosition": {
-        "x": 48.739,
+        "x": 48.767,
         "y": 32.152
        },
        "mobileRobotTypeNodeProperties": [
@@ -493,17 +493,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V410",
+       "nodeId": "L1_V410",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.205,
+        "x": 46.232,
         "y": 20.865
        },
        "mobileRobotTypeNodeProperties": [
@@ -511,17 +511,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V411",
+       "nodeId": "L1_V411",
        "mapId": "L1",
        "nodePosition": {
-        "x": 48.255,
+        "x": 48.282,
         "y": 20.876
        },
        "mobileRobotTypeNodeProperties": [
@@ -529,17 +529,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V412",
+       "nodeId": "L1_V412",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.269,
+        "x": 46.296,
         "y": 14.768
        },
        "mobileRobotTypeNodeProperties": [
@@ -547,17 +547,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V413",
+       "nodeId": "L1_V413",
        "mapId": "L1",
        "nodePosition": {
-        "x": 39.13,
+        "x": 39.158,
         "y": 10.381
        },
        "mobileRobotTypeNodeProperties": [
@@ -565,17 +565,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V414",
+       "nodeId": "L1_V414",
        "mapId": "L1",
        "nodePosition": {
-        "x": 36.236,
+        "x": 36.264,
         "y": 8.602
        },
        "mobileRobotTypeNodeProperties": [
@@ -583,17 +583,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V415",
+       "nodeId": "L1_V415",
        "mapId": "L1",
        "nodePosition": {
-        "x": 32.507,
+        "x": 32.535,
         "y": 8.59
        },
        "mobileRobotTypeNodeProperties": [
@@ -601,17 +601,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V416",
+       "nodeId": "L1_V416",
        "mapId": "L1",
        "nodePosition": {
-        "x": 30.167,
+        "x": 30.195,
         "y": 40.408
        },
        "mobileRobotTypeNodeProperties": [
@@ -619,17 +619,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V417",
+       "nodeId": "L1_V417",
        "mapId": "L1",
        "nodePosition": {
-        "x": 30.012,
+        "x": 30.039,
         "y": 18.329
        },
        "mobileRobotTypeNodeProperties": [
@@ -637,17 +637,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V418",
+       "nodeId": "L1_V418",
        "mapId": "L1",
        "nodePosition": {
-        "x": 28.119,
+        "x": 28.146,
         "y": 18.303
        },
        "mobileRobotTypeNodeProperties": [
@@ -655,17 +655,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V419",
+       "nodeId": "L1_V419",
        "mapId": "L1",
        "nodePosition": {
-        "x": 33.782,
+        "x": 33.81,
         "y": 12.379
        },
        "mobileRobotTypeNodeProperties": [
@@ -673,17 +673,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V420",
+       "nodeId": "L1_V420",
        "mapId": "L1",
        "nodePosition": {
-        "x": 37.375,
+        "x": 37.403,
         "y": 9.302
        },
        "mobileRobotTypeNodeProperties": [
@@ -691,17 +691,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V421",
+       "nodeId": "L1_V421",
        "mapId": "L1",
        "nodePosition": {
-        "x": 30.132,
+        "x": 30.159,
         "y": 34.624
        },
        "mobileRobotTypeNodeProperties": [
@@ -709,17 +709,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V422",
+       "nodeId": "L1_V422",
        "mapId": "L1",
        "nodePosition": {
-        "x": 28.18,
+        "x": 28.208,
         "y": 34.632
        },
        "mobileRobotTypeNodeProperties": [
@@ -727,17 +727,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V423",
+       "nodeId": "L1_V423",
        "mapId": "L1",
        "nodePosition": {
-        "x": 30.083,
+        "x": 30.111,
         "y": 28.065
        },
        "mobileRobotTypeNodeProperties": [
@@ -745,17 +745,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V424",
+       "nodeId": "L1_V424",
        "mapId": "L1",
        "nodePosition": {
-        "x": 28.247,
+        "x": 28.274,
         "y": 28.056
        },
        "mobileRobotTypeNodeProperties": [
@@ -763,17 +763,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V425",
+       "nodeId": "L1_V425",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.991,
+        "x": 47.019,
         "y": 8.351
        },
        "mobileRobotTypeNodeProperties": [
@@ -781,17 +781,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V426",
+       "nodeId": "L1_V426",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.991,
+        "x": 47.019,
         "y": 12.672
        },
        "mobileRobotTypeNodeProperties": [
@@ -799,17 +799,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V427",
+       "nodeId": "L1_V427",
        "mapId": "L1",
        "nodePosition": {
-        "x": 46.237,
+        "x": 46.265,
         "y": 17.451
        },
        "mobileRobotTypeNodeProperties": [
@@ -817,17 +817,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V428",
+       "nodeId": "L1_V428",
        "mapId": "L1",
        "nodePosition": {
-        "x": 48.094,
+        "x": 48.121,
         "y": 17.372
        },
        "mobileRobotTypeNodeProperties": [
@@ -835,17 +835,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V429",
+       "nodeId": "L1_V429",
        "mapId": "L1",
        "nodePosition": {
-        "x": 9.906,
+        "x": 9.934,
         "y": 14.676
        },
        "mobileRobotTypeNodeProperties": [
@@ -853,17 +853,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V430",
+       "nodeId": "L1_V430",
        "mapId": "L1",
        "nodePosition": {
-        "x": 12.234,
+        "x": 12.261,
         "y": 15.139
        },
        "mobileRobotTypeNodeProperties": [
@@ -871,17 +871,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V431",
+       "nodeId": "L1_V431",
        "mapId": "L1",
        "nodePosition": {
-        "x": 10.023,
+        "x": 10.05,
         "y": 13.394
        },
        "mobileRobotTypeNodeProperties": [
@@ -889,17 +889,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V432",
+       "nodeId": "L1_V432",
        "mapId": "L1",
        "nodePosition": {
-        "x": 12.901,
+        "x": 12.928,
         "y": 13.869
        },
        "mobileRobotTypeNodeProperties": [
@@ -907,17 +907,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V433",
+       "nodeId": "L1_V433",
        "mapId": "L1",
        "nodePosition": {
-        "x": 10.502,
+        "x": 10.53,
         "y": 20.216
        },
        "mobileRobotTypeNodeProperties": [
@@ -925,17 +925,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V444",
+       "nodeId": "L1_V444",
        "mapId": "L1",
        "nodePosition": {
-        "x": 28.137,
+        "x": 28.164,
         "y": 40.397
        },
        "mobileRobotTypeNodeProperties": [
@@ -943,17 +943,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V445",
+       "nodeId": "L1_V445",
        "mapId": "L1",
        "nodePosition": {
-        "x": 28.163,
+        "x": 28.19,
         "y": 38.003
        },
        "mobileRobotTypeNodeProperties": [
@@ -961,17 +961,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V447",
+       "nodeId": "L1_V447",
        "mapId": "L1",
        "nodePosition": {
-        "x": 8.383,
+        "x": 8.411,
         "y": 8.901
        },
        "mobileRobotTypeNodeProperties": [
@@ -979,17 +979,17 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
        ]
       },
       {
-       "nodeId": "V448",
+       "nodeId": "L1_V448",
        "mapId": "L1",
        "nodePosition": {
-        "x": 45.99,
+        "x": 46.018,
         "y": 38.284
        },
        "mobileRobotTypeNodeProperties": [
@@ -997,7 +997,7 @@
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ]
         }
@@ -1006,15 +1006,15 @@
      ],
      "edges": [
       {
-       "edgeId": "V363-V386",
-       "startNodeId": "V363",
-       "endNodeId": "V386",
+       "edgeId": "L1_V363-L1_V386",
+       "startNodeId": "L1_V363",
+       "endNodeId": "L1_V386",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1025,15 +1025,15 @@
        ]
       },
       {
-       "edgeId": "V386-V363",
-       "startNodeId": "V386",
-       "endNodeId": "V363",
+       "edgeId": "L1_V386-L1_V363",
+       "startNodeId": "L1_V386",
+       "endNodeId": "L1_V363",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1044,15 +1044,15 @@
        ]
       },
       {
-       "edgeId": "V370-V404",
-       "startNodeId": "V370",
-       "endNodeId": "V404",
+       "edgeId": "L1_V370-L1_V404",
+       "startNodeId": "L1_V370",
+       "endNodeId": "L1_V404",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1063,15 +1063,15 @@
        ]
       },
       {
-       "edgeId": "V404-V370",
-       "startNodeId": "V404",
-       "endNodeId": "V370",
+       "edgeId": "L1_V404-L1_V370",
+       "startNodeId": "L1_V404",
+       "endNodeId": "L1_V370",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1082,15 +1082,15 @@
        ]
       },
       {
-       "edgeId": "V384-V393",
-       "startNodeId": "V384",
-       "endNodeId": "V393",
+       "edgeId": "L1_V384-L1_V393",
+       "startNodeId": "L1_V384",
+       "endNodeId": "L1_V393",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1101,15 +1101,15 @@
        ]
       },
       {
-       "edgeId": "V393-V384",
-       "startNodeId": "V393",
-       "endNodeId": "V384",
+       "edgeId": "L1_V393-L1_V384",
+       "startNodeId": "L1_V393",
+       "endNodeId": "L1_V384",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1120,15 +1120,15 @@
        ]
       },
       {
-       "edgeId": "V386-V447",
-       "startNodeId": "V386",
-       "endNodeId": "V447",
+       "edgeId": "L1_V386-L1_V447",
+       "startNodeId": "L1_V386",
+       "endNodeId": "L1_V447",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1139,15 +1139,15 @@
        ]
       },
       {
-       "edgeId": "V447-V386",
-       "startNodeId": "V447",
-       "endNodeId": "V386",
+       "edgeId": "L1_V447-L1_V386",
+       "startNodeId": "L1_V447",
+       "endNodeId": "L1_V386",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1158,15 +1158,15 @@
        ]
       },
       {
-       "edgeId": "V387-V388",
-       "startNodeId": "V387",
-       "endNodeId": "V388",
+       "edgeId": "L1_V387-L1_V388",
+       "startNodeId": "L1_V387",
+       "endNodeId": "L1_V388",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1177,15 +1177,15 @@
        ]
       },
       {
-       "edgeId": "V388-V387",
-       "startNodeId": "V388",
-       "endNodeId": "V387",
+       "edgeId": "L1_V388-L1_V387",
+       "startNodeId": "L1_V388",
+       "endNodeId": "L1_V387",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1196,15 +1196,15 @@
        ]
       },
       {
-       "edgeId": "V387-V415",
-       "startNodeId": "V387",
-       "endNodeId": "V415",
+       "edgeId": "L1_V387-L1_V415",
+       "startNodeId": "L1_V387",
+       "endNodeId": "L1_V415",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1215,15 +1215,15 @@
        ]
       },
       {
-       "edgeId": "V415-V387",
-       "startNodeId": "V415",
-       "endNodeId": "V387",
+       "edgeId": "L1_V415-L1_V387",
+       "startNodeId": "L1_V415",
+       "endNodeId": "L1_V387",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1234,15 +1234,15 @@
        ]
       },
       {
-       "edgeId": "V387-V447",
-       "startNodeId": "V387",
-       "endNodeId": "V447",
+       "edgeId": "L1_V387-L1_V447",
+       "startNodeId": "L1_V387",
+       "endNodeId": "L1_V447",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1253,15 +1253,15 @@
        ]
       },
       {
-       "edgeId": "V447-V387",
-       "startNodeId": "V447",
-       "endNodeId": "V387",
+       "edgeId": "L1_V447-L1_V387",
+       "startNodeId": "L1_V447",
+       "endNodeId": "L1_V387",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1272,15 +1272,15 @@
        ]
       },
       {
-       "edgeId": "V388-V432",
-       "startNodeId": "V388",
-       "endNodeId": "V432",
+       "edgeId": "L1_V388-L1_V432",
+       "startNodeId": "L1_V388",
+       "endNodeId": "L1_V432",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1291,15 +1291,15 @@
        ]
       },
       {
-       "edgeId": "V432-V388",
-       "startNodeId": "V432",
-       "endNodeId": "V388",
+       "edgeId": "L1_V432-L1_V388",
+       "startNodeId": "L1_V432",
+       "endNodeId": "L1_V388",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1310,15 +1310,15 @@
        ]
       },
       {
-       "edgeId": "V389-V430",
-       "startNodeId": "V389",
-       "endNodeId": "V430",
+       "edgeId": "L1_V389-L1_V430",
+       "startNodeId": "L1_V389",
+       "endNodeId": "L1_V430",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1329,15 +1329,15 @@
        ]
       },
       {
-       "edgeId": "V430-V389",
-       "startNodeId": "V430",
-       "endNodeId": "V389",
+       "edgeId": "L1_V430-L1_V389",
+       "startNodeId": "L1_V430",
+       "endNodeId": "L1_V389",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1348,15 +1348,15 @@
        ]
       },
       {
-       "edgeId": "V389-V433",
-       "startNodeId": "V389",
-       "endNodeId": "V433",
+       "edgeId": "L1_V389-L1_V433",
+       "startNodeId": "L1_V389",
+       "endNodeId": "L1_V433",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1367,15 +1367,15 @@
        ]
       },
       {
-       "edgeId": "V433-V389",
-       "startNodeId": "V433",
-       "endNodeId": "V389",
+       "edgeId": "L1_V433-L1_V389",
+       "startNodeId": "L1_V433",
+       "endNodeId": "L1_V389",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1386,15 +1386,15 @@
        ]
       },
       {
-       "edgeId": "V390-V433",
-       "startNodeId": "V390",
-       "endNodeId": "V433",
+       "edgeId": "L1_V390-L1_V433",
+       "startNodeId": "L1_V390",
+       "endNodeId": "L1_V433",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1405,15 +1405,15 @@
        ]
       },
       {
-       "edgeId": "V433-V390",
-       "startNodeId": "V433",
-       "endNodeId": "V390",
+       "edgeId": "L1_V433-L1_V390",
+       "startNodeId": "L1_V433",
+       "endNodeId": "L1_V390",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1424,15 +1424,15 @@
        ]
       },
       {
-       "edgeId": "V391-V392",
-       "startNodeId": "V391",
-       "endNodeId": "V392",
+       "edgeId": "L1_V391-L1_V392",
+       "startNodeId": "L1_V391",
+       "endNodeId": "L1_V392",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1443,15 +1443,15 @@
        ]
       },
       {
-       "edgeId": "V392-V391",
-       "startNodeId": "V392",
-       "endNodeId": "V391",
+       "edgeId": "L1_V392-L1_V391",
+       "startNodeId": "L1_V392",
+       "endNodeId": "L1_V391",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1462,15 +1462,15 @@
        ]
       },
       {
-       "edgeId": "V391-V393",
-       "startNodeId": "V391",
-       "endNodeId": "V393",
+       "edgeId": "L1_V391-L1_V393",
+       "startNodeId": "L1_V391",
+       "endNodeId": "L1_V393",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1481,15 +1481,15 @@
        ]
       },
       {
-       "edgeId": "V393-V391",
-       "startNodeId": "V393",
-       "endNodeId": "V391",
+       "edgeId": "L1_V393-L1_V391",
+       "startNodeId": "L1_V393",
+       "endNodeId": "L1_V391",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1500,15 +1500,15 @@
        ]
       },
       {
-       "edgeId": "V391-V433",
-       "startNodeId": "V391",
-       "endNodeId": "V433",
+       "edgeId": "L1_V391-L1_V433",
+       "startNodeId": "L1_V391",
+       "endNodeId": "L1_V433",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1519,15 +1519,15 @@
        ]
       },
       {
-       "edgeId": "V433-V391",
-       "startNodeId": "V433",
-       "endNodeId": "V391",
+       "edgeId": "L1_V433-L1_V391",
+       "startNodeId": "L1_V433",
+       "endNodeId": "L1_V391",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1538,15 +1538,15 @@
        ]
       },
       {
-       "edgeId": "V393-V394",
-       "startNodeId": "V393",
-       "endNodeId": "V394",
+       "edgeId": "L1_V393-L1_V394",
+       "startNodeId": "L1_V393",
+       "endNodeId": "L1_V394",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1557,15 +1557,15 @@
        ]
       },
       {
-       "edgeId": "V394-V393",
-       "startNodeId": "V394",
-       "endNodeId": "V393",
+       "edgeId": "L1_V394-L1_V393",
+       "startNodeId": "L1_V394",
+       "endNodeId": "L1_V393",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1576,15 +1576,15 @@
        ]
       },
       {
-       "edgeId": "V394-V395",
-       "startNodeId": "V394",
-       "endNodeId": "V395",
+       "edgeId": "L1_V394-L1_V395",
+       "startNodeId": "L1_V394",
+       "endNodeId": "L1_V395",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1595,15 +1595,15 @@
        ]
       },
       {
-       "edgeId": "V395-V394",
-       "startNodeId": "V395",
-       "endNodeId": "V394",
+       "edgeId": "L1_V395-L1_V394",
+       "startNodeId": "L1_V395",
+       "endNodeId": "L1_V394",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1614,15 +1614,15 @@
        ]
       },
       {
-       "edgeId": "V394-V396",
-       "startNodeId": "V394",
-       "endNodeId": "V396",
+       "edgeId": "L1_V394-L1_V396",
+       "startNodeId": "L1_V394",
+       "endNodeId": "L1_V396",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1633,15 +1633,15 @@
        ]
       },
       {
-       "edgeId": "V396-V394",
-       "startNodeId": "V396",
-       "endNodeId": "V394",
+       "edgeId": "L1_V396-L1_V394",
+       "startNodeId": "L1_V396",
+       "endNodeId": "L1_V394",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1652,15 +1652,15 @@
        ]
       },
       {
-       "edgeId": "V396-V397",
-       "startNodeId": "V396",
-       "endNodeId": "V397",
+       "edgeId": "L1_V396-L1_V397",
+       "startNodeId": "L1_V396",
+       "endNodeId": "L1_V397",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1671,15 +1671,15 @@
        ]
       },
       {
-       "edgeId": "V397-V396",
-       "startNodeId": "V397",
-       "endNodeId": "V396",
+       "edgeId": "L1_V397-L1_V396",
+       "startNodeId": "L1_V397",
+       "endNodeId": "L1_V396",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1690,15 +1690,15 @@
        ]
       },
       {
-       "edgeId": "V396-V444",
-       "startNodeId": "V396",
-       "endNodeId": "V444",
+       "edgeId": "L1_V396-L1_V444",
+       "startNodeId": "L1_V396",
+       "endNodeId": "L1_V444",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1709,15 +1709,15 @@
        ]
       },
       {
-       "edgeId": "V444-V396",
-       "startNodeId": "V444",
-       "endNodeId": "V396",
+       "edgeId": "L1_V444-L1_V396",
+       "startNodeId": "L1_V444",
+       "endNodeId": "L1_V396",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1728,15 +1728,15 @@
        ]
       },
       {
-       "edgeId": "V397-V398",
-       "startNodeId": "V397",
-       "endNodeId": "V398",
+       "edgeId": "L1_V397-L1_V398",
+       "startNodeId": "L1_V397",
+       "endNodeId": "L1_V398",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1747,15 +1747,15 @@
        ]
       },
       {
-       "edgeId": "V398-V397",
-       "startNodeId": "V398",
-       "endNodeId": "V397",
+       "edgeId": "L1_V398-L1_V397",
+       "startNodeId": "L1_V398",
+       "endNodeId": "L1_V397",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1766,15 +1766,15 @@
        ]
       },
       {
-       "edgeId": "V399-V400",
-       "startNodeId": "V399",
-       "endNodeId": "V400",
+       "edgeId": "L1_V399-L1_V400",
+       "startNodeId": "L1_V399",
+       "endNodeId": "L1_V400",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1785,15 +1785,15 @@
        ]
       },
       {
-       "edgeId": "V400-V399",
-       "startNodeId": "V400",
-       "endNodeId": "V399",
+       "edgeId": "L1_V400-L1_V399",
+       "startNodeId": "L1_V400",
+       "endNodeId": "L1_V399",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1804,15 +1804,15 @@
        ]
       },
       {
-       "edgeId": "V399-V401",
-       "startNodeId": "V399",
-       "endNodeId": "V401",
+       "edgeId": "L1_V399-L1_V401",
+       "startNodeId": "L1_V399",
+       "endNodeId": "L1_V401",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1823,15 +1823,15 @@
        ]
       },
       {
-       "edgeId": "V401-V399",
-       "startNodeId": "V401",
-       "endNodeId": "V399",
+       "edgeId": "L1_V401-L1_V399",
+       "startNodeId": "L1_V401",
+       "endNodeId": "L1_V399",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1842,15 +1842,15 @@
        ]
       },
       {
-       "edgeId": "V399-V416",
-       "startNodeId": "V399",
-       "endNodeId": "V416",
+       "edgeId": "L1_V399-L1_V416",
+       "startNodeId": "L1_V399",
+       "endNodeId": "L1_V416",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1861,15 +1861,15 @@
        ]
       },
       {
-       "edgeId": "V416-V399",
-       "startNodeId": "V416",
-       "endNodeId": "V399",
+       "edgeId": "L1_V416-L1_V399",
+       "startNodeId": "L1_V416",
+       "endNodeId": "L1_V399",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1880,15 +1880,15 @@
        ]
       },
       {
-       "edgeId": "V401-V402",
-       "startNodeId": "V401",
-       "endNodeId": "V402",
+       "edgeId": "L1_V401-L1_V402",
+       "startNodeId": "L1_V401",
+       "endNodeId": "L1_V402",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1899,15 +1899,15 @@
        ]
       },
       {
-       "edgeId": "V402-V401",
-       "startNodeId": "V402",
-       "endNodeId": "V401",
+       "edgeId": "L1_V402-L1_V401",
+       "startNodeId": "L1_V402",
+       "endNodeId": "L1_V401",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1918,15 +1918,15 @@
        ]
       },
       {
-       "edgeId": "V401-V405",
-       "startNodeId": "V401",
-       "endNodeId": "V405",
+       "edgeId": "L1_V401-L1_V405",
+       "startNodeId": "L1_V401",
+       "endNodeId": "L1_V405",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1937,15 +1937,15 @@
        ]
       },
       {
-       "edgeId": "V405-V401",
-       "startNodeId": "V405",
-       "endNodeId": "V401",
+       "edgeId": "L1_V405-L1_V401",
+       "startNodeId": "L1_V405",
+       "endNodeId": "L1_V401",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1956,15 +1956,15 @@
        ]
       },
       {
-       "edgeId": "V402-V403",
-       "startNodeId": "V402",
-       "endNodeId": "V403",
+       "edgeId": "L1_V402-L1_V403",
+       "startNodeId": "L1_V402",
+       "endNodeId": "L1_V403",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1975,15 +1975,15 @@
        ]
       },
       {
-       "edgeId": "V403-V402",
-       "startNodeId": "V403",
-       "endNodeId": "V402",
+       "edgeId": "L1_V403-L1_V402",
+       "startNodeId": "L1_V403",
+       "endNodeId": "L1_V402",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -1994,15 +1994,15 @@
        ]
       },
       {
-       "edgeId": "V404-V405",
-       "startNodeId": "V404",
-       "endNodeId": "V405",
+       "edgeId": "L1_V404-L1_V405",
+       "startNodeId": "L1_V404",
+       "endNodeId": "L1_V405",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2013,15 +2013,15 @@
        ]
       },
       {
-       "edgeId": "V405-V404",
-       "startNodeId": "V405",
-       "endNodeId": "V404",
+       "edgeId": "L1_V405-L1_V404",
+       "startNodeId": "L1_V405",
+       "endNodeId": "L1_V404",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2032,15 +2032,15 @@
        ]
       },
       {
-       "edgeId": "V405-V406",
-       "startNodeId": "V405",
-       "endNodeId": "V406",
+       "edgeId": "L1_V405-L1_V406",
+       "startNodeId": "L1_V405",
+       "endNodeId": "L1_V406",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2051,15 +2051,15 @@
        ]
       },
       {
-       "edgeId": "V406-V405",
-       "startNodeId": "V406",
-       "endNodeId": "V405",
+       "edgeId": "L1_V406-L1_V405",
+       "startNodeId": "L1_V406",
+       "endNodeId": "L1_V405",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2070,15 +2070,15 @@
        ]
       },
       {
-       "edgeId": "V406-V448",
-       "startNodeId": "V406",
-       "endNodeId": "V448",
+       "edgeId": "L1_V406-L1_V448",
+       "startNodeId": "L1_V406",
+       "endNodeId": "L1_V448",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2089,15 +2089,15 @@
        ]
       },
       {
-       "edgeId": "V448-V406",
-       "startNodeId": "V448",
-       "endNodeId": "V406",
+       "edgeId": "L1_V448-L1_V406",
+       "startNodeId": "L1_V448",
+       "endNodeId": "L1_V406",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2108,15 +2108,15 @@
        ]
       },
       {
-       "edgeId": "V407-V448",
-       "startNodeId": "V407",
-       "endNodeId": "V448",
+       "edgeId": "L1_V407-L1_V448",
+       "startNodeId": "L1_V407",
+       "endNodeId": "L1_V448",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2127,15 +2127,15 @@
        ]
       },
       {
-       "edgeId": "V448-V407",
-       "startNodeId": "V448",
-       "endNodeId": "V407",
+       "edgeId": "L1_V448-L1_V407",
+       "startNodeId": "L1_V448",
+       "endNodeId": "L1_V407",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2146,15 +2146,15 @@
        ]
       },
       {
-       "edgeId": "V408-V409",
-       "startNodeId": "V408",
-       "endNodeId": "V409",
+       "edgeId": "L1_V408-L1_V409",
+       "startNodeId": "L1_V408",
+       "endNodeId": "L1_V409",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2165,15 +2165,15 @@
        ]
       },
       {
-       "edgeId": "V409-V408",
-       "startNodeId": "V409",
-       "endNodeId": "V408",
+       "edgeId": "L1_V409-L1_V408",
+       "startNodeId": "L1_V409",
+       "endNodeId": "L1_V408",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2184,15 +2184,15 @@
        ]
       },
       {
-       "edgeId": "V408-V410",
-       "startNodeId": "V408",
-       "endNodeId": "V410",
+       "edgeId": "L1_V408-L1_V410",
+       "startNodeId": "L1_V408",
+       "endNodeId": "L1_V410",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2203,15 +2203,15 @@
        ]
       },
       {
-       "edgeId": "V410-V408",
-       "startNodeId": "V410",
-       "endNodeId": "V408",
+       "edgeId": "L1_V410-L1_V408",
+       "startNodeId": "L1_V410",
+       "endNodeId": "L1_V408",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2222,15 +2222,15 @@
        ]
       },
       {
-       "edgeId": "V408-V448",
-       "startNodeId": "V408",
-       "endNodeId": "V448",
+       "edgeId": "L1_V408-L1_V448",
+       "startNodeId": "L1_V408",
+       "endNodeId": "L1_V448",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2241,15 +2241,15 @@
        ]
       },
       {
-       "edgeId": "V448-V408",
-       "startNodeId": "V448",
-       "endNodeId": "V408",
+       "edgeId": "L1_V448-L1_V408",
+       "startNodeId": "L1_V448",
+       "endNodeId": "L1_V408",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2260,15 +2260,15 @@
        ]
       },
       {
-       "edgeId": "V410-V411",
-       "startNodeId": "V410",
-       "endNodeId": "V411",
+       "edgeId": "L1_V410-L1_V411",
+       "startNodeId": "L1_V410",
+       "endNodeId": "L1_V411",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2279,15 +2279,15 @@
        ]
       },
       {
-       "edgeId": "V411-V410",
-       "startNodeId": "V411",
-       "endNodeId": "V410",
+       "edgeId": "L1_V411-L1_V410",
+       "startNodeId": "L1_V411",
+       "endNodeId": "L1_V410",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2298,15 +2298,15 @@
        ]
       },
       {
-       "edgeId": "V410-V427",
-       "startNodeId": "V410",
-       "endNodeId": "V427",
+       "edgeId": "L1_V410-L1_V427",
+       "startNodeId": "L1_V410",
+       "endNodeId": "L1_V427",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2317,15 +2317,15 @@
        ]
       },
       {
-       "edgeId": "V427-V410",
-       "startNodeId": "V427",
-       "endNodeId": "V410",
+       "edgeId": "L1_V427-L1_V410",
+       "startNodeId": "L1_V427",
+       "endNodeId": "L1_V410",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2336,15 +2336,15 @@
        ]
       },
       {
-       "edgeId": "V412-V413",
-       "startNodeId": "V412",
-       "endNodeId": "V413",
+       "edgeId": "L1_V412-L1_V413",
+       "startNodeId": "L1_V412",
+       "endNodeId": "L1_V413",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2355,15 +2355,15 @@
        ]
       },
       {
-       "edgeId": "V413-V412",
-       "startNodeId": "V413",
-       "endNodeId": "V412",
+       "edgeId": "L1_V413-L1_V412",
+       "startNodeId": "L1_V413",
+       "endNodeId": "L1_V412",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2374,15 +2374,15 @@
        ]
       },
       {
-       "edgeId": "V412-V426",
-       "startNodeId": "V412",
-       "endNodeId": "V426",
+       "edgeId": "L1_V412-L1_V426",
+       "startNodeId": "L1_V412",
+       "endNodeId": "L1_V426",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2393,15 +2393,15 @@
        ]
       },
       {
-       "edgeId": "V426-V412",
-       "startNodeId": "V426",
-       "endNodeId": "V412",
+       "edgeId": "L1_V426-L1_V412",
+       "startNodeId": "L1_V426",
+       "endNodeId": "L1_V412",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2412,15 +2412,15 @@
        ]
       },
       {
-       "edgeId": "V412-V427",
-       "startNodeId": "V412",
-       "endNodeId": "V427",
+       "edgeId": "L1_V412-L1_V427",
+       "startNodeId": "L1_V412",
+       "endNodeId": "L1_V427",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2431,15 +2431,15 @@
        ]
       },
       {
-       "edgeId": "V427-V412",
-       "startNodeId": "V427",
-       "endNodeId": "V412",
+       "edgeId": "L1_V427-L1_V412",
+       "startNodeId": "L1_V427",
+       "endNodeId": "L1_V412",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2450,15 +2450,15 @@
        ]
       },
       {
-       "edgeId": "V413-V420",
-       "startNodeId": "V413",
-       "endNodeId": "V420",
+       "edgeId": "L1_V413-L1_V420",
+       "startNodeId": "L1_V413",
+       "endNodeId": "L1_V420",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2469,15 +2469,15 @@
        ]
       },
       {
-       "edgeId": "V420-V413",
-       "startNodeId": "V420",
-       "endNodeId": "V413",
+       "edgeId": "L1_V420-L1_V413",
+       "startNodeId": "L1_V420",
+       "endNodeId": "L1_V413",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2488,15 +2488,15 @@
        ]
       },
       {
-       "edgeId": "V414-V415",
-       "startNodeId": "V414",
-       "endNodeId": "V415",
+       "edgeId": "L1_V414-L1_V415",
+       "startNodeId": "L1_V414",
+       "endNodeId": "L1_V415",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2507,15 +2507,15 @@
        ]
       },
       {
-       "edgeId": "V415-V414",
-       "startNodeId": "V415",
-       "endNodeId": "V414",
+       "edgeId": "L1_V415-L1_V414",
+       "startNodeId": "L1_V415",
+       "endNodeId": "L1_V414",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2526,15 +2526,15 @@
        ]
       },
       {
-       "edgeId": "V414-V420",
-       "startNodeId": "V414",
-       "endNodeId": "V420",
+       "edgeId": "L1_V414-L1_V420",
+       "startNodeId": "L1_V414",
+       "endNodeId": "L1_V420",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2545,15 +2545,15 @@
        ]
       },
       {
-       "edgeId": "V420-V414",
-       "startNodeId": "V420",
-       "endNodeId": "V414",
+       "edgeId": "L1_V420-L1_V414",
+       "startNodeId": "L1_V420",
+       "endNodeId": "L1_V414",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2564,15 +2564,15 @@
        ]
       },
       {
-       "edgeId": "V416-V421",
-       "startNodeId": "V416",
-       "endNodeId": "V421",
+       "edgeId": "L1_V416-L1_V421",
+       "startNodeId": "L1_V416",
+       "endNodeId": "L1_V421",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2583,15 +2583,15 @@
        ]
       },
       {
-       "edgeId": "V421-V416",
-       "startNodeId": "V421",
-       "endNodeId": "V416",
+       "edgeId": "L1_V421-L1_V416",
+       "startNodeId": "L1_V421",
+       "endNodeId": "L1_V416",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2602,15 +2602,15 @@
        ]
       },
       {
-       "edgeId": "V416-V444",
-       "startNodeId": "V416",
-       "endNodeId": "V444",
+       "edgeId": "L1_V416-L1_V444",
+       "startNodeId": "L1_V416",
+       "endNodeId": "L1_V444",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2621,15 +2621,15 @@
        ]
       },
       {
-       "edgeId": "V444-V416",
-       "startNodeId": "V444",
-       "endNodeId": "V416",
+       "edgeId": "L1_V444-L1_V416",
+       "startNodeId": "L1_V444",
+       "endNodeId": "L1_V416",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2640,15 +2640,15 @@
        ]
       },
       {
-       "edgeId": "V417-V418",
-       "startNodeId": "V417",
-       "endNodeId": "V418",
+       "edgeId": "L1_V417-L1_V418",
+       "startNodeId": "L1_V417",
+       "endNodeId": "L1_V418",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2659,15 +2659,15 @@
        ]
       },
       {
-       "edgeId": "V418-V417",
-       "startNodeId": "V418",
-       "endNodeId": "V417",
+       "edgeId": "L1_V418-L1_V417",
+       "startNodeId": "L1_V418",
+       "endNodeId": "L1_V417",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2678,15 +2678,15 @@
        ]
       },
       {
-       "edgeId": "V417-V419",
-       "startNodeId": "V417",
-       "endNodeId": "V419",
+       "edgeId": "L1_V417-L1_V419",
+       "startNodeId": "L1_V417",
+       "endNodeId": "L1_V419",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2697,15 +2697,15 @@
        ]
       },
       {
-       "edgeId": "V419-V417",
-       "startNodeId": "V419",
-       "endNodeId": "V417",
+       "edgeId": "L1_V419-L1_V417",
+       "startNodeId": "L1_V419",
+       "endNodeId": "L1_V417",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2716,15 +2716,15 @@
        ]
       },
       {
-       "edgeId": "V417-V423",
-       "startNodeId": "V417",
-       "endNodeId": "V423",
+       "edgeId": "L1_V417-L1_V423",
+       "startNodeId": "L1_V417",
+       "endNodeId": "L1_V423",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2735,15 +2735,15 @@
        ]
       },
       {
-       "edgeId": "V423-V417",
-       "startNodeId": "V423",
-       "endNodeId": "V417",
+       "edgeId": "L1_V423-L1_V417",
+       "startNodeId": "L1_V423",
+       "endNodeId": "L1_V417",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2754,15 +2754,15 @@
        ]
       },
       {
-       "edgeId": "V419-V420",
-       "startNodeId": "V419",
-       "endNodeId": "V420",
+       "edgeId": "L1_V419-L1_V420",
+       "startNodeId": "L1_V419",
+       "endNodeId": "L1_V420",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2773,15 +2773,15 @@
        ]
       },
       {
-       "edgeId": "V420-V419",
-       "startNodeId": "V420",
-       "endNodeId": "V419",
+       "edgeId": "L1_V420-L1_V419",
+       "startNodeId": "L1_V420",
+       "endNodeId": "L1_V419",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2792,15 +2792,15 @@
        ]
       },
       {
-       "edgeId": "V421-V422",
-       "startNodeId": "V421",
-       "endNodeId": "V422",
+       "edgeId": "L1_V421-L1_V422",
+       "startNodeId": "L1_V421",
+       "endNodeId": "L1_V422",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2811,15 +2811,15 @@
        ]
       },
       {
-       "edgeId": "V422-V421",
-       "startNodeId": "V422",
-       "endNodeId": "V421",
+       "edgeId": "L1_V422-L1_V421",
+       "startNodeId": "L1_V422",
+       "endNodeId": "L1_V421",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2830,15 +2830,15 @@
        ]
       },
       {
-       "edgeId": "V421-V423",
-       "startNodeId": "V421",
-       "endNodeId": "V423",
+       "edgeId": "L1_V421-L1_V423",
+       "startNodeId": "L1_V421",
+       "endNodeId": "L1_V423",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2849,15 +2849,15 @@
        ]
       },
       {
-       "edgeId": "V423-V421",
-       "startNodeId": "V423",
-       "endNodeId": "V421",
+       "edgeId": "L1_V423-L1_V421",
+       "startNodeId": "L1_V423",
+       "endNodeId": "L1_V421",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2868,15 +2868,15 @@
        ]
       },
       {
-       "edgeId": "V423-V424",
-       "startNodeId": "V423",
-       "endNodeId": "V424",
+       "edgeId": "L1_V423-L1_V424",
+       "startNodeId": "L1_V423",
+       "endNodeId": "L1_V424",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2887,15 +2887,15 @@
        ]
       },
       {
-       "edgeId": "V424-V423",
-       "startNodeId": "V424",
-       "endNodeId": "V423",
+       "edgeId": "L1_V424-L1_V423",
+       "startNodeId": "L1_V424",
+       "endNodeId": "L1_V423",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2906,15 +2906,15 @@
        ]
       },
       {
-       "edgeId": "V425-V426",
-       "startNodeId": "V425",
-       "endNodeId": "V426",
+       "edgeId": "L1_V425-L1_V426",
+       "startNodeId": "L1_V425",
+       "endNodeId": "L1_V426",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2925,15 +2925,15 @@
        ]
       },
       {
-       "edgeId": "V426-V425",
-       "startNodeId": "V426",
-       "endNodeId": "V425",
+       "edgeId": "L1_V426-L1_V425",
+       "startNodeId": "L1_V426",
+       "endNodeId": "L1_V425",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2944,15 +2944,15 @@
        ]
       },
       {
-       "edgeId": "V427-V428",
-       "startNodeId": "V427",
-       "endNodeId": "V428",
+       "edgeId": "L1_V427-L1_V428",
+       "startNodeId": "L1_V427",
+       "endNodeId": "L1_V428",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2963,15 +2963,15 @@
        ]
       },
       {
-       "edgeId": "V428-V427",
-       "startNodeId": "V428",
-       "endNodeId": "V427",
+       "edgeId": "L1_V428-L1_V427",
+       "startNodeId": "L1_V428",
+       "endNodeId": "L1_V427",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -2982,15 +2982,15 @@
        ]
       },
       {
-       "edgeId": "V429-V430",
-       "startNodeId": "V429",
-       "endNodeId": "V430",
+       "edgeId": "L1_V429-L1_V430",
+       "startNodeId": "L1_V429",
+       "endNodeId": "L1_V430",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3001,15 +3001,15 @@
        ]
       },
       {
-       "edgeId": "V430-V429",
-       "startNodeId": "V430",
-       "endNodeId": "V429",
+       "edgeId": "L1_V430-L1_V429",
+       "startNodeId": "L1_V430",
+       "endNodeId": "L1_V429",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3020,15 +3020,15 @@
        ]
       },
       {
-       "edgeId": "V430-V432",
-       "startNodeId": "V430",
-       "endNodeId": "V432",
+       "edgeId": "L1_V430-L1_V432",
+       "startNodeId": "L1_V430",
+       "endNodeId": "L1_V432",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3039,15 +3039,15 @@
        ]
       },
       {
-       "edgeId": "V432-V430",
-       "startNodeId": "V432",
-       "endNodeId": "V430",
+       "edgeId": "L1_V432-L1_V430",
+       "startNodeId": "L1_V432",
+       "endNodeId": "L1_V430",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3058,15 +3058,15 @@
        ]
       },
       {
-       "edgeId": "V431-V432",
-       "startNodeId": "V431",
-       "endNodeId": "V432",
+       "edgeId": "L1_V431-L1_V432",
+       "startNodeId": "L1_V431",
+       "endNodeId": "L1_V432",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3077,15 +3077,15 @@
        ]
       },
       {
-       "edgeId": "V432-V431",
-       "startNodeId": "V432",
-       "endNodeId": "V431",
+       "edgeId": "L1_V432-L1_V431",
+       "startNodeId": "L1_V432",
+       "endNodeId": "L1_V431",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3096,15 +3096,15 @@
        ]
       },
       {
-       "edgeId": "V444-V445",
-       "startNodeId": "V444",
-       "endNodeId": "V445",
+       "edgeId": "L1_V444-L1_V445",
+       "startNodeId": "L1_V444",
+       "endNodeId": "L1_V445",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3115,15 +3115,53 @@
        ]
       },
       {
-       "edgeId": "V445-V444",
-       "startNodeId": "V445",
-       "endNodeId": "V444",
+       "edgeId": "L1_V445-L1_V444",
+       "startNodeId": "L1_V445",
+       "endNodeId": "L1_V444",
        "mobileRobotTypeEdgeProperties": [
         {
          "mobileRobotTypes": [
           {
            "manufacturer": "ACME",
-           "seriesName": "C5"
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L1_V370-L2_V281",
+       "startNodeId": "L1_V370",
+       "endNodeId": "L2_V281",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L1_V363-L2_V280",
+       "startNodeId": "L1_V363",
+       "endNodeId": "L2_V280",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
           }
          ],
          "orientationType": "TANGENTIAL",
@@ -3140,10 +3178,10 @@
        "stationName": "L1_left_treatment_1",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V384"
+        "L1_V384"
        ],
        "stationPosition": {
-        "x": 7.289,
+        "x": 7.317,
         "y": 38.334
        }
       },
@@ -3152,10 +3190,10 @@
        "stationName": "L1_sub_waiting_area_1",
        "stationType": "parking",
        "interactionNodeIds": [
-        "V390"
+        "L1_V390"
        ],
        "stationPosition": {
-        "x": 5.197,
+        "x": 5.225,
         "y": 20.207
        }
       },
@@ -3164,10 +3202,10 @@
        "stationName": "L1_left_negative_air_pressure",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V392"
+        "L1_V392"
        ],
        "stationPosition": {
-        "x": 7.413,
+        "x": 7.441,
         "y": 25.085
        }
       },
@@ -3176,10 +3214,10 @@
        "stationName": "L1_sub_waiting_area_2",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V395"
+        "L1_V395"
        ],
        "stationPosition": {
-        "x": 12.433,
+        "x": 12.461,
         "y": 41.655
        }
       },
@@ -3188,10 +3226,10 @@
        "stationName": "L1_left_nurse_center",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V398"
+        "L1_V398"
        ],
        "stationPosition": {
-        "x": 18.714,
+        "x": 18.742,
         "y": 32.315
        }
       },
@@ -3200,10 +3238,10 @@
        "stationName": "L1_sub_waiting_area_3",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V400"
+        "L1_V400"
        ],
        "stationPosition": {
-        "x": 34.06,
+        "x": 34.087,
         "y": 41.908
        }
       },
@@ -3212,10 +3250,10 @@
        "stationName": "L1_right_nurse_center",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V403"
+        "L1_V403"
        ],
        "stationPosition": {
-        "x": 38.095,
+        "x": 38.123,
         "y": 31.726
        }
       },
@@ -3224,10 +3262,10 @@
        "stationName": "L1_right_procedure",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V407"
+        "L1_V407"
        ],
        "stationPosition": {
-        "x": 49.502,
+        "x": 49.529,
         "y": 38.491
        }
       },
@@ -3236,10 +3274,10 @@
        "stationName": "L1_right_treatment",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V409"
+        "L1_V409"
        ],
        "stationPosition": {
-        "x": 48.739,
+        "x": 48.767,
         "y": 32.152
        }
       },
@@ -3248,22 +3286,22 @@
        "stationName": "L1_right_negative_air_pressure",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V411"
+        "L1_V411"
        ],
        "stationPosition": {
-        "x": 48.255,
+        "x": 48.282,
         "y": 20.876
        }
       },
       {
-       "stationId": "L1_sub_waiting_sucks_6",
-       "stationName": "L1_sub_waiting_sucks_6",
+       "stationId": "L1_sub_waiting_area_6",
+       "stationName": "L1_sub_waiting_area_6",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V418"
+        "L1_V418"
        ],
        "stationPosition": {
-        "x": 28.119,
+        "x": 28.146,
         "y": 18.303
        }
       },
@@ -3272,10 +3310,10 @@
        "stationName": "L1_sub_waiting_area_4",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V422"
+        "L1_V422"
        ],
        "stationPosition": {
-        "x": 28.18,
+        "x": 28.208,
         "y": 34.632
        }
       },
@@ -3284,10 +3322,10 @@
        "stationName": "L1_sub_waiting_area_5",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V424"
+        "L1_V424"
        ],
        "stationPosition": {
-        "x": 28.247,
+        "x": 28.274,
         "y": 28.056
        }
       },
@@ -3296,10 +3334,10 @@
        "stationName": "L1_sub_waiting_area_8",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V425"
+        "L1_V425"
        ],
        "stationPosition": {
-        "x": 46.991,
+        "x": 47.019,
         "y": 8.351
        }
       },
@@ -3308,10 +3346,10 @@
        "stationName": "L1_sub_waiting_area_7",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V428"
+        "L1_V428"
        ],
        "stationPosition": {
-        "x": 48.094,
+        "x": 48.121,
         "y": 17.372
        }
       },
@@ -3320,10 +3358,10 @@
        "stationName": "deliveryRobot_1_charger",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V429"
+        "L1_V429"
        ],
        "stationPosition": {
-        "x": 9.906,
+        "x": 9.934,
         "y": 14.676
        }
       },
@@ -3332,10 +3370,10 @@
        "stationName": "deliveryRobot_2_charger",
        "stationType": "parking",
        "interactionNodeIds": [
-        "V431"
+        "L1_V431"
        ],
        "stationPosition": {
-        "x": 10.023,
+        "x": 10.05,
         "y": 13.394
        }
       },
@@ -3344,11 +3382,2486 @@
        "stationName": "L1_sub_waiting_area_4b",
        "stationType": "pickdrop",
        "interactionNodeIds": [
-        "V445"
+        "L1_V445"
        ],
        "stationPosition": {
-        "x": 28.163,
+        "x": 28.19,
         "y": 38.003
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "originId": "O2",
+   "layouts": [
+    {
+     "layoutId": "L2",
+     "layoutVersion": "1",
+     "nodes": [
+      {
+       "nodeId": "L2_V280",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 4.756,
+        "y": 8.247
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V281",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 40.293,
+        "y": 44.511
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V291",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 40.347,
+        "y": 41.19
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V292",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 38.178,
+        "y": 41.192
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V293",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 37.927,
+        "y": 34.819
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V294",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 37.808,
+        "y": 31.571
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V295",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 18.296,
+        "y": 41.217
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V296",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 18.456,
+        "y": 36.189
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V297",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 18.733,
+        "y": 32.127
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V298",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 27.271,
+        "y": 41.206
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V299",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 27.302,
+        "y": 43.797
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V300",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 11.91,
+        "y": 41.225
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V301",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 9.285,
+        "y": 34.483
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V302",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 5.486,
+        "y": 34.419
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V303",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 9.627,
+        "y": 18.318
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V304",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 5.341,
+        "y": 18.296
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V305",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 14.284,
+        "y": 11.522
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V306",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 14.319,
+        "y": 8.37
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V307",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 6.505,
+        "y": 9.925
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V308",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 32.959,
+        "y": 8.418
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V309",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 36.309,
+        "y": 8.427
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V310",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 41.939,
+        "y": 12.221
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V311",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 46.376,
+        "y": 15.211
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V312",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 46.373,
+        "y": 23.744
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V313",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 51.876,
+        "y": 23.555
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V314",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 46.367,
+        "y": 39.02
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V315",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 37.953,
+        "y": 9.535
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V316",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 32.329,
+        "y": 12.727
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V317",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 29.753,
+        "y": 21.199
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V318",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 29.98,
+        "y": 41.203
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V319",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 32.329,
+        "y": 11.255
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V320",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 29.793,
+        "y": 24.464
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V321",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 28.256,
+        "y": 24.485
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V322",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 29.917,
+        "y": 34.693
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V323",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 28.215,
+        "y": 34.686
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V328",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 51.981,
+        "y": 41.141
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V329",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 52.007,
+        "y": 39.02
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V330",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 30.644,
+        "y": 18.271
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V331",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 28.347,
+        "y": 18.162
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "nodeId": "L2_V334",
+       "mapId": "L2",
+       "nodePosition": {
+        "x": 46.367,
+        "y": 41.182
+       },
+       "mobileRobotTypeNodeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "edgeId": "L2_V280-L2_V307",
+       "startNodeId": "L2_V280",
+       "endNodeId": "L2_V307",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V307-L2_V280",
+       "startNodeId": "L2_V307",
+       "endNodeId": "L2_V280",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V281-L2_V291",
+       "startNodeId": "L2_V281",
+       "endNodeId": "L2_V291",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V291-L2_V281",
+       "startNodeId": "L2_V291",
+       "endNodeId": "L2_V281",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V291-L2_V292",
+       "startNodeId": "L2_V291",
+       "endNodeId": "L2_V292",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V292-L2_V291",
+       "startNodeId": "L2_V292",
+       "endNodeId": "L2_V291",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V291-L2_V334",
+       "startNodeId": "L2_V291",
+       "endNodeId": "L2_V334",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V334-L2_V291",
+       "startNodeId": "L2_V334",
+       "endNodeId": "L2_V291",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V292-L2_V293",
+       "startNodeId": "L2_V292",
+       "endNodeId": "L2_V293",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V293-L2_V292",
+       "startNodeId": "L2_V293",
+       "endNodeId": "L2_V292",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V292-L2_V318",
+       "startNodeId": "L2_V292",
+       "endNodeId": "L2_V318",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V318-L2_V292",
+       "startNodeId": "L2_V318",
+       "endNodeId": "L2_V292",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V293-L2_V294",
+       "startNodeId": "L2_V293",
+       "endNodeId": "L2_V294",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V294-L2_V293",
+       "startNodeId": "L2_V294",
+       "endNodeId": "L2_V293",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V295-L2_V296",
+       "startNodeId": "L2_V295",
+       "endNodeId": "L2_V296",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V296-L2_V295",
+       "startNodeId": "L2_V296",
+       "endNodeId": "L2_V295",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V295-L2_V298",
+       "startNodeId": "L2_V295",
+       "endNodeId": "L2_V298",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V298-L2_V295",
+       "startNodeId": "L2_V298",
+       "endNodeId": "L2_V295",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V295-L2_V300",
+       "startNodeId": "L2_V295",
+       "endNodeId": "L2_V300",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V300-L2_V295",
+       "startNodeId": "L2_V300",
+       "endNodeId": "L2_V295",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V296-L2_V297",
+       "startNodeId": "L2_V296",
+       "endNodeId": "L2_V297",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V297-L2_V296",
+       "startNodeId": "L2_V297",
+       "endNodeId": "L2_V296",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V298-L2_V299",
+       "startNodeId": "L2_V298",
+       "endNodeId": "L2_V299",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V299-L2_V298",
+       "startNodeId": "L2_V299",
+       "endNodeId": "L2_V298",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V298-L2_V318",
+       "startNodeId": "L2_V298",
+       "endNodeId": "L2_V318",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V318-L2_V298",
+       "startNodeId": "L2_V318",
+       "endNodeId": "L2_V298",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V300-L2_V301",
+       "startNodeId": "L2_V300",
+       "endNodeId": "L2_V301",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V301-L2_V300",
+       "startNodeId": "L2_V301",
+       "endNodeId": "L2_V300",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V301-L2_V302",
+       "startNodeId": "L2_V301",
+       "endNodeId": "L2_V302",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V302-L2_V301",
+       "startNodeId": "L2_V302",
+       "endNodeId": "L2_V301",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V301-L2_V303",
+       "startNodeId": "L2_V301",
+       "endNodeId": "L2_V303",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V303-L2_V301",
+       "startNodeId": "L2_V303",
+       "endNodeId": "L2_V301",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V303-L2_V304",
+       "startNodeId": "L2_V303",
+       "endNodeId": "L2_V304",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V304-L2_V303",
+       "startNodeId": "L2_V304",
+       "endNodeId": "L2_V303",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V303-L2_V305",
+       "startNodeId": "L2_V303",
+       "endNodeId": "L2_V305",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V305-L2_V303",
+       "startNodeId": "L2_V305",
+       "endNodeId": "L2_V303",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V305-L2_V306",
+       "startNodeId": "L2_V305",
+       "endNodeId": "L2_V306",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V306-L2_V305",
+       "startNodeId": "L2_V306",
+       "endNodeId": "L2_V305",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V306-L2_V307",
+       "startNodeId": "L2_V306",
+       "endNodeId": "L2_V307",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V307-L2_V306",
+       "startNodeId": "L2_V307",
+       "endNodeId": "L2_V306",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V306-L2_V308",
+       "startNodeId": "L2_V306",
+       "endNodeId": "L2_V308",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V308-L2_V306",
+       "startNodeId": "L2_V308",
+       "endNodeId": "L2_V306",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V308-L2_V309",
+       "startNodeId": "L2_V308",
+       "endNodeId": "L2_V309",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V309-L2_V308",
+       "startNodeId": "L2_V309",
+       "endNodeId": "L2_V308",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V309-L2_V315",
+       "startNodeId": "L2_V309",
+       "endNodeId": "L2_V315",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V315-L2_V309",
+       "startNodeId": "L2_V315",
+       "endNodeId": "L2_V309",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V310-L2_V311",
+       "startNodeId": "L2_V310",
+       "endNodeId": "L2_V311",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V311-L2_V310",
+       "startNodeId": "L2_V311",
+       "endNodeId": "L2_V310",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V310-L2_V315",
+       "startNodeId": "L2_V310",
+       "endNodeId": "L2_V315",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V315-L2_V310",
+       "startNodeId": "L2_V315",
+       "endNodeId": "L2_V310",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V311-L2_V312",
+       "startNodeId": "L2_V311",
+       "endNodeId": "L2_V312",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V312-L2_V311",
+       "startNodeId": "L2_V312",
+       "endNodeId": "L2_V311",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V312-L2_V313",
+       "startNodeId": "L2_V312",
+       "endNodeId": "L2_V313",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V313-L2_V312",
+       "startNodeId": "L2_V313",
+       "endNodeId": "L2_V312",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V312-L2_V314",
+       "startNodeId": "L2_V312",
+       "endNodeId": "L2_V314",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V314-L2_V312",
+       "startNodeId": "L2_V314",
+       "endNodeId": "L2_V312",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V314-L2_V329",
+       "startNodeId": "L2_V314",
+       "endNodeId": "L2_V329",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V329-L2_V314",
+       "startNodeId": "L2_V329",
+       "endNodeId": "L2_V314",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V314-L2_V334",
+       "startNodeId": "L2_V314",
+       "endNodeId": "L2_V334",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V334-L2_V314",
+       "startNodeId": "L2_V334",
+       "endNodeId": "L2_V314",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V315-L2_V316",
+       "startNodeId": "L2_V315",
+       "endNodeId": "L2_V316",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V316-L2_V315",
+       "startNodeId": "L2_V316",
+       "endNodeId": "L2_V315",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V316-L2_V319",
+       "startNodeId": "L2_V316",
+       "endNodeId": "L2_V319",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V319-L2_V316",
+       "startNodeId": "L2_V319",
+       "endNodeId": "L2_V316",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V316-L2_V330",
+       "startNodeId": "L2_V316",
+       "endNodeId": "L2_V330",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V330-L2_V316",
+       "startNodeId": "L2_V330",
+       "endNodeId": "L2_V316",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V317-L2_V320",
+       "startNodeId": "L2_V317",
+       "endNodeId": "L2_V320",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V320-L2_V317",
+       "startNodeId": "L2_V320",
+       "endNodeId": "L2_V317",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V317-L2_V330",
+       "startNodeId": "L2_V317",
+       "endNodeId": "L2_V330",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V330-L2_V317",
+       "startNodeId": "L2_V330",
+       "endNodeId": "L2_V317",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V318-L2_V322",
+       "startNodeId": "L2_V318",
+       "endNodeId": "L2_V322",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V322-L2_V318",
+       "startNodeId": "L2_V322",
+       "endNodeId": "L2_V318",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V320-L2_V321",
+       "startNodeId": "L2_V320",
+       "endNodeId": "L2_V321",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V321-L2_V320",
+       "startNodeId": "L2_V321",
+       "endNodeId": "L2_V320",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V320-L2_V322",
+       "startNodeId": "L2_V320",
+       "endNodeId": "L2_V322",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V322-L2_V320",
+       "startNodeId": "L2_V322",
+       "endNodeId": "L2_V320",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V322-L2_V323",
+       "startNodeId": "L2_V322",
+       "endNodeId": "L2_V323",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V323-L2_V322",
+       "startNodeId": "L2_V323",
+       "endNodeId": "L2_V322",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V328-L2_V334",
+       "startNodeId": "L2_V328",
+       "endNodeId": "L2_V334",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V334-L2_V328",
+       "startNodeId": "L2_V334",
+       "endNodeId": "L2_V328",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V330-L2_V331",
+       "startNodeId": "L2_V330",
+       "endNodeId": "L2_V331",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V331-L2_V330",
+       "startNodeId": "L2_V331",
+       "endNodeId": "L2_V330",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V281-L1_V370",
+       "startNodeId": "L2_V281",
+       "endNodeId": "L1_V370",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      },
+      {
+       "edgeId": "L2_V280-L1_V363",
+       "startNodeId": "L2_V280",
+       "endNodeId": "L1_V363",
+       "mobileRobotTypeEdgeProperties": [
+        {
+         "mobileRobotTypes": [
+          {
+           "manufacturer": "ACME",
+           "seriesName": "DR"
+          }
+         ],
+         "orientationType": "TANGENTIAL",
+         "mobileRobotOrientations": [
+          0.0
+         ]
+        }
+       ]
+      }
+     ],
+     "stations": [
+      {
+       "stationId": "L2_right_nurse_center",
+       "stationName": "L2_right_nurse_center",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V294"
+       ],
+       "stationPosition": {
+        "x": 37.808,
+        "y": 31.571
+       }
+      },
+      {
+       "stationId": "L2_left_nurse_center",
+       "stationName": "L2_left_nurse_center",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V297"
+       ],
+       "stationPosition": {
+        "x": 18.733,
+        "y": 32.127
+       }
+      },
+      {
+       "stationId": "L2_north_counter",
+       "stationName": "L2_north_counter",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V299"
+       ],
+       "stationPosition": {
+        "x": 27.302,
+        "y": 43.797
+       }
+      },
+      {
+       "stationId": "L2_west_counter",
+       "stationName": "L2_west_counter",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V302"
+       ],
+       "stationPosition": {
+        "x": 5.486,
+        "y": 34.419
+       }
+      },
+      {
+       "stationId": "L2_sub_waiting_area_1",
+       "stationName": "L2_sub_waiting_area_1",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V304"
+       ],
+       "stationPosition": {
+        "x": 5.341,
+        "y": 18.296
+       }
+      },
+      {
+       "stationId": "L2_east_counter",
+       "stationName": "L2_east_counter",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V313"
+       ],
+       "stationPosition": {
+        "x": 51.876,
+        "y": 23.555
+       }
+      },
+      {
+       "stationId": "L2_south_counter",
+       "stationName": "L2_south_counter",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V319"
+       ],
+       "stationPosition": {
+        "x": 32.329,
+        "y": 11.255
+       }
+      },
+      {
+       "stationId": "L2_sub_waiting_area_3",
+       "stationName": "L2_sub_waiting_area_3",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V321"
+       ],
+       "stationPosition": {
+        "x": 28.256,
+        "y": 24.485
+       }
+      },
+      {
+       "stationId": "L2_sub_waiting_area_2",
+       "stationName": "L2_sub_waiting_area_2",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V323"
+       ],
+       "stationPosition": {
+        "x": 28.215,
+        "y": 34.686
+       }
+      },
+      {
+       "stationId": "tinyRobot_1_charger",
+       "stationName": "tinyRobot_1_charger",
+       "stationType": "parking",
+       "interactionNodeIds": [
+        "L2_V328"
+       ],
+       "stationPosition": {
+        "x": 51.981,
+        "y": 41.141
+       }
+      },
+      {
+       "stationId": "tinyRobot_2_charger",
+       "stationName": "tinyRobot_2_charger",
+       "stationType": "parking",
+       "interactionNodeIds": [
+        "L2_V329"
+       ],
+       "stationPosition": {
+        "x": 52.007,
+        "y": 39.02
+       }
+      },
+      {
+       "stationId": "L2_sub_waiting_area_4",
+       "stationName": "L2_sub_waiting_area_4",
+       "stationType": "pickdrop",
+       "interactionNodeIds": [
+        "L2_V331"
+       ],
+       "stationPosition": {
+        "x": 28.347,
+        "y": 18.162
        }
       }
      ]

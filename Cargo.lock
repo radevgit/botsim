@@ -742,6 +742,7 @@ name = "botsim-export"
 version = "0.2.0"
 dependencies = [
  "ab_glyph",
+ "base64 0.23.1",
  "botsim-model",
  "botsim-record",
  "fontdb",
@@ -786,6 +787,7 @@ dependencies = [
 name = "botsim-record"
 version = "0.2.0"
 dependencies = [
+ "base64 0.23.1",
  "botsim-link",
  "botsim-model",
  "botsim-sim",

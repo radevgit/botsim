@@ -187,6 +187,7 @@ fn shape(id: String, kind: GeometryKind, outline: Outline, vertices: Vec<Vertex>
         label: None,
         label_angle: None,
         label_size: None,
+        image: None,
     }
 }
 

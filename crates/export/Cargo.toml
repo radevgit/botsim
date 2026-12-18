@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 botsim-record = { path = "../record" }
+base64 = "0.23.1"
 ab_glyph = "0.2.32"
 fontdb = "0.24.0"
 tiny-skia = "0.12.0"
