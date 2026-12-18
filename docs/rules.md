@@ -1710,7 +1710,7 @@ What was slow, and what was done:
   nanometre: the robot added first). A job whose drop cannot be reached from its
   pickup is recognised once and waits (before, it was retried against every free
   robot in every cycle). Note: the distance used to choose the robot is the plain
-  shortest route; a detour through a lift waiting node (§9) is not counted.
+  shortest route; a later detour into a lift lay-by to wait (§9) is not counted.
 - **Deadlock check:** "who stands on my next node" looked at every robot; now a
   grid of the robots' positions.
 

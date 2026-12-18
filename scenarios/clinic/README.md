@@ -8,11 +8,15 @@ shows one floor or both side by side.
         --geometry scenarios/clinic/clinic.geometry.json scenarios/clinic/clinic.toml
     cargo run --release -p botsim-viewer -- clinic.jsonl
 
-The walls, doors, lanes, places, furniture and people are from floors L1 and L2 of the `clinic` map
+The walls, doors, places, furniture and people are from floors L1 and L2 of the `clinic` map
 of [Open-RMF's demos](https://github.com/open-rmf/rmf_demos) (Apache License 2.0), converted
 to botsim's files. Furniture and people are drawn for looks only: only the walls and doors
 stop the robots. The objects outside the building are left out. The job rate and the door,
 lift and pick/drop times are assumed.
+
+The lanes are not the demo's: they are drawn for this scenario, with one lane each way in the
+middle corridor and arcs at the bends. Beside each lift entrance is a side spot: a robot
+drives straight into a free lift and waits on the side spot while the lift is taken.
 
 The robot's speed, acceleration and turning speed are those of the demo's delivery robot
 (`rmf_demos/config/clinic/deliveryRobot_config.yaml`), and its 0.85 m square body fits
