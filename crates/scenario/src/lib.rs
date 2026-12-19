@@ -131,7 +131,7 @@
 //!
 //! A robot stops for an obstacle in its protective field (with `safety_stop` on) and
 //! goes on when it is removed. Where the order gives a corridor that fits, it asks
-//! the controller (VDA 5050 `edgeRequest`) and drives round instead, slowly
+//! the controller (VDA 5050 `edgeRequest`) after 3 s and drives round instead, slowly
 //! (`drive_round_speed`) and with its field on. The controller
 //! does not know of obstacles otherwise. An obstacle that is due appears only when
 //! no robot is on its spot or too close to stop. On a curve the straight field can
@@ -146,10 +146,14 @@
 //! speed = 1.2                    # m/s
 //! stand = 60.0                   # optional: seconds at the last point (default 0)
 //! diameter = 0.5                 # optional: m (default 0.5)
+//! width = 2.5                    # optional: m they keep inside (default 2.5)
 //! ```
 //!
-//! People come at random times (from the seed), walk the line, stand at its end and
-//! are gone (`botsim_sim::people`). Robots and people do not see each other yet.
+//! People come at random times (from the seed), walk the line, each a little to its
+//! left or right and now and then crossing it, stand at its end and are gone. They
+//! give way to robots and step around a standing one, and with `safety_stop` a
+//! robot's protective field stops for them and a robot goes round one who stays on
+//! its line, as round any thing (`botsim_sim::people`).
 //!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
@@ -676,6 +680,15 @@ pub struct WalkConfig {
     /// Metres.
     #[serde(default = "person_diameter")]
     pub diameter: f64,
+    /// The width people keep inside, around the line, metres.
+    #[serde(default = "walk_width")]
+    pub width: f64,
+}
+
+/// The width of a walk without `width` (assumed). It leaves a person room, inside
+/// it, to get past a robot up to about 1.2 m across that stands near their line.
+fn walk_width() -> f64 {
+    2.5
 }
 
 /// The size of a person without `diameter` (assumed).
@@ -2059,6 +2072,7 @@ impl Scenario {
                         speed: w.speed,
                         stand: w.stand,
                         diameter: w.diameter,
+                        width: w.width,
                     },
                 )
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;

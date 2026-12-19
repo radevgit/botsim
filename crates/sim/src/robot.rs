@@ -325,6 +325,11 @@ impl Robot {
         self.driver.ride_edge()
     }
 
+    /// The speed along the path it drives, m/s; 0 while it stands or turns.
+    pub fn speed(&self) -> f64 {
+        self.driver.speed()
+    }
+
     /// Is the robot in a lift cabin?
     pub fn is_riding(&self) -> bool {
         self.driver.phase() == Phase::Riding
@@ -557,6 +562,11 @@ impl Robot {
     /// Does the robot stand where a way round something begins?
     pub fn waits_to_swerve(&self) -> bool {
         self.swerves.is_waiting(&self.driver)
+    }
+
+    /// The thing it stands for there.
+    pub(crate) fn waits_for(&self) -> Option<Object> {
+        self.swerves.waited_for(&self.driver)
     }
 
     /// Receive responses: the controller's answers to zone and corridor requests.

@@ -1212,14 +1212,11 @@ fn draw_obstacle(pixmap: &mut Pixmap, view: &View, o: &ObstacleRecord) {
     }
 }
 
-/// A person: a disc of their size with a rim, never too small to see.
+/// A person: a disc of their size, never too small to see.
 fn draw_person(pixmap: &mut Pixmap, view: &View, p: &PersonRecord) {
     let (x, y) = view.to_px(p.x, p.y);
     let radius = view.px(p.radius).max(4.0);
     if let Some(path) = PathBuilder::from_circle(x, y, radius) {
-        fill(pixmap, &path, palette::PERSON_RIM);
-    }
-    if let Some(path) = PathBuilder::from_circle(x, y, radius * 0.75) {
         fill(pixmap, &path, palette::PERSON);
     }
 }

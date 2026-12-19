@@ -62,6 +62,10 @@ pub struct Summary {
     /// What the obstacles did; left out without `[[obstacle]]` in the scenario.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub obstacles: Option<ObstacleSummary>,
+    /// What people and robots did to each other; left out without `[[walk]]` in the
+    /// scenario.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<PeopleSummary>,
     /// The loaded zone set; left out without `zone_set` in the scenario.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zone_set: Option<ZoneSetSummary>,
@@ -105,6 +109,23 @@ pub struct ObstacleSummary {
     pub stopped_seconds: f64,
     /// Times a robot ran into an obstacle.
     pub contacts: usize,
+}
+
+/// The people of the run (see `botsim_sim::people`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PeopleSummary {
+    /// Times a robot was stopped by a person.
+    pub stops: usize,
+    /// Seconds robots braked or stood for a person, all robots added up.
+    pub stopped_seconds: f64,
+    /// Times a moving robot ran into a person.
+    pub contacts_by_robot: usize,
+    /// Times a person walked into a standing robot.
+    pub contacts_by_person: usize,
+    /// Seconds people waited for robots, all people added up.
+    pub waited_seconds: f64,
+    /// The longest one person waited without a break, seconds.
+    pub longest_wait_seconds: f64,
 }
 
 /// The batteries of the run (charging brief).
@@ -857,6 +878,14 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             stops: o.stops,
             stopped_seconds: round_micro(o.stopped_seconds),
             contacts: o.contacts,
+        }),
+        people: world.people_report().map(|p| PeopleSummary {
+            stops: p.stops,
+            stopped_seconds: round_micro(p.stopped_seconds),
+            contacts_by_robot: p.contacts_by_robot,
+            contacts_by_person: p.contacts_by_person,
+            waited_seconds: round_micro(p.waited_seconds),
+            longest_wait_seconds: round_micro(p.longest_wait_seconds),
         }),
         battery: world.battery_report().map(|b| BatterySummary {
             robots: b.robots,

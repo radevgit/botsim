@@ -306,6 +306,9 @@ each lift and door by its number.
     looks again when more is released, but not short of the last node in front of
     the thing. Until a robot asks, the conflicts and the release are as without the
     corridor.
+    Where the way would begin the robot first stands for 3 s, and asks only if the
+    thing is still on the same spot; if it has gone or moved, the robot drives on.
+    It does not know what the thing is: a chair and a person are the same to it.
   - **Three-wheel (car-like) robots (S70).** The factsheet has no field for a turning
     radius, so these limits are the simulator's own choice:
     - It **cannot turn on the spot**. An edge must start in the direction the robot
@@ -478,14 +481,14 @@ each lift and door by its number.
 - **Switch:** scenario key `safety_stop` (default `true`); `false` lets robots
   drive into each other, which is what the collision tests need. In the simulator
   library the world has it off until `set_safety_stop(true)`.
-- Robots and the obstacles of the scenario (below) are seen; there are no walls
-  yet. Observer status `Obstructed`.
+- Robots, the obstacles of the scenario and its people (both below) are seen;
+  there are no walls yet. Observer status `Obstructed`.
 - **Meaning for the collision count:** with the stop on, a controller that
   releases a robot onto a node another robot stands on makes the robot stop
   (waiting, perhaps a deadlock) instead of colliding; collisions then only show
   modelling gaps, as the brief says (edges that cross without a node, a robot
   placed on another, nodes closer than a robot is long).
-- Not yet: the field depending on the load, people, walls, a speed reduction
+- Not yet: the field depending on the load, walls, a speed reduction
   before stopping (the robot brakes at full deceleration when the field is
   blocked, and only when the other robot is already inside it).
 
@@ -496,9 +499,9 @@ each lift and door by its number.
 - With `safety_stop` on, a robot whose field meets one brakes and stands until it
   is removed. While the robot turns on the spot, the circle its body sweeps
   (plus 0.1 m) is looked at instead of the field.
-- Where the edge's corridor has room, the robot asks the controller and drives
-  round it (above). Otherwise the controller does not know of it: it keeps the
-  robot's reservations.
+- Where the edge's corridor has room, the robot stands for 3 s, then asks the
+  controller and drives round it (above). Otherwise the controller does not know
+  of it: it keeps the robot's reservations.
 - An obstacle that is due appears only when no robot's body, field or turning
   circle meets its spot.
 - The summary counts the `stops` for obstacles, the `stopped_seconds` and the
@@ -509,12 +512,36 @@ each lift and door by its number.
 
 - `[[walk]]` in the scenario: a route people walk on a floor. `id`, `map`,
   `points` (`[[x, y], ...]` in metres), `per_hour`, `speed` (m/s), `stand`
-  (seconds at the last point, 0 without it) and `diameter` (0.5 without it).
+  (seconds at the last point, 0 without it), `diameter` (0.5 without it) and
+  `width` (2.5 without it).
 - People come at random times, `per_hour` on average (at most 3600), walk the
-  line, stand at its last point and are gone. The times are drawn from the seed
-  and the walk's `id`, on a stream of their own.
-- Robots and people do not see each other yet: a person walks through a robot
-  and no robot stops for one. There are no doors or walls for them.
+  route, stand at its end and are gone. The times are drawn from the seed and
+  the walk's `id`, on a stream of their own.
+- Each person walks a line of their own: beside the route, to the left or to
+  the right, with their whole body inside `width`. Now and then they cross to
+  the other side (every 10 m of route on average, over 3 m of it; both
+  assumed). These are drawn from the seed and the walk's `id` too.
+- People give way to robots. A person does not step into a robot's body, nor
+  into the field of a moving robot (the circle it sweeps while it turns): they
+  wait, without looking ahead at where the field will be. One who is in it
+  already goes on only if that takes them away from the robot.
+- A standing robot is only its body: the person steps around it, inside
+  `width` if there is room there and farther out (up to 10 m) if there is not,
+  stepping back first where they are too close. So a standing robot never keeps
+  a person where they are for good.
+- A person never steps back for a moving robot: on the way back to their line
+  they walk on beside it, or wait.
+- A person appears at the start of their line, beside a robot that stands
+  there, once no moving robot's field is there.
+- With `safety_stop` on, a robot's protective field (or turning circle) stops
+  for a person, and it goes round one who stays on its line as it goes round any
+  thing (above): it cannot tell them apart.
+- The summary counts, under `people`: the robots' `stops` for people and the
+  `stopped_seconds`, the `contacts_by_robot` (a moving robot ran into a person)
+  and `contacts_by_person` (a person into a standing robot), and how long people
+  waited for robots (`waited_seconds`, `longest_wait_seconds`). These stops are
+  not in `safety_stops`.
+- There are no obstacles, doors or walls for people, and they do not use lifts.
 - A recording carries where each person is, and the viewer draws them.
 
 ## 7b. Observer port (for viewers and recorders)
@@ -1718,7 +1745,7 @@ rotation restrictions at nodes; node orientation and deviation; edge actions; ot
 operating modes; state report timing (a report is made when the controller asks
 for it, once in every step, not every 0.5 s, and a delay is the same for all
 messages, §1a); horizon actions;
-random breakdowns (§10b has the scripted ones); walls and people as obstacles of the safety stop (§7a); deadlock
+random breakdowns (§10b has the scripted ones); walls as obstacles of the safety stop (§7a); deadlock
 resolution beyond the baseline's re-routing (§9);
 station properties beyond the interaction nodes (§8); the other per-type LIF edge properties (§2, rotation rules done, not planned around by the baseline); the viewer (the
 Rerun recording was dropped, U5). Lifts hold one robot and doors are tied to

@@ -20,8 +20,8 @@
         "maximumDeceleration": 0.75,
         "minimumHeight": 0.2,
         "maximumHeight": 0.3,
-        "width": 0.85,
-        "length": 0.85
+        "width": 0.57,
+        "length": 0.97
     },
     "protocolLimits": {
         "maximumStringLengths": {},

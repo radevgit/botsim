@@ -28,8 +28,9 @@ middle corridor and arcs at the bends. Beside each lift entrance is a side spot:
 drives straight into a free lift and waits on the side spot while the lift is taken.
 
 The robot's speed, acceleration and turning speed are those of the demo's delivery robot
-(`rmf_demos/config/clinic/deliveryRobot_config.yaml`), and its 0.85 m square body fits
-inside that robot's circle of 0.6 m radius. Deceleration, height and load are assumed.
+(`rmf_demos/config/clinic/deliveryRobot_config.yaml`). Its body, 0.57 m wide and 0.97 m
+long (assumed, about the size of a hospital delivery robot), fits inside that robot's
+circle of 0.6 m radius. Deceleration, height and load are assumed.
 
 The outlines of the furniture and people are traced from above from the 3D models of the
 owner OpenRobotics on [Gazebo Fuel](https://app.gazebosim.org/fuel/models), licensed

@@ -60,8 +60,8 @@ pub enum RobotStatus {
     RidingLift,
     /// Stopped by a disturbance (random stop).
     Held,
-    /// Stopped by its protective field: a robot or an obstacle is ahead (S54). Also
-    /// a robot that stands before an obstacle and asks to go round it.
+    /// Stopped by its protective field: a robot, an obstacle or a person is ahead
+    /// (S54). Also a robot that stands before an obstacle and asks to go round it.
     Obstructed,
     /// Broken down: cannot move until repaired.
     Broken,

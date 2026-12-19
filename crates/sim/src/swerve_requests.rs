@@ -3,10 +3,12 @@
 //!
 //! When the thing is within [`LOOK_AHEAD`] of the robot's front, on the straight
 //! released line ahead, the robot works out the way round
-//! ([`botsim_model::swerve`]). If there is one, it stands where that way begins,
-//! states a request for each edge the way runs along, and with them the way as its
-//! `intermediatePath`. Refused, it removes the requests, does not ask again for
-//! that thing, and stays.
+//! ([`botsim_model::swerve`]). If there is one, it stands where that way begins.
+//! If the thing is still on the same spot after [`WAIT_BEFORE_ROUND`], it states a
+//! request for each edge the way runs along, and with them the way as its
+//! `intermediatePath`; if the thing has gone or moved, it drives on. It does not
+//! know what the thing is: a chair and a person are the same to it. Refused, it
+//! removes the requests, does not ask again for that thing, and stays.
 //!
 //! All granted, it drives round: it keeps the requests until it is back on the
 //! line, also if the thing goes, the order is cancelled or it breaks down
@@ -44,6 +46,9 @@ use crate::drive::{Driver, Pose, WayAhead};
 
 /// How far ahead of its front (m) the robot sees a thing on its line (assumed).
 pub const LOOK_AHEAD: f64 = 2.0;
+
+/// How long (s) a robot stands where a way round begins before it asks for it.
+pub const WAIT_BEFORE_ROUND: f64 = 3.0;
 
 /// The fastest (m/s) a robot drives round a thing, unless the run says otherwise:
 /// the speed a MiR250 keeps with reduced fields (its user guide, 7.19).
@@ -95,6 +100,8 @@ pub(crate) struct SwerveRequester {
     /// Set while no way is open.
     awaiting: Option<Awaiting>,
     no_way: Vec<Seen>,
+    /// Seconds the robot has stood where a way round begins.
+    stood: f64,
     /// The number of the last request.
     last_id: u32,
     /// The run's speed for driving round; `None`: [`DRIVE_ROUND_SPEED`].
@@ -127,6 +134,15 @@ impl SwerveRequester {
     ) {
         let order_id = driver.order().map(|(id, _)| OrderId::new(id));
         let speed = self.speed(spec);
+        self.stood = if driver.stands_at_stop() {
+            self.stood + dt
+        } else {
+            0.0
+        };
+        // (half a step less: the times are sums of steps)
+        let waited_enough = self.stood >= WAIT_BEFORE_ROUND - dt / 2.0;
+        // a thing that is gone, or has moved, is another thing from now on
+        self.no_way.retain(|seen| objects.contains(&seen.object));
         if let Some(open) = &mut self.open {
             // once off the line it finishes the way, whatever happens
             if let Some((sequence_id, back)) = open.round {
@@ -145,7 +161,9 @@ impl SwerveRequester {
                 driver.set_stop_at(None);
             } else if driver.stands_at_stop() {
                 if open.requests.is_empty() && !open.refused {
-                    open.state_requests(&mut self.last_id, speed, now);
+                    if waited_enough {
+                        open.state_requests(&mut self.last_id, speed, now);
+                    }
                 } else if open.is_granted() {
                     open.start(driver, speed);
                 }
@@ -166,7 +184,6 @@ impl SwerveRequester {
             driver.set_stop_at(None);
         }
         if objects.is_empty() {
-            self.no_way.clear();
             return;
         }
         let Some(mut way) = driver.way_ahead() else {
@@ -291,6 +308,15 @@ impl SwerveRequester {
     /// Does the robot stand where a way round begins?
     pub(crate) fn is_waiting(&self, driver: &Driver) -> bool {
         (self.open.is_some() || self.awaiting.is_some()) && driver.stands_at_stop()
+    }
+
+    /// The thing the robot stands for, where a way round it begins.
+    pub(crate) fn waited_for(&self, driver: &Driver) -> Option<Object> {
+        if !driver.stands_at_stop() {
+            return None;
+        }
+        let asked = self.open.as_ref().map(|open| open.object);
+        asked.or_else(|| self.awaiting.as_ref().map(|wait| wait.seen.object))
     }
 }
 

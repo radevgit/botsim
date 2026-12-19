@@ -12,6 +12,7 @@ use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::observer::RobotStatus;
 use botsim_sim::obstacle::ObstacleSpec;
+use botsim_sim::people::WalkSpec;
 use botsim_sim::robot::Reception;
 use botsim_sim::world::World;
 use togo::prelude::{Circle, point};
@@ -45,6 +46,11 @@ fn world(speed: f64, left: f64, release_required: bool) -> World {
 }
 
 fn world_with_chair(chair: f64, speed: f64, left: f64, release_required: bool) -> World {
+    world_of(Some(chair), speed, left, release_required)
+}
+
+/// [`world`], with the chair at `chair` or without one.
+fn world_of(chair: Option<f64>, speed: f64, left: f64, release_required: bool) -> World {
     let lif: Lif = serde_json::from_str(include_str!("data/three_nodes.lif.json")).unwrap();
     let g = Graph::from_lif(&lif).unwrap();
     let a = g.node_idx("A").unwrap();
@@ -52,17 +58,19 @@ fn world_with_chair(chair: f64, speed: f64, left: f64, release_required: bool) -
     w.add_robot(id(), spec(speed), ActionTimes::new(1.0), a, 0.0)
         .unwrap();
     w.set_safety_stop(true);
-    let map = w.graph().maps[0].clone();
-    w.add_obstacle(ObstacleSpec {
-        id: "chair".into(),
-        map,
-        x: chair,
-        y: 0.0,
-        diameter: 0.5,
-        from: 0.0,
-        until: Some(60.0),
-    })
-    .unwrap();
+    if let Some(x) = chair {
+        let map = w.graph().maps[0].clone();
+        w.add_obstacle(ObstacleSpec {
+            id: "chair".into(),
+            map,
+            x,
+            y: 0.0,
+            diameter: 0.5,
+            from: 0.0,
+            until: Some(60.0),
+        })
+        .unwrap();
+    }
     let json = format!(
         r#"{{"headerId":1,"timestamp":"2026-11-21T10:00:00.000Z","version":"3.0.1",
         "manufacturer":"ACME","serialNumber":"R-1","orderId":"o1","orderUpdateId":0,
@@ -371,6 +379,24 @@ fn a_robot_stands_where_the_way_round_begins_and_asks() {
     assert!(stops.stopped_seconds > 5.0, "{stops:?}");
 }
 
+#[test]
+fn it_stands_three_seconds_before_it_asks() {
+    let mut w = world(0.5, 2.0, true);
+    let (mut stood_from, mut asked_at) = (None, None);
+    for tick in 1..=(20.0 / DT) as u64 {
+        w.step();
+        let time = tick as f64 * DT;
+        if stood_from.is_none() && x(&w) > 1.0 && !report(&mut w).driving {
+            stood_from = Some(time);
+        }
+        if asked_at.is_none() && !statuses(&mut w).is_empty() {
+            asked_at = Some(time);
+        }
+    }
+    let waited: f64 = asked_at.unwrap() - stood_from.unwrap();
+    assert!((waited - 3.0).abs() < 2.0 * DT, "{waited}");
+}
+
 fn cancel(w: &mut World) {
     let cancel: InstantActions = serde_json::from_str(
         r#"{"headerId":1,"timestamp":"2026-11-21T10:00:00.000Z","version":"3.0.1",
@@ -379,6 +405,44 @@ fn cancel(w: &mut World) {
     )
     .unwrap();
     w.send_instant_actions(&cancel).unwrap();
+}
+
+/// A robot cannot tell a person who stays where they are from a chair.
+#[test]
+fn it_goes_round_a_person_who_stands_on_its_line_as_round_a_chair() {
+    let mut w = world_of(None, 0.5, 2.0, true);
+    let map = w.graph().maps[0].clone();
+    // they walk to x = 5 on the robot's line and stay there
+    w.add_walk(
+        1,
+        WalkSpec {
+            id: "w".into(),
+            map,
+            points: vec![(5.0, -3.0), (5.0, 0.0)],
+            per_hour: 3600.0,
+            speed: 1.0,
+            stand: 1000.0,
+            diameter: 0.5,
+            width: 0.5,
+        },
+    )
+    .unwrap();
+    run(&mut w, 30.0);
+    let at = x(&w);
+    assert!(at > 2.0 && at < 3.8, "stands at x = {at}");
+    assert_eq!(statuses(&mut w), [RequestStatus::Requested]);
+    assert!(w.people_report().unwrap().stops > 0);
+    assert!(w.obstacle_report().is_none());
+    answer(&mut w, Grant::Granted);
+    run(&mut w, 40.0);
+    let p = w.pose(&id()).unwrap();
+    assert!((p.x - 10.0).abs() < 0.01 && p.y.abs() < 1e-6, "{p:?}");
+    let report = w.people_report().unwrap();
+    assert_eq!(
+        (report.contacts_by_robot, report.contacts_by_person),
+        (0, 0),
+        "{report:?}"
+    );
 }
 
 /// The gap (m) from the robot's body, taken as its rectangle, to the chair.
