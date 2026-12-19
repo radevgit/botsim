@@ -142,7 +142,7 @@ policy = "traffic"
 ```
 
 ```sh
-cargo run --release -p botsim -- scenarios/mixed_fleet.toml
+cargo run --release -p botsim -- scenarios/mixed/mixed_fleet.toml
 ```
 
 The horizon is set there too, by `claim_horizon` and `claim_whole_stretches`. The
@@ -182,7 +182,7 @@ released, does not count.
   route. A cancel helps only if it stops a released robot short of the conflict; otherwise
   an operator has to move one.
 - A head-on meeting on a single lane without a passing place is not prevented
-  (`scenarios/corridor_deadlock.toml`).
+  (`scenarios/corridor/corridor_deadlock.toml`).
 - **Adapter gaps:**
   - RELEASE zones are given to the module by the adapter (at start, per robot type, from the
     path each edge is driven on and the nodes inside) and zone requests are answered from it

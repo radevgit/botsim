@@ -9,7 +9,7 @@ use botsim::scenario::Scenario;
 use botsim_model::time::Millis;
 
 fn dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed")
 }
 
 /// The mixed fleet scenario with the given text in place of its `[jobs]` section.

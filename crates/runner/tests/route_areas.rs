@@ -17,16 +17,16 @@ fn scenarios() -> PathBuf {
 /// factsheet are the shipped ones, by their full paths).
 fn scenario_with(name: &str, areas: &str) -> PathBuf {
     let dir = scenarios();
-    let base = fs::read_to_string(dir.join("corridor_deadlock.toml")).unwrap();
-    let lif = dir.join("corridor.lif.json");
-    let factsheet = dir.join("diff_robot.factsheet.json");
+    let base = fs::read_to_string(dir.join("corridor/corridor_deadlock.toml")).unwrap();
+    let lif = dir.join("corridor/corridor.lif.json");
+    let factsheet = dir.join("robots/diff_robot.factsheet.json");
     let text =
         base.replace(
             "lif = \"corridor.lif.json\"",
             &format!("lif = \"{}\"", lif.display()),
         )
         .replace(
-            "factsheet = \"diff_robot.factsheet.json\"",
+            "factsheet = \"../robots/diff_robot.factsheet.json\"",
             &format!("factsheet = \"{}\"", factsheet.display()),
         ) + areas;
     let path = Path::new(env!("CARGO_TARGET_TMPDIR"))

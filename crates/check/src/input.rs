@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn loads_mixed_fleet() {
-        let i = load(&scenarios().join("mixed_fleet.toml")).expect("loads");
+        let i = load(&scenarios().join("mixed/mixed_fleet.toml")).expect("loads");
         assert_eq!(i.fleet.len(), i.scenario.robots.len());
         assert!(!i.lif.origins.is_empty());
         assert!(i.fleet.iter().all(|f| f.type_name().contains('/')));

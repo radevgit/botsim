@@ -9,12 +9,12 @@ seed = 7
 duration = 1800.0             # simulated seconds
 time_step = 0.05              # seconds per step
 start_time = 2026-11-20T10:00:00Z
-lif = "../ring.lif.json"      # paths are relative to this file
+lif = "../ring/ring.lif.json"      # paths are relative to this file
 
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "R"           # serial numbers R-001, R-002
-factsheet = "../diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = ["N0", "N2"]    # one robot per entry
 action_time = 1.0             # seconds for any action ...
 

@@ -23,7 +23,8 @@ fn load(name: &str) -> Scenario {
 }
 
 fn world(scenario: &Scenario) -> World {
-    scenario.build_world(&file("")).unwrap()
+    let folder = scenario.source.as_deref().unwrap().parent().unwrap();
+    scenario.build_world(folder).unwrap()
 }
 
 /// What became of a run.
@@ -92,7 +93,7 @@ fn all_done_but_one_a_free_robot_blocks(outcome: Outcome, at_least: usize) {
 
 #[test]
 fn the_jobs_on_a_ring_with_zones_are_done() {
-    let s = load("ring_jobs.toml");
+    let s = load("ring/ring_jobs.toml");
     let w = world(&s);
     let c = connect::controller(&w);
     all_done_but_one_a_free_robot_blocks(run(&s, w, c, 1200.0, 1800.0), 10);
@@ -100,7 +101,7 @@ fn the_jobs_on_a_ring_with_zones_are_done() {
 
 #[test]
 fn the_jobs_on_a_ring_are_done_with_a_message_delay() {
-    let mut s = load("ring_jobs.toml");
+    let mut s = load("ring/ring_jobs.toml");
     s.message_delay = Some(0.5);
     let w = world(&s);
     let c = connect::controller(&w);
@@ -109,7 +110,7 @@ fn the_jobs_on_a_ring_are_done_with_a_message_delay() {
 
 #[test]
 fn the_jobs_over_a_lift_are_done() {
-    let s = load("lift_jobs.toml");
+    let s = load("two_floors/lift_jobs.toml");
     let w = world(&s);
     let c = connect::controller(&w);
     all_done_but_one_a_free_robot_blocks(run(&s, w, c, 1200.0, 2400.0), 5);
@@ -117,9 +118,9 @@ fn the_jobs_over_a_lift_are_done() {
 
 #[test]
 fn the_jobs_of_twelve_robots_under_the_traffic_rules_are_done() {
-    let s = load("m1_short.toml");
+    let s = load("m1/m1_short.toml");
     let w = world(&s);
-    let adapter = traffic_setup::adapter(&s, &file("m1_short.toml")).unwrap();
+    let adapter = traffic_setup::adapter(&s, &file("m1/m1_short.toml")).unwrap();
     let c = connect::with_policy(&w, adapter);
     let outcome = run(&s, w, c, 900.0, 2400.0);
     assert_eq!(outcome.busy, 0, "of {} jobs", outcome.created);

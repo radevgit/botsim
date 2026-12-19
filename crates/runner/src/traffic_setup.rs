@@ -92,7 +92,7 @@ mod tests {
 
     /// `m1_short.toml` without its claim horizon: no limit.
     fn without_horizon() -> String {
-        include_str!("../../../scenarios/m1_short.toml")
+        include_str!("../../../scenarios/m1/m1_short.toml")
             .lines()
             .filter(|line| !line.starts_with("claim_horizon"))
             .map(|line| format!("{line}\n"))
@@ -103,7 +103,15 @@ mod tests {
     fn the_example_scenarios_say_a_horizon_of_3_and_the_baseline_rules() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
         let mut read = 0;
-        for entry in std::fs::read_dir(dir).expect("scenarios") {
+        // one folder per layout; the clinic, the MQTT runs and warehouse 9 are not
+        // among these examples
+        let others = ["clinic", "mqtt", "warehouse9"];
+        let files = std::fs::read_dir(dir)
+            .expect("scenarios")
+            .map(|folder| folder.expect("entry").path())
+            .filter(|folder| !others.iter().any(|o| folder.ends_with(o)))
+            .flat_map(|folder| std::fs::read_dir(folder).expect("a layout's folder"));
+        for entry in files {
             let path = entry.expect("entry").path();
             if path.extension().is_none_or(|e| e != "toml") {
                 continue;
@@ -158,7 +166,7 @@ mod tests {
 
     #[test]
     fn the_map_counts_the_protective_field_only_with_the_safety_stop() {
-        let text = include_str!("../../../scenarios/m1_short.toml");
+        let text = include_str!("../../../scenarios/m1/m1_short.toml");
         let mut scenario = Scenario::from_toml(text).expect("scenario");
         assert!(scenario.safety_stop, "on unless a scenario says otherwise");
         for safety_stop in [true, false] {

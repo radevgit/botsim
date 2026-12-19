@@ -44,7 +44,7 @@ fn recording(name: &str, traffic: bool, seconds: f64) -> Vec<u8> {
         // (the traffic module answers no zone request yet)
         scenario.zone_set = None;
     }
-    let world = scenario.build_world(&scenarios()).unwrap();
+    let world = scenario.build_world(file.parent().unwrap()).unwrap();
     let lif = traffic_setup::layout_text(&scenario, &file).unwrap();
     let rules = if traffic {
         traffic_setup::rules(&scenario, &file, &lif).unwrap()
@@ -130,9 +130,9 @@ fn damage_bytes(file: &[u8]) {
 
 #[test]
 fn changed_bytes_under_fitting_check_values_do_not_panic() {
-    damage_bytes(&recording("ring_jobs.toml", false, 8.0));
-    damage_bytes(&recording("lift_jobs.toml", false, 8.0));
-    damage_bytes(&recording("ring_jobs.toml", true, 8.0));
+    damage_bytes(&recording("ring/ring_jobs.toml", false, 8.0));
+    damage_bytes(&recording("two_floors/lift_jobs.toml", false, 8.0));
+    damage_bytes(&recording("ring/ring_jobs.toml", true, 8.0));
 }
 
 fn read(file: &[u8]) -> (Setup, Vec<Cycle>) {
@@ -223,9 +223,9 @@ const IMPOSSIBLE: [Change; 8] = [
 #[test]
 fn reports_and_jobs_that_cannot_be_do_not_panic() {
     let files = [
-        ("baseline", recording("ring_jobs.toml", false, 20.0)),
-        ("lifts", recording("lift_jobs.toml", false, 20.0)),
-        ("traffic", recording("ring_jobs.toml", true, 20.0)),
+        ("baseline", recording("ring/ring_jobs.toml", false, 20.0)),
+        ("lifts", recording("two_floors/lift_jobs.toml", false, 20.0)),
+        ("traffic", recording("ring/ring_jobs.toml", true, 20.0)),
     ];
     for (name, file) in files {
         let (setup, cycles) = read(&file);

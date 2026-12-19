@@ -64,10 +64,17 @@ fn folder(name: &str) -> PathBuf {
         .join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    for entry in fs::read_dir(scenarios()).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_some_and(|e| e == "json") {
-            fs::copy(&path, dir.join(path.file_name().unwrap())).unwrap();
+    // every layout's files side by side, the factsheets too
+    for sub in fs::read_dir(scenarios()).unwrap() {
+        for entry in fs::read_dir(sub.unwrap().path()).unwrap() {
+            let path = entry.unwrap().path();
+            let to = dir.join(path.file_name().unwrap());
+            if path.extension().is_some_and(|e| e == "json") {
+                fs::copy(&path, to).unwrap();
+            } else if path.extension().is_some_and(|e| e == "toml") {
+                let text = fs::read_to_string(&path).unwrap();
+                fs::write(to, text.replace("../robots/", "")).unwrap();
+            }
         }
     }
     dir
@@ -76,8 +83,8 @@ fn folder(name: &str) -> PathBuf {
 /// The example scenario `name`, its text changed by `edit`, in a folder of its own.
 fn scenario_file(test: &str, name: &str, edit: impl FnOnce(String) -> String) -> PathBuf {
     let dir = folder(test);
-    let text = fs::read_to_string(scenarios().join(name)).unwrap();
     let file = dir.join(name);
+    let text = fs::read_to_string(&file).unwrap();
     fs::write(&file, edit(text)).unwrap();
     file
 }
@@ -248,7 +255,7 @@ fn orders_sent_again_replay() {
 
 /// A door on the first edge of the ring, `width` metres wide.
 fn door(width: f64) -> String {
-    let lif = fs::read_to_string(scenarios().join("ring.lif.json")).unwrap();
+    let lif = fs::read_to_string(scenarios().join("ring/ring.lif.json")).unwrap();
     let lif: serde_json::Value = serde_json::from_str(&lif).unwrap();
     let edge = lif["origins"][0]["layouts"][0]["edges"][0]["edgeId"]
         .as_str()
@@ -405,7 +412,7 @@ fn the_same_run_gives_the_same_file() {
 
 #[test]
 fn the_state_checksum_covers_the_rules_and_the_dispatcher() {
-    let file = scenarios().join("ring_jobs.toml");
+    let file = scenarios().join("ring/ring_jobs.toml");
     let (scenario, world) = load(&file);
     let lif = traffic_setup::layout_text(&scenario, &file).unwrap();
     for policy in BOTH {
@@ -835,7 +842,7 @@ fn the_command_line_reports_what_it_cannot_replay_or_record() {
     let o = cli(&[
         "--record-inputs",
         dir.join("no/such/folder").to_str().unwrap(),
-        scenarios().join("ring_jobs.toml").to_str().unwrap(),
+        scenarios().join("ring/ring_jobs.toml").to_str().unwrap(),
     ]);
     assert_eq!(o.status.code(), Some(1), "{o:?}");
     assert!(String::from_utf8_lossy(&o.stderr).contains("cannot write"));

@@ -7,7 +7,7 @@ use botsim::summary::{self, Summary};
 use botsim::waiting_summary::TOP;
 
 fn scenarios() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/ring")
 }
 
 /// Run the shipped scenario `name` from its file (with the conflict map).

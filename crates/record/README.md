@@ -5,7 +5,7 @@ and the [PNG exporter](../export/README.md) replay. This crate has the line
 types, the writer and the reader.
 
 ```sh
-cargo run --release -p botsim -- --record run.jsonl scenarios/ring_jobs.toml
+cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.toml
 ```
 
 ## Using it

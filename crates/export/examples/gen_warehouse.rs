@@ -1,5 +1,6 @@
-//! Generates `scenarios/warehouse.lif.json` and `scenarios/warehouse.geometry.json`
-//! (the bigger example, see `scenarios/warehouse.toml`).
+//! Generates `scenarios/warehouse/warehouse.lif.json` and
+//! `scenarios/warehouse/warehouse.geometry.json` (the bigger example, see
+//! `scenarios/warehouse/warehouse.toml`).
 //!
 //! ```sh
 //! cargo run -p botsim-export --example gen_warehouse
@@ -258,7 +259,7 @@ fn write(dir: &Path, name: &str, value: &Value) {
 }
 
 fn main() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/warehouse");
     let (nodes, edges) = layout();
     assert!(
         is_strongly_connected(&nodes, &edges),

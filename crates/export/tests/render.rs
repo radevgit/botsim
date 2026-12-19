@@ -36,7 +36,7 @@ fn edge(id: &str, start: usize, end: usize) -> EdgeRecord {
 fn corridor() -> LayoutLine {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../scenarios/corridor_deadlock.geometry.json"
+        "/../../scenarios/corridor/corridor_deadlock.geometry.json"
     );
     let geometry = GeometryFile::load(std::path::Path::new(path)).unwrap();
     LayoutLine {

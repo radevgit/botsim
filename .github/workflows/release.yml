@@ -55,17 +55,9 @@ jobs:
           done
           cp README.md LICENSE "$name/"
           # two scenarios: the big warehouse and a small ring for a first try
+          # each in its own folder; the scenarios find the factsheets in ../robots
           mkdir "$name/scenarios"
-          for f in warehouse6.toml warehouse6.lif.json warehouse6.geometry.json \
-                   ring_jobs.toml ring.lif.json ring_zones.json \
-                   forklift.factsheet.json diff_robot.factsheet.json three_wheel.factsheet.json \
-                   omni_robot.factsheet.json small_robot.factsheet.json; do
-            cp "scenarios/$f" "$name/scenarios/"
-          done
-          # the station groups of the warehouse, if the scenario has them
-          if [ -f scenarios/warehouse6.groups.json ]; then
-            cp scenarios/warehouse6.groups.json "$name/scenarios/"
-          fi
+          cp -r scenarios/warehouse6 scenarios/ring scenarios/robots "$name/scenarios/"
           if [ "${{ runner.os }}" = "Windows" ]; then
             7z a "$name.zip" "$name" > /dev/null
             echo "ASSET=$name.zip" >> "$GITHUB_ENV"

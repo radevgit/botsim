@@ -1,6 +1,6 @@
-# M1, delay variant "long" (stops of 30 to 60 s, 2 per hour of driving).
+# M1, delay variant "short" (stops of 5 to 15 s, 6 per hour of driving).
 # Everything else is as in m1.toml. FROZEN, see there.
-name = "m1-long"
+name = "m1-short"
 seed = 1
 duration = 7200.0
 time_step = 0.05
@@ -18,7 +18,7 @@ route_load_weight = 5.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "Y"            # forklift, 2.4 m x 1.4 m
-factsheet = "forklift.factsheet.json"
+factsheet = "../robots/forklift.factsheet.json"
 start_nodes = ["KB1", "KT1"]
 start_heading = "road"
 action_time = 1.0
@@ -30,7 +30,7 @@ drop = 8.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "X"            # carrier, 1.2 m x 0.8 m
-factsheet = "diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = ["KB2", "KB3", "KT2", "KT3"]
 start_heading = "road"
 action_time = 1.0
@@ -42,7 +42,7 @@ drop = 5.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "C"            # small robot, 0.5 m x 0.5 m
-factsheet = "small_robot.factsheet.json"
+factsheet = "../robots/small_robot.factsheet.json"
 start_nodes = ["KB4", "KB5", "KB6", "KT4", "KT5", "KT6"]
 start_heading = "road"
 action_time = 1.0
@@ -62,6 +62,6 @@ both_directions = true
 enabled = true
 speed_variation = 0.05
 action_variation = 0.2
-stops_per_hour = 2.0
-stop_seconds_min = 30.0
-stop_seconds_max = 60.0
+stops_per_hour = 6.0
+stop_seconds_min = 5.0
+stop_seconds_max = 15.0

@@ -5,8 +5,8 @@ is run. Meant to be used as a **library** (the viewer calls it); the `botsim-che
 binary is a thin wrapper.
 
 ```sh
-cargo run --release -p botsim-check -- --geometry scenarios/warehouse4.geometry.json scenarios/warehouse4.toml
-cargo run --release -p botsim-check -- --json --conflicts conflicts.json scenarios/warehouse4.toml
+cargo run --release -p botsim-check -- --geometry scenarios/warehouse4/warehouse4.geometry.json scenarios/warehouse4/warehouse4.toml
+cargo run --release -p botsim-check -- --json --conflicts conflicts.json scenarios/warehouse4/warehouse4.toml
 ```
 
 Findings are printed as text, or as JSON with `--json`. `--conflicts <file>` also
@@ -91,7 +91,7 @@ The 28 examples of the `vdma-lif` crate (`tests/examples`) run without panics or
 factsheet (a differential robot, 1.2 m × 0.8 m) and calls `run_layout` (LIF + fleet, no scenario):
 
 ```sh
-cargo run --release -p botsim-check --example official_lifs -- scenarios/diff_robot.factsheet.json \
+cargo run --release -p botsim-check --example official_lifs -- scenarios/robots/diff_robot.factsheet.json \
     ~/.cargo/registry/src/*/vdma-lif-0.1.0/tests/examples/*.json
 ```
 

@@ -2,7 +2,7 @@
 # more than the aisles can take. The baseline controller gets into deadlocks
 # (waiting loops) that last until the end, which makes a video of who blocks whom.
 #   cargo run --release -p botsim -- --record data/rush.jsonl \
-#       --geometry scenarios/warehouse.geometry.json scenarios/warehouse_rush.toml
+#       --geometry scenarios/warehouse/warehouse.geometry.json scenarios/warehouse/warehouse_rush.toml
 #   cargo run --release -p botsim-export -- data/rush.jsonl data/rush_frames --speed 10
 #   ffmpeg -framerate 30 -i data/rush_frames/frame_%06d.png -c:v libx264 -preset slow -crf 18 \
 #     -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -colorspace bt709 \
@@ -20,7 +20,7 @@ claim_horizon = 3             # traffic rules only: nodes taken ahead of what is
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "R"           # R-001 ... R-016
-factsheet = "diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = [
     "R1C2", "R1C3", "R1C4", "R1C5",
     "R2C2", "R2C3", "R2C4", "R2C5",

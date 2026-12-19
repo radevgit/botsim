@@ -13,7 +13,7 @@
 # the narrow roads (the labyrinths and the lanes along the walls); the others may.
 # The three-wheel robots cannot turn on the spot: they start where the road runs east.
 #
-# Run it from the folder that holds this file (or from scenarios/ in a release):
+# Run it from the folder that holds this file (or from scenarios/warehouse6/ in a release):
 #   botsim --record warehouse6.jsonl --record-interval 10 --geometry warehouse6.geometry.json warehouse6.toml
 # and view the recording with botsim-viewer warehouse6.jsonl.
 name = "warehouse6"
@@ -35,7 +35,7 @@ charge_low = 25.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "Y"
-factsheet = "forklift.factsheet.json"
+factsheet = "../robots/forklift.factsheet.json"
 start_nodes = [
     "N1747", "N1748", "N1749", "N1750", "N623", "N801", "N657", "N746",
     "N033", "N636", "N492", "N581", "N670", "N615", "N471", "N704",
@@ -57,7 +57,7 @@ drop = 8.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "X"
-factsheet = "diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = [
     "N1658", "N1659", "N1660", "N1661", "N044", "N722", "N578", "N667",
     "N612", "N701", "N646", "N591", "N570", "N659", "N604", "N583",
@@ -79,7 +79,7 @@ drop = 5.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "T"
-factsheet = "three_wheel.factsheet.json"
+factsheet = "../robots/three_wheel.factsheet.json"
 start_nodes = [
     "N1430", "N1435", "N1440", "N1445", "N1450", "N1455", "N1460", "N1465",
     "N1470", "N1475", "N1480",
@@ -100,7 +100,7 @@ drop = 6.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "O"
-factsheet = "omni_robot.factsheet.json"
+factsheet = "../robots/omni_robot.factsheet.json"
 start_nodes = [
     "N1678", "N1679", "N1680", "N1681", "N588", "N677", "N766", "N567",
     "N656", "N635", "N580", "N1677", "N1760", "N758", "N614", "N1359",
@@ -122,7 +122,7 @@ drop = 4.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "C"
-factsheet = "small_robot.factsheet.json"
+factsheet = "../robots/small_robot.factsheet.json"
 start_nodes = [
     "N1698", "N1699", "N1700", "N674", "N619", "N1000", "N708", "N564",
     "N742", "N632", "N577", "N1697",

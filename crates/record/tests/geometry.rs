@@ -4,7 +4,7 @@ use botsim_record::{
     GeometryError, GeometryFile, GeometryKind, LayoutLine, Outline, StaticShape, read_recording,
 };
 
-const EXAMPLE: &str = "corridor_deadlock.geometry.json";
+const EXAMPLE: &str = "corridor/corridor_deadlock.geometry.json";
 
 fn parse(text: &str) -> Result<GeometryFile, GeometryError> {
     GeometryFile::from_json_str(text)
@@ -155,7 +155,7 @@ fn a_shape_on_an_unknown_map_is_an_error() {
 #[test]
 fn the_second_floor_gets_its_own_map_index() {
     // two_floors.lif.json has two maps; a shape on the second one gets index 1
-    let text = common::read("two_floors.lif.json");
+    let text = common::read("two_floors/two_floors.lif.json");
     let lif: vdma_lif::Lif = serde_json::from_str(&text).unwrap();
     let graph = botsim_model::graph::Graph::from_lif(&lif).unwrap();
     assert!(graph.maps.len() >= 2);
@@ -211,7 +211,10 @@ fn a_label_size_that_is_not_above_zero_or_an_angle_that_is_not_a_number_is_an_er
     file.shapes[0].label_angle = Some(f64::NAN);
     let err = file.validate().unwrap_err();
     assert!(matches!(err, GeometryError::BadLabel { .. }));
-    assert!(err.to_string().starts_with("geometry 'w': label_angle"), "{err}");
+    assert!(
+        err.to_string().starts_with("geometry 'w': label_angle"),
+        "{err}"
+    );
     file.shapes[0].label_angle = Some(-30.0);
     assert!(file.validate().is_ok());
 }

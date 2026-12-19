@@ -11,13 +11,13 @@ fn scenarios() -> PathBuf {
 
 /// The M1 scenario with short stops (12 robots) for `seconds`.
 fn m1(seconds: f64) -> Scenario {
-    let mut scenario = Scenario::load(&scenarios().join("m1_short.toml")).unwrap();
+    let mut scenario = Scenario::load(&scenarios().join("m1/m1_short.toml")).unwrap();
     scenario.duration = seconds;
     scenario
 }
 
 fn run(scenario: &Scenario) -> Summary {
-    let world = scenario.build_world(&scenarios()).unwrap();
+    let world = scenario.build_world(&scenarios().join("m1")).unwrap();
     summary::run(scenario, world).unwrap()
 }
 

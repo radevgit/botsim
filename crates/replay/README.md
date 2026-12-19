@@ -6,7 +6,7 @@ decisions again at a desk: no simulator, scenario, layout or factsheet file is
 needed.
 
 ```sh
-cargo run --release -p botsim -- --record-inputs run.inputs scenarios/ring_jobs.toml
+cargo run --release -p botsim -- --record-inputs run.inputs scenarios/ring/ring_jobs.toml
 cargo run --release -p botsim -- --replay run.inputs
 ```
 

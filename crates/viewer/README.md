@@ -14,7 +14,7 @@ workspace `Cargo.toml`, `scenarios/` and `data/`; `data/` is not in git):
 cd /path/to/botsim
 # record a run (and its static geometry), then open it
 cargo run --release -p botsim -- --record data/warehouse.jsonl \
-    --geometry scenarios/warehouse.geometry.json scenarios/warehouse.toml
+    --geometry scenarios/warehouse/warehouse.geometry.json scenarios/warehouse/warehouse.toml
 cargo run --release -p botsim-viewer -- data/warehouse.jsonl
 ```
 
@@ -92,7 +92,7 @@ as `--:--:--`.
 ## Layout check
 
 ```sh
-cargo run --release -p botsim-viewer -- --check scenarios/warehouse4.toml data/warehouse4.jsonl
+cargo run --release -p botsim-viewer -- --check scenarios/warehouse4/warehouse4.toml data/warehouse4.jsonl
 ```
 
 With `--check <scenario.toml>` the [layout checker](../check/README.md) runs in

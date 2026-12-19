@@ -169,13 +169,18 @@ fn scenario_file(test: &str, name: &str, edit: impl FnOnce(String) -> String) ->
         .join(test);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    for entry in fs::read_dir(scenarios()).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_some_and(|e| e == "json") {
-            fs::copy(&path, dir.join(path.file_name().unwrap())).unwrap();
+    // every layout's files side by side, the factsheets too
+    let mut text = String::new();
+    for sub in fs::read_dir(scenarios()).unwrap() {
+        for entry in fs::read_dir(sub.unwrap().path()).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "json") {
+                fs::copy(&path, dir.join(path.file_name().unwrap())).unwrap();
+            } else if path.file_name().is_some_and(|f| f == name) {
+                text = fs::read_to_string(&path).unwrap().replace("../robots/", "");
+            }
         }
     }
-    let text = fs::read_to_string(scenarios().join(name)).unwrap();
     let file = dir.join(name);
     fs::write(&file, edit(text)).unwrap();
     file

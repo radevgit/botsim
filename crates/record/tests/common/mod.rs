@@ -25,7 +25,7 @@ pub fn read(name: &str) -> String {
 }
 
 pub fn corridor_graph() -> Graph {
-    let lif: Lif = serde_json::from_str(&read("corridor.lif.json")).unwrap();
+    let lif: Lif = serde_json::from_str(&read("corridor/corridor.lif.json")).unwrap();
     Graph::from_lif(&lif).unwrap()
 }
 
@@ -33,7 +33,7 @@ pub fn corridor_graph() -> Graph {
 pub fn corridor_world() -> World {
     let graph = corridor_graph();
     let a = graph.node_idx("A").unwrap();
-    let f: Factsheet = serde_json::from_str(&read("diff_robot.factsheet.json")).unwrap();
+    let f: Factsheet = serde_json::from_str(&read("robots/diff_robot.factsheet.json")).unwrap();
     let spec = RobotSpec::from_factsheet(&f).unwrap();
     let mut w = World::new(graph, DT, 0).unwrap();
     w.add_robot(

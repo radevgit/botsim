@@ -8,7 +8,7 @@ file format is in [botsim-scenario](../scenario/README.md).
 Run the commands from the root of the repository.
 
 ```sh
-cargo run --release -p botsim -- scenarios/ring_jobs.toml
+cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 ```
 
 ```
@@ -42,7 +42,7 @@ also 3, it differs from what was recorded.
 ## Replay
 
 ```sh
-cargo run --release -p botsim -- --record-inputs run.inputs scenarios/ring_jobs.toml
+cargo run --release -p botsim -- --record-inputs run.inputs scenarios/ring/ring_jobs.toml
 cargo run --release -p botsim -- --replay run.inputs
 ```
 
@@ -80,9 +80,9 @@ kind of machine.
 
 | Scenario | |
 |---|---|
-| `scenarios/ring_jobs.toml` | a small first example: a one-way ring, two robots, random jobs; edit it to change robots, jobs and seed |
-| `scenarios/mixed_fleet.toml` | two robot types on one layout (a small carrier and a larger, slower forklift; the layout says which type may use which edge, and how fast) |
-| `scenarios/lift_jobs.toml` | two floors, one lift, jobs between the floors |
+| `scenarios/ring/ring_jobs.toml` | a small first example: a one-way ring, two robots, random jobs; edit it to change robots, jobs and seed |
+| `scenarios/mixed/mixed_fleet.toml` | two robot types on one layout (a small carrier and a larger, slower forklift; the layout says which type may use which edge, and how fast) |
+| `scenarios/two_floors/lift_jobs.toml` | two floors, one lift, jobs between the floors |
 
 ## Server and simulator
 

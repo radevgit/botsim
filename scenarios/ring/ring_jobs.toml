@@ -1,6 +1,6 @@
 # A one-way ring of four nodes (20 m sides), two robots, random transport jobs.
 # Run it from the repository root:
-#   cargo run --release -p botsim -- scenarios/ring_jobs.toml
+#   cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 name = "ring-jobs"
 seed = 7                      # same seed = same jobs = same result
 duration = 1800.0             # simulated seconds
@@ -14,7 +14,7 @@ claim_horizon = 3             # traffic rules only: nodes taken ahead of what is
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "R"           # serial numbers R-001, R-002
-factsheet = "diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = ["N0", "N2"]    # one robot per entry
 action_time = 1.0             # seconds for any action ...
 

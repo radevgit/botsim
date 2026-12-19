@@ -37,13 +37,13 @@ deadlocks           3  (25 to 60 s each, all resolved)
 
 ```sh
 # run a scenario, print a JSON summary
-cargo run --release -p botsim -- scenarios/ring_jobs.toml
+cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 
 # check a layout without simulating
-cargo run --release -p botsim-check -- scenarios/warehouse4.toml
+cargo run --release -p botsim-check -- scenarios/warehouse4/warehouse4.toml
 
 # record a run and watch it
-cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse.toml
+cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse/warehouse.toml
 cargo run --release -p botsim-viewer -- run.jsonl
 ```
 
@@ -92,7 +92,8 @@ botsim/
 │   ├── replay/        recording of the fleet server's inputs, and replay
 │   ├── export/        PNG frames for videos, layout generators
 │   └── viewer/        replay window, check overlay, usage heat map
-└── scenarios/         example scenarios and layouts
+└── scenarios/         example scenarios and layouts, one folder per layout
+                       (the robots' factsheets in robots/)
 ```
 
 Each crate's package is `botsim-<folder>`, except the runner, which is `botsim`.

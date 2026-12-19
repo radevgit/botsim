@@ -8,7 +8,7 @@ use std::process::Command;
 use botsim_record::read_recording;
 
 fn scenario() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/corridor_deadlock.toml")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/corridor/corridor_deadlock.toml")
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -51,7 +51,7 @@ fn record_writes_a_recording_and_leaves_the_summary_unchanged() {
 #[test]
 fn the_layout_line_lists_the_type_of_every_robot() {
     // the mixed fleet has two robot types
-    let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed_fleet.toml");
+    let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed/mixed_fleet.toml");
     let file = tmp("types.jsonl");
     let o = cli(&[
         "--record-interval",
@@ -106,7 +106,7 @@ fn geometry_goes_into_the_layout_line() {
     let s = scenario();
     let s = s.to_str().unwrap();
     let geometry = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../scenarios/corridor_deadlock.geometry.json");
+        .join("../../scenarios/corridor/corridor_deadlock.geometry.json");
     let file = tmp("with_geometry.jsonl");
     let o = cli(&[
         "--record-interval",

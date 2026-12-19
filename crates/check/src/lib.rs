@@ -5,7 +5,7 @@
 //!
 //! ```no_run
 //! use botsim_check::{Options, run_scenario};
-//! let report = run_scenario(std::path::Path::new("scenarios/warehouse4.toml"), &Options::default())?;
+//! let report = run_scenario(std::path::Path::new("scenarios/warehouse4/warehouse4.toml"), &Options::default())?;
 //! for f in &report.findings {
 //!     // f.level, f.check, f.text, f.ids, f.places (kind, id, map, points)
 //! }
@@ -351,7 +351,8 @@ mod tests {
 
     #[test]
     fn json_for_a_scenario() {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed_fleet.toml");
+        let p =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed/mixed_fleet.toml");
         let j = check_scenario_json(&p).expect("loads");
         let v: serde_json::Value = serde_json::from_str(&j).expect("valid JSON");
         assert!(v.is_array());
@@ -359,7 +360,8 @@ mod tests {
 
     #[test]
     fn report_with_and_without_the_conflict_map() {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed_fleet.toml");
+        let p =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed/mixed_fleet.toml");
         let full = run_scenario(&p, &Options::default()).expect("loads");
         assert!(full.conflict_map.is_some());
         let v: serde_json::Value = serde_json::from_str(&full.to_json()).expect("valid JSON");

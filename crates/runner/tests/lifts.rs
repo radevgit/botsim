@@ -139,11 +139,12 @@ fn stops_make_a_ride_possible_and_a_robot_rides_to_the_other_map() {
     assert_eq!(w.graph().maps[p.map], "Map_Z-Level_2");
 }
 
-/// The shipped example `scenarios/lift_jobs.toml`: two floors, one lift, two
+/// The shipped example `scenarios/two_floors/lift_jobs.toml`: two floors, one lift, two
 /// robots, random jobs between floors (S48). It must stay working.
 #[test]
 fn the_lift_example_scenario_runs_jobs_through_the_lift() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/lift_jobs.toml");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/two_floors/lift_jobs.toml");
     let s = Scenario::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let world = s.build_world(path.parent().unwrap()).unwrap();
     let r = summary::run(&s, world).unwrap();

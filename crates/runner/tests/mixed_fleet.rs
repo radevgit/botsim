@@ -1,4 +1,4 @@
-//! The shipped example `scenarios/mixed_fleet.toml`: two robot types on one
+//! The shipped example `scenarios/mixed/mixed_fleet.toml`: two robot types on one
 //! layout (S56). It must stay working, and the per-type rules of the layout must
 //! hold in the run.
 
@@ -23,7 +23,7 @@ impl Observer for Recorder {
 
 #[test]
 fn the_summary_names_each_robots_type_and_counts_its_finished_jobs() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed");
     let text = std::fs::read_to_string(dir.join("mixed_fleet.toml")).unwrap();
     let s = Scenario::from_toml(&text).unwrap();
     let r = summary::run(&s, s.build_world(&dir).unwrap()).unwrap();
@@ -47,7 +47,7 @@ fn the_summary_names_each_robots_type_and_counts_its_finished_jobs() {
 
 #[test]
 fn a_mixed_fleet_keeps_to_what_its_types_may_use() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/mixed");
     let path = dir.join("mixed_fleet.toml");
     let s = Scenario::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let mut world = s.build_world(&dir).unwrap();

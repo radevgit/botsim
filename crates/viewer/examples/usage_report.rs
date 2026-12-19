@@ -1,5 +1,5 @@
 //! `usage_report <recording.jsonl> [--from S] [--to S] [--count N] [--groups FILE]`: the use by
-//! group of roads (with a groups file: `--groups`, else `scenarios/<name>.groups.json` if it
+//! group of roads (with a groups file: `--groups`, else `scenarios/<name>/<name>.groups.json` if it
 //! exists), the busiest edges and the nodes where robots waited most, from a recording, over
 //! the whole run or the window from S to S simulated seconds (the same numbers as the viewer's
 //! usage heat map).
@@ -71,7 +71,7 @@ fn main() -> ExitCode {
     let u = usage_between(&recording, from, to);
     let groups_path = groups_path.or_else(|| {
         let stem = std::path::Path::new(&path).file_stem()?.to_str()?;
-        let p = format!("scenarios/{stem}.groups.json");
+        let p = format!("scenarios/{stem}/{stem}.groups.json");
         std::path::Path::new(&p).exists().then_some(p)
     });
     println!(

@@ -1,4 +1,4 @@
-//! Generates `scenarios/m1.lif.json`, the layout of measurement scenario M1
+//! Generates `scenarios/m1/m1.lif.json`, the layout of measurement scenario M1
 //! (narrow two-way corridors, mixed sizes, delays).
 //!
 //! ```sh
@@ -262,7 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut text = serde_json::to_string_pretty(&lif(&l))?;
     text.push('\n');
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/m1.lif.json");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/m1/m1.lif.json");
     std::fs::write(&file, text)?;
     println!(
         "{} nodes, {} edges, {} stations",

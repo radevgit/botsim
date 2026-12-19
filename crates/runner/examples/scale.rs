@@ -22,7 +22,7 @@ use botsim::summary;
 use botsim_model::graph::Graph;
 use botsim_sim::observer::{Observer, Snapshot};
 
-const FACTSHEET: &str = include_str!("../../../scenarios/diff_robot.factsheet.json");
+const FACTSHEET: &str = include_str!("../../../scenarios/robots/diff_robot.factsheet.json");
 
 /// An observer that counts the snapshots it gets.
 #[derive(Debug)]

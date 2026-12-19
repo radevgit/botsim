@@ -2109,7 +2109,7 @@ mod area_shape_tests {
     fn graph() -> Graph {
         let text = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../scenarios/two_floors.lif.json"
+            "/../../scenarios/two_floors/two_floors.lif.json"
         ))
         .unwrap();
         let lif: Lif = serde_json::from_str(&text).unwrap();

@@ -167,7 +167,8 @@ fn scenarios() -> PathBuf {
 
 fn run(name: &str) -> (Summary, Rc<RefCell<Seen>>) {
     let s = Scenario::load(&scenarios().join(name)).unwrap();
-    let world = s.build_world(&scenarios()).unwrap();
+    let folder = s.source.as_deref().unwrap().parent().unwrap();
+    let world = s.build_world(folder).unwrap();
     let policy = OneAtATime::default();
     let seen = policy.seen.clone();
     let summary = summary::run_with_policy(&s, world, Box::new(policy)).unwrap();
@@ -176,7 +177,7 @@ fn run(name: &str) -> (Summary, Rc<RefCell<Seen>>) {
 
 #[test]
 fn an_outside_policy_drives_a_run_with_release_zones() {
-    let (r, seen) = run("ring_jobs.toml");
+    let (r, seen) = run("ring/ring_jobs.toml");
     let seen = seen.borrow();
     assert!(r.jobs.done > 0, "{:?}", r.jobs);
     assert_eq!(seen.started_robots, 2);
@@ -187,7 +188,7 @@ fn an_outside_policy_drives_a_run_with_release_zones() {
 
 #[test]
 fn an_outside_policy_drives_a_mixed_fleet() {
-    let (r, seen) = run("mixed_fleet.toml");
+    let (r, seen) = run("mixed/mixed_fleet.toml");
     assert!(r.jobs.done > 0, "{:?}", r.jobs);
     assert!(seen.borrow().releases > 0);
 }

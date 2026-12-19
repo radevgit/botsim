@@ -1,5 +1,5 @@
-//! Generates the layout of "warehouse 4": `scenarios/warehouse4.lif.json`,
-//! `scenarios/warehouse4.geometry.json`, and a preview picture
+//! Generates the layout of "warehouse 4": `scenarios/warehouse4/warehouse4.lif.json`,
+//! `scenarios/warehouse4/warehouse4.geometry.json`, and a preview picture
 //! `data/warehouse4_layout.png` (layout and geometry, no robots).
 //!
 //! Warehouse 4 is warehouse 2 with **one loop round every block of racks in the west**: a
@@ -1033,11 +1033,11 @@ fn edge_types(net: &Net, e: &Edge) -> Vec<Value> {
 /// The fleet: serial prefix, factsheet, seconds to pick or drop, number of robots,
 /// and whether it may use the narrow roads (the order is the order in the scenario).
 const FLEET: [(&str, &str, f64, usize); 5] = [
-    ("Y", "forklift.factsheet.json", 8.0, 24),
-    ("X", "diff_robot.factsheet.json", 5.0, 24),
-    ("T", "three_wheel.factsheet.json", 6.0, 11),
-    ("O", "omni_robot.factsheet.json", 4.0, 19),
-    ("C", "small_robot.factsheet.json", 3.0, 12),
+    ("Y", "../robots/forklift.factsheet.json", 8.0, 24),
+    ("X", "../robots/diff_robot.factsheet.json", 5.0, 24),
+    ("T", "../robots/three_wheel.factsheet.json", 6.0, 11),
+    ("O", "../robots/omni_robot.factsheet.json", 4.0, 19),
+    ("C", "../robots/small_robot.factsheet.json", 3.0, 12),
 ];
 
 /// Write a battery for every robot type and chargers into the scenario (see `battery_wh` in
@@ -3080,16 +3080,22 @@ fn main() {
         println!("stops with no shelving close: {far:?}");
     }
 
-    std::fs::write(root.join("scenarios/warehouse4.toml"), scenario(&net))
-        .expect("write the scenario");
-    write(&root.join("scenarios/warehouse4.lif.json"), &lif_json);
+    std::fs::write(
+        root.join("scenarios/warehouse4/warehouse4.toml"),
+        scenario(&net),
+    )
+    .expect("write the scenario");
+    write(
+        &root.join("scenarios/warehouse4/warehouse4.lif.json"),
+        &lif_json,
+    );
     let geometry_json = serde_json::to_value(&geometry).expect("serializes");
     write(
-        &root.join("scenarios/warehouse4.geometry.json"),
+        &root.join("scenarios/warehouse4/warehouse4.geometry.json"),
         &geometry_json,
     );
     write(
-        &root.join("scenarios/warehouse4.groups.json"),
+        &root.join("scenarios/warehouse4/warehouse4.groups.json"),
         &groups_json(),
     );
 

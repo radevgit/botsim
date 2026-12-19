@@ -74,7 +74,7 @@ fn a_connection_keeps_its_state() {
 /// The factsheets that come with the scenarios.
 #[test]
 fn the_factsheets_of_the_scenarios_convert() {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/robots");
     let mut converted = 0;
     for entry in std::fs::read_dir(folder).expect("the scenarios") {
         let path = entry.expect("an entry").path();
@@ -95,7 +95,7 @@ fn the_factsheets_of_the_scenarios_convert() {
 
 #[test]
 fn a_kinematics_2_1_does_not_know_is_refused() {
-    let text = include_str!("../../../scenarios/diff_robot.factsheet.json");
+    let text = include_str!("../../../scenarios/robots/diff_robot.factsheet.json");
     let mut factsheet: vda5050::factsheet::Factsheet =
         serde_json::from_str(text).expect("a 3.0.1 factsheet");
     factsheet.type_specification.mobile_robot_kinematics = "LEGS".to_string();

@@ -16,7 +16,7 @@ use tiny_skia::Pixmap;
 fn layout() -> LayoutLine {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../scenarios/corridor_deadlock.geometry.json"
+        "/../../scenarios/corridor/corridor_deadlock.geometry.json"
     );
     let node = |id: &str, x: f64| NodeRecord {
         id: id.into(),

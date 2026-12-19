@@ -1,5 +1,5 @@
-//! Generates the layout of "warehouse 3": `scenarios/warehouse3.lif.json`,
-//! `scenarios/warehouse3.geometry.json`, and a preview picture
+//! Generates the layout of "warehouse 3": `scenarios/warehouse3/warehouse3.lif.json`,
+//! `scenarios/warehouse3/warehouse3.geometry.json`, and a preview picture
 //! `data/warehouse3_layout.png` (layout and geometry, no robots).
 //!
 //! Warehouse 3 is warehouse 2 with **two lanes in every street**: the streets run one way and
@@ -832,11 +832,11 @@ fn edge_types(net: &Net, e: &Edge) -> Vec<Value> {
 /// The fleet: serial prefix, factsheet, seconds to pick or drop, number of robots,
 /// and whether it may use the narrow roads (the order is the order in the scenario).
 const FLEET: [(&str, &str, f64, usize); 5] = [
-    ("Y", "forklift.factsheet.json", 8.0, 24),
-    ("X", "diff_robot.factsheet.json", 5.0, 24),
-    ("T", "three_wheel.factsheet.json", 6.0, 11),
-    ("O", "omni_robot.factsheet.json", 4.0, 19),
-    ("C", "small_robot.factsheet.json", 3.0, 12),
+    ("Y", "../robots/forklift.factsheet.json", 8.0, 24),
+    ("X", "../robots/diff_robot.factsheet.json", 5.0, 24),
+    ("T", "../robots/three_wheel.factsheet.json", 6.0, 11),
+    ("O", "../robots/omni_robot.factsheet.json", 4.0, 19),
+    ("C", "../robots/small_robot.factsheet.json", 3.0, 12),
 ];
 
 /// The robots start at least this far apart (m).
@@ -2458,12 +2458,18 @@ fn main() {
     let far = stops_without_shelving(&geometry, 2.5);
     assert!(far.is_empty(), "stops with no shelving close: {far:?}");
 
-    std::fs::write(root.join("scenarios/warehouse3.toml"), scenario(&net))
-        .expect("write the scenario");
-    write(&root.join("scenarios/warehouse3.lif.json"), &lif_json);
+    std::fs::write(
+        root.join("scenarios/warehouse3/warehouse3.toml"),
+        scenario(&net),
+    )
+    .expect("write the scenario");
+    write(
+        &root.join("scenarios/warehouse3/warehouse3.lif.json"),
+        &lif_json,
+    );
     let geometry_json = serde_json::to_value(&geometry).expect("serializes");
     write(
-        &root.join("scenarios/warehouse3.geometry.json"),
+        &root.join("scenarios/warehouse3/warehouse3.geometry.json"),
         &geometry_json,
     );
 

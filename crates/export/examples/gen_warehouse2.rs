@@ -1,5 +1,5 @@
-//! Generates the layout of "warehouse 2": `scenarios/warehouse2.lif.json`,
-//! `scenarios/warehouse2.geometry.json`, and a preview picture
+//! Generates the layout of "warehouse 2": `scenarios/warehouse2/warehouse2.lif.json`,
+//! `scenarios/warehouse2/warehouse2.geometry.json`, and a preview picture
 //! `data/warehouse2_layout.png` (layout and geometry, no robots).
 //!
 //! ```sh
@@ -767,11 +767,11 @@ fn edge_types(net: &Net, e: &Edge) -> Vec<Value> {
 /// The fleet: serial prefix, factsheet, seconds to pick or drop, number of robots,
 /// and whether it may use the narrow roads (the order is the order in the scenario).
 const FLEET: [(&str, &str, f64, usize); 5] = [
-    ("Y", "forklift.factsheet.json", 8.0, 30),
-    ("X", "diff_robot.factsheet.json", 5.0, 30),
-    ("T", "three_wheel.factsheet.json", 6.0, 14),
-    ("O", "omni_robot.factsheet.json", 4.0, 24),
-    ("C", "small_robot.factsheet.json", 3.0, 14),
+    ("Y", "../robots/forklift.factsheet.json", 8.0, 30),
+    ("X", "../robots/diff_robot.factsheet.json", 5.0, 30),
+    ("T", "../robots/three_wheel.factsheet.json", 6.0, 14),
+    ("O", "../robots/omni_robot.factsheet.json", 4.0, 24),
+    ("C", "../robots/small_robot.factsheet.json", 3.0, 14),
 ];
 
 /// The robots start at least this far apart (m).
@@ -866,7 +866,7 @@ fn scenario(net: &Net) -> String {
          # The three-wheel robots cannot turn on the spot: they start where the road runs east.\n\
          #\n\
          # A 10 minute video (1920x1080, 30 fps, 18000 frames) from the repository root; the\n\
-         # run is 6000 simulated seconds, shown at speed 10: bash scenarios/warehouse2_video.sh\n\
+         # run is 6000 simulated seconds, shown at speed 10: bash scenarios/warehouse2/warehouse2_video.sh\n\
          name = \"warehouse2\"\n\
          seed = 29\n\
          duration = 6000.0\n\
@@ -2205,12 +2205,18 @@ fn main() {
     let far = stops_without_shelving(&geometry, 2.5);
     assert!(far.is_empty(), "stops with no shelving close: {far:?}");
 
-    std::fs::write(root.join("scenarios/warehouse2.toml"), scenario(&net))
-        .expect("write the scenario");
-    write(&root.join("scenarios/warehouse2.lif.json"), &lif_json);
+    std::fs::write(
+        root.join("scenarios/warehouse2/warehouse2.toml"),
+        scenario(&net),
+    )
+    .expect("write the scenario");
+    write(
+        &root.join("scenarios/warehouse2/warehouse2.lif.json"),
+        &lif_json,
+    );
     let geometry_json = serde_json::to_value(&geometry).expect("serializes");
     write(
-        &root.join("scenarios/warehouse2.geometry.json"),
+        &root.join("scenarios/warehouse2/warehouse2.geometry.json"),
         &geometry_json,
     );
 

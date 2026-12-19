@@ -10,7 +10,7 @@ use botsim_baseline::baseline_policy::BaselinePolicy;
 use botsim_record::Recorder;
 
 fn scenarios() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/ring")
 }
 
 /// Run the shipped scenario `name`, recorded every 0.5 s: with `outside`, through

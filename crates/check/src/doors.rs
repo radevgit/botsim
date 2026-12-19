@@ -155,8 +155,8 @@ start_nodes = ["A"]
 "#
         ))
         .expect("test scenario parses");
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/diff_robot.factsheet.json");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scenarios/robots/diff_robot.factsheet.json");
         let mut factsheet: Factsheet =
             serde_json::from_str(&std::fs::read_to_string(&path).expect("factsheet file"))
                 .expect("factsheet parses");

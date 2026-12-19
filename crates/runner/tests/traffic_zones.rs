@@ -116,11 +116,11 @@ fn ring_run(test: &str, seed: u64, horizon: Option<u32>, robots: &str, zones: &[
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     for name in ["diff_robot.factsheet.json", "small_robot.factsheet.json"] {
-        fs::copy(scenarios().join(name), dir.join(name)).unwrap();
+        fs::copy(scenarios().join("robots").join(name), dir.join(name)).unwrap();
     }
     // the ring's layout, which admits the differential robot only; with the small
     // robot (C5) every node and edge admits it too
-    let mut lif = fs::read_to_string(scenarios().join("ring.lif.json")).unwrap();
+    let mut lif = fs::read_to_string(scenarios().join("ring/ring.lif.json")).unwrap();
     if robots.contains("small_robot") {
         lif = lif.replace(
             r#"{"manufacturer": "ACME", "seriesName": "X1"}]"#,
@@ -129,9 +129,10 @@ fn ring_run(test: &str, seed: u64, horizon: Option<u32>, robots: &str, zones: &[
     }
     fs::write(dir.join("ring.lif.json"), lif).unwrap();
     // the ring's own zone set, with the extra zones after it
-    let own: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(scenarios().join("ring_zones.json")).unwrap())
-            .unwrap();
+    let own: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(scenarios().join("ring/ring_zones.json")).unwrap(),
+    )
+    .unwrap();
     let mut all = own["zones"].as_array().unwrap().clone();
     for z in zones {
         all.push(serde_json::from_str(z).unwrap());

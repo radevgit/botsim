@@ -178,7 +178,7 @@ fn the_reader_rejects_bad_files() {
 #[test]
 fn the_geometry_is_in_the_layout_line_of_the_file() {
     let geometry = botsim_record::GeometryFile::from_json_str(&common::read(
-        "corridor_deadlock.geometry.json",
+        "corridor/corridor_deadlock.geometry.json",
     ))
     .unwrap();
     let path = tmp("geometry.jsonl");

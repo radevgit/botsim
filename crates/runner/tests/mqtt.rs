@@ -20,11 +20,11 @@ fn shared(name: &str) -> String {
     path.join(name).display().to_string()
 }
 
-/// The ring of `scenarios/ring_jobs.toml`, shorter and with more jobs: it has a
+/// The ring of `scenarios/ring/ring_jobs.toml`, shorter and with more jobs: it has a
 /// zone where robots must ask to enter. `extra` is put at the end.
 fn scenario(file: &str, extra: &str) -> PathBuf {
-    let (lif, zones) = (shared("ring.lif.json"), shared("ring_zones.json"));
-    let factsheet = shared("diff_robot.factsheet.json");
+    let (lif, zones) = (shared("ring/ring.lif.json"), shared("ring/ring_zones.json"));
+    let factsheet = shared("robots/diff_robot.factsheet.json");
     let text = format!(
         r#"
 name = "ring-mqtt"

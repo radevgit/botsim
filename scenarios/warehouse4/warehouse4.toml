@@ -30,7 +30,7 @@ charge_low = 25.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "Y"
-factsheet = "forklift.factsheet.json"
+factsheet = "../robots/forklift.factsheet.json"
 start_nodes = [
     "N466", "N500", "N445", "N534", "N479", "N568", "N513", "N636",
     "N492", "N526", "N471", "N649", "N505", "N484", "N518", "N463",
@@ -52,7 +52,7 @@ drop = 8.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "X"
-factsheet = "diff_robot.factsheet.json"
+factsheet = "../robots/diff_robot.factsheet.json"
 start_nodes = [
     "N717", "N578", "N667", "N523", "N468", "N557", "N502", "N625",
     "N481", "N714", "N570", "N659", "N515", "N460", "N549", "N638",
@@ -74,7 +74,7 @@ drop = 5.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "T"
-factsheet = "three_wheel.factsheet.json"
+factsheet = "../robots/three_wheel.factsheet.json"
 start_nodes = [
     "N555", "N644", "N589", "N691", "N547", "N581", "N615", "N539",
     "N573", "N675", "N531",
@@ -95,7 +95,7 @@ drop = 6.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "O"
-factsheet = "omni_robot.factsheet.json"
+factsheet = "../robots/omni_robot.factsheet.json"
 start_nodes = [
     "N554", "N499", "N478", "N711", "N567", "N656", "N601", "N457",
     "N546", "N491", "N436", "N470", "N559", "N682", "N538", "N483",
@@ -117,7 +117,7 @@ drop = 4.0
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "C"
-factsheet = "small_robot.factsheet.json"
+factsheet = "../robots/small_robot.factsheet.json"
 start_nodes = [
     "N708", "N653", "N454", "N543", "N488", "N577", "N433", "N522",
     "N611", "N679", "N535", "N480",
