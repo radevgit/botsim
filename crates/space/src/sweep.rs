@@ -234,20 +234,26 @@ pub fn sweep(graph: &Graph, edge: usize, t: &TypeRef, step: f64) -> Option<Sweep
         return None;
     }
     let path = graph.edge_path(edge, &t.manufacturer, &t.series);
+    Some(path_sweep(&path, t, step))
+}
+
+/// The swept outline of a robot of type `t` that drives forwards along `path`,
+/// sampled as [`sweep`] does with an edge.
+pub fn path_sweep(path: &Path, t: &TypeRef, step: f64) -> Sweep {
     let spacing = if step > 0.0 {
         step.min(t.length.max(CORNER_STEP))
     } else {
         f64::INFINITY
     };
     let outline = |x, y, heading| body_at(&t.shape, t.kinematics, x, y, heading);
-    let bodies = samples(&path, spacing, |x, y, h| marks(&outline(x, y, h)))
+    let bodies = samples(path, spacing, |x, y, h| marks(&outline(x, y, h)))
         .into_iter()
         .map(|s| {
             let (x, y) = path.point_at(s);
             outline(x, y, path.tangent_at(s))
         })
         .collect();
-    Some(Sweep::from_bodies(bodies))
+    Sweep::from_bodies(bodies)
 }
 
 /// On curves, and when a robot turns on the spot, outlines are placed so finely

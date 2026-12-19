@@ -98,8 +98,12 @@ use vdma_lif::Lif;
 pub use botsim_traffic::Claims;
 
 use crate::order_builder::Plan;
-use crate::policy::{Ask, Fleet, Release, Reroute, Setup, TrafficPolicy, ZoneAnswer, ZoneWait};
+use crate::policy::{
+    Ask, Fleet, Release, Reroute, Setup, SwerveAnswer, SwerveAsk, TrafficPolicy, ZoneAnswer,
+    ZoneWait,
+};
 use crate::standing::Standing;
+use crate::swerve_check::{Holding, Outlines};
 
 /// The module and what is kept of its holders: the two are apart from the rest so
 /// that the module can be changed only through [`Module::change`](module::Module::change),
@@ -199,6 +203,8 @@ pub struct TrafficAdapter {
     given_up: BTreeMap<usize, GivenUp>,
     /// The stubs given to the module as zones: the zone id (the place) and its pieces.
     stub_zones: Vec<(String, BTreeSet<Piece>)>,
+    /// Outlines for [`TrafficPolicy::swerve_free`], filled as it is asked.
+    outlines: Outlines,
     /// The node-edge conflicts of the map: a robot on the node is in the way of one
     /// that drives the edge ([`TrafficPolicy::in_the_way`]).
     node_edge: BTreeSet<(String, String)>,
@@ -522,6 +528,7 @@ impl TrafficAdapter {
             zone_inside: Vec::new(),
             given_up: BTreeMap::new(),
             stub_zones,
+            outlines: Outlines::new(named, options.clearance),
             node_edge: map
                 .node_pairs
                 .iter()
@@ -1556,6 +1563,7 @@ impl TrafficPolicy for TrafficAdapter {
             given_up,
             // (fixed by the setup)
             stub_zones: _,
+            outlines: _,
             node_edge: _,
             yield_asks,
             claims,
@@ -1600,6 +1608,33 @@ impl TrafficPolicy for TrafficAdapter {
 
     fn edge_holder(&self, edge: EdgeIdx) -> Option<usize> {
         self.held().edges.get(&edge).copied()
+    }
+
+    fn swerve_free(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
+        // by module number: the controller's
+        let numbers: BTreeMap<usize, usize> = self
+            .robots
+            .iter()
+            .enumerate()
+            .filter_map(|(robot, known)| Some((known.as_ref()?.number, robot)))
+            .collect();
+        // a robot the module does not have holds nothing the check could see
+        if numbers.len() < self.robots.len() {
+            return SwerveAnswer::Refused;
+        }
+        let held = self
+            .module
+            .get()
+            .holders()
+            .into_iter()
+            .filter_map(|(piece, number)| {
+                let holding = match piece {
+                    Piece::Node(id) => Holding::Node(*self.node_by_id.get(id)?),
+                    Piece::Edge(id) => Holding::Edge(*self.edge_index.get(id)?),
+                };
+                Some((*numbers.get(&number)?, holding))
+            });
+        self.outlines.answer(ask, &self.types, held)
     }
 
     fn reservations(&self) -> Vec<Reservation> {

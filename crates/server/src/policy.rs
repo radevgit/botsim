@@ -51,7 +51,8 @@ use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::message::Millis;
 use botsim_link::response::Grant;
 use botsim_link::state::State;
-use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
+use botsim_model::graph::{EdgeIdx, Graph, MapIdx, NodeIdx};
+use botsim_model::path::Path;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::Shape;
@@ -165,6 +166,37 @@ pub enum ZoneWait {
     Free,
     /// The rules do not say: the state decides.
     Unknown,
+}
+
+/// The floor a swerve takes beside its line (see [`botsim_model::swerve`]).
+#[derive(Debug, Clone, Copy)]
+pub struct SwerveArea<'a> {
+    pub robot: usize,
+    pub map: MapIdx,
+    /// [`Swerve::aside`](botsim_model::swerve::Swerve::aside).
+    pub aside: &'a Path,
+}
+
+/// The question "is the floor of this swerve free?"
+/// ([`TrafficPolicy::swerve_free`]).
+#[derive(Debug, Clone, Copy)]
+pub struct SwerveAsk<'a> {
+    pub graph: &'a Graph,
+    pub area: SwerveArea<'a>,
+    /// The edges of the robot's route that the swerve runs along.
+    pub edges: &'a [EdgeIdx],
+    /// Swerves that other robots have been allowed and not yet finished.
+    pub granted: &'a [SwerveArea<'a>],
+}
+
+/// The answer to a [`SwerveAsk`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwerveAnswer {
+    Free,
+    /// These robots hold something the swerve needs, in the order of their numbers.
+    Blocked(Vec<usize>),
+    /// The rules cannot say: the robot may not swerve.
+    Refused,
 }
 
 /// One answer to a RELEASE zone request.
@@ -290,6 +322,13 @@ pub trait TrafficPolicy: Debug {
         Vec::new()
     }
 
+    /// Is the floor of a swerve free of what other robots hold? Nothing is taken or
+    /// kept: the rules do not yet keep others off a swerve. The default refuses.
+    /// Nothing asks this yet.
+    fn swerve_free(&mut self, _ask: &SwerveAsk) -> SwerveAnswer {
+        SwerveAnswer::Refused
+    }
+
     /// The holder query for waits: the robot that keeps `robot`, standing at the end
     /// of its released route, from the next node of `route`; `None` if no robot
     /// does, or none can be named. It only reports (who waits for whom, deadlocks);
@@ -402,6 +441,9 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     }
     fn reservations(&self) -> Vec<Reservation> {
         (**self).reservations()
+    }
+    fn swerve_free(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
+        (**self).swerve_free(ask)
     }
     fn blocker(&self, robot: usize, route: &Plan, released_through: usize) -> Option<usize> {
         (**self).blocker(robot, route, released_through)
