@@ -103,7 +103,7 @@ use crate::policy::{
     ZoneWait,
 };
 use crate::standing::Standing;
-use crate::swerve_check::{Holding, Outlines};
+use crate::swerve_check::{Closed, Floor, Holding, Outlines};
 
 /// The module and what is kept of its holders: the two are apart from the rest so
 /// that the module can be changed only through [`Module::change`](module::Module::change),
@@ -203,8 +203,11 @@ pub struct TrafficAdapter {
     given_up: BTreeMap<usize, GivenUp>,
     /// The stubs given to the module as zones: the zone id (the place) and its pieces.
     stub_zones: Vec<(String, BTreeSet<Piece>)>,
-    /// Outlines for [`TrafficPolicy::swerve_free`], filled as it is asked.
+    /// Outlines for [`TrafficPolicy::swerve_take`], filled as it is asked.
     outlines: Outlines,
+    /// By controller number: the swerve the robot has been allowed, until
+    /// [`TrafficPolicy::swerve_over`] or its route is given up.
+    swerves: BTreeMap<usize, Allowed>,
     /// The node-edge conflicts of the map: a robot on the node is in the way of one
     /// that drives the edge ([`TrafficPolicy::in_the_way`]).
     node_edge: BTreeSet<(String, String)>,
@@ -218,6 +221,16 @@ pub struct TrafficAdapter {
     /// By controller number: where the route the module has was cut (see
     /// [`TrafficAdapter::cut`]).
     claimed: BTreeMap<usize, usize>,
+}
+
+/// A swerve a robot has been allowed and not yet finished.
+#[derive(Debug)]
+struct Allowed {
+    floor: Floor,
+    /// By robot type name: what other robots of the type may not be released onto.
+    closed: BTreeMap<String, Closed>,
+    /// Its route was given up: it goes once the robot is proven not to drive that.
+    given_up: bool,
 }
 
 /// A route the controller gave up, of which the module holds what was released.
@@ -529,6 +542,7 @@ impl TrafficAdapter {
             given_up: BTreeMap::new(),
             stub_zones,
             outlines: Outlines::new(named, options.clearance),
+            swerves: BTreeMap::new(),
             node_edge: map
                 .node_pairs
                 .iter()
@@ -678,7 +692,46 @@ impl TrafficAdapter {
             // the module has started the new order: the route given up before has
             // nothing beyond the robot held any more, so nothing waits for it
             self.given_up.remove(&robot);
+            self.drop_given_up_swerve(robot);
         }
+    }
+
+    /// The robot's given-up route is over: so is a swerve along it.
+    fn drop_given_up_swerve(&mut self, robot: usize) {
+        if self.swerves.get(&robot).is_some_and(|s| s.given_up) {
+            self.swerves.remove(&robot);
+        }
+    }
+
+    /// The robot other than `robot` whose swerve closes node `node` of `route`, or
+    /// the edge into it.
+    fn swerve_holder(&self, robot: usize, route: &Plan, node: usize) -> Option<usize> {
+        let type_name = self.types.get(robot)?;
+        let end = route.nodes.get(node)?;
+        let edge = node.checked_sub(1).and_then(|i| route.edges.get(i));
+        self.swerves
+            .iter()
+            .filter(|&(&other, _)| other != robot)
+            .find(|(_, swerve)| {
+                swerve.closed.get(type_name).is_some_and(|closed| {
+                    closed.nodes.contains(end) || edge.is_some_and(|e| closed.edges.contains(e))
+                })
+            })
+            .map(|(&other, _)| other)
+    }
+
+    /// The furthest node of `route` that `robot` may be given: `limit`, or the node
+    /// before the first one that another robot's swerve closes.
+    fn short_of_swerve(
+        &self,
+        robot: usize,
+        route: &Plan,
+        released_through: usize,
+        limit: usize,
+    ) -> usize {
+        (released_through + 1..=limit.min(route.edges.len()))
+            .find(|&node| self.swerve_holder(robot, route, node).is_some())
+            .map_or(limit, |node| node - 1)
     }
 
     /// Note where the route the module has of a robot was cut.
@@ -729,6 +782,7 @@ impl TrafficAdapter {
         let number = robot.number;
         self.ask_stub_yield(number, ask);
         let limit = self.short_of_held_stub(number, ask.route, ask.released_through, ask.limit);
+        let limit = self.short_of_swerve(ask.robot, ask.route, ask.released_through, limit);
         match self.module.change().release(number, limit) {
             Some(release) => {
                 // R4: the module's own re-route at most once a minute per robot; the
@@ -1104,6 +1158,7 @@ impl TrafficAdapter {
         // proof was made
         if let Ok(true) = self.module.change().cancelled(number, confirmed) {
             self.given_up.remove(&controller);
+            self.drop_given_up_swerve(controller);
             // a new order waiting behind the cancel can start now
             self.offer(controller);
         }
@@ -1354,6 +1409,18 @@ impl TrafficPolicy for TrafficAdapter {
         _released_through: usize,
         order: Option<&OrderId>,
     ) {
+        // a swerve along the route: gone if the route was never sent, else kept until
+        // the robot is proven not to drive it
+        if let Some(swerve) = self.swerves.get_mut(&robot)
+            && swerve.floor.runs_along(&plan.edges)
+        {
+            match order {
+                None => {
+                    self.swerves.remove(&robot);
+                }
+                Some(_) => swerve.given_up = true,
+            }
+        }
         let Some(Some(known)) = self.robots.get_mut(robot) else {
             return;
         };
@@ -1564,6 +1631,7 @@ impl TrafficPolicy for TrafficAdapter {
             // (fixed by the setup)
             stub_zones: _,
             outlines: _,
+            swerves,
             node_edge: _,
             yield_asks,
             claims,
@@ -1595,6 +1663,13 @@ impl TrafficPolicy for TrafficAdapter {
         if !yield_asks.is_empty() {
             yield_asks.hash(&mut hasher);
         }
+        // (only while a swerve is allowed: a run without one keeps its checksum)
+        for (robot, swerve) in swerves {
+            robot.hash(&mut hasher);
+            swerve.floor.map.hash(&mut hasher);
+            swerve.closed.hash(&mut hasher);
+            swerve.given_up.hash(&mut hasher);
+        }
         // (only while a robot waits for a lift: a run without lifts keeps its checksum)
         if !claims.is_empty() || !claimed.is_empty() {
             claims.hash(&mut hasher);
@@ -1610,7 +1685,11 @@ impl TrafficPolicy for TrafficAdapter {
         self.held().edges.get(&edge).copied()
     }
 
-    fn swerve_free(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
+    fn swerve_over(&mut self, robot: usize) {
+        self.swerves.remove(&robot);
+    }
+
+    fn swerve_take(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
         // by module number: the controller's
         let numbers: BTreeMap<usize, usize> = self
             .robots
@@ -1634,7 +1713,35 @@ impl TrafficPolicy for TrafficAdapter {
                 };
                 Some((*numbers.get(&number)?, holding))
             });
-        self.outlines.answer(ask, &self.types, held)
+        let Some(floor) = self
+            .types
+            .get(ask.robot)
+            .and_then(|name| self.outlines.floor(name, ask))
+        else {
+            return SwerveAnswer::Refused;
+        };
+        let granted = self.swerves.iter().map(|(&robot, s)| (robot, &s.floor));
+        let answer = self
+            .outlines
+            .answer(ask.graph, &floor, ask.robot, &self.types, granted, held);
+        if answer != SwerveAnswer::Free {
+            return answer;
+        }
+        let mut closed = BTreeMap::new();
+        for name in &self.types {
+            closed
+                .entry(name.clone())
+                .or_insert_with(|| self.outlines.closed(ask.graph, &floor, name));
+        }
+        self.swerves.insert(
+            ask.robot,
+            Allowed {
+                floor,
+                closed,
+                given_up: false,
+            },
+        );
+        answer
     }
 
     fn reservations(&self) -> Vec<Reservation> {
@@ -1684,10 +1791,12 @@ impl TrafficPolicy for TrafficAdapter {
                 self.mouth_holders(known.number, route, released_through + 1)
                     .first()
                     .copied()
-            })?;
-        self.robots
-            .iter()
-            .position(|r| r.as_ref().is_some_and(|r| r.number == other))
+            });
+        let Some(other) = other else {
+            // kept short of a swerve (`short_of_swerve`)
+            return self.swerve_holder(robot, route, released_through + 1);
+        };
+        self.controller_of(other)
     }
 }
 

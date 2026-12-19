@@ -168,25 +168,18 @@ pub enum ZoneWait {
     Unknown,
 }
 
-/// The floor a swerve takes beside its line (see [`botsim_model::swerve`]).
-#[derive(Debug, Clone, Copy)]
-pub struct SwerveArea<'a> {
-    pub robot: usize,
-    pub map: MapIdx,
-    /// [`Swerve::aside`](botsim_model::swerve::Swerve::aside).
-    pub aside: &'a Path,
-}
-
-/// The question "is the floor of this swerve free?"
-/// ([`TrafficPolicy::swerve_free`]).
+/// The question "may this robot swerve here?" ([`TrafficPolicy::swerve_take`]; see
+/// [`botsim_model::swerve`]).
 #[derive(Debug, Clone, Copy)]
 pub struct SwerveAsk<'a> {
     pub graph: &'a Graph,
-    pub area: SwerveArea<'a>,
+    pub robot: usize,
+    pub map: MapIdx,
+    /// The swerve's part off its line
+    /// ([`Swerve::aside`](botsim_model::swerve::Swerve::aside)).
+    pub aside: &'a Path,
     /// The edges of the robot's route that the swerve runs along.
     pub edges: &'a [EdgeIdx],
-    /// Swerves that other robots have been allowed and not yet finished.
-    pub granted: &'a [SwerveArea<'a>],
 }
 
 /// The answer to a [`SwerveAsk`].
@@ -322,12 +315,18 @@ pub trait TrafficPolicy: Debug {
         Vec::new()
     }
 
-    /// Is the floor of a swerve free of what other robots hold? Nothing is taken or
-    /// kept: the rules do not yet keep others off a swerve. The default refuses.
-    /// Nothing asks this yet.
-    fn swerve_free(&mut self, _ask: &SwerveAsk) -> SwerveAnswer {
+    /// May the robot swerve? If the floor of the swerve is free of what other robots
+    /// hold and of their swerves, the answer is [`SwerveAnswer::Free`] and the floor
+    /// is kept for the robot: no other robot is released onto an edge or node that
+    /// touches it, until [`swerve_over`](TrafficPolicy::swerve_over). A new one
+    /// takes the place of the robot's last. Any other answer changes nothing. The
+    /// default refuses. Nothing asks this yet.
+    fn swerve_take(&mut self, _ask: &SwerveAsk) -> SwerveAnswer {
         SwerveAnswer::Refused
     }
+
+    /// The robot has driven its swerve, or will not: its floor is free again.
+    fn swerve_over(&mut self, _robot: usize) {}
 
     /// The holder query for waits: the robot that keeps `robot`, standing at the end
     /// of its released route, from the next node of `route`; `None` if no robot
@@ -442,8 +441,11 @@ impl<T: TrafficPolicy + ?Sized> TrafficPolicy for Box<T> {
     fn reservations(&self) -> Vec<Reservation> {
         (**self).reservations()
     }
-    fn swerve_free(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
-        (**self).swerve_free(ask)
+    fn swerve_take(&mut self, ask: &SwerveAsk) -> SwerveAnswer {
+        (**self).swerve_take(ask)
+    }
+    fn swerve_over(&mut self, robot: usize) {
+        (**self).swerve_over(robot);
     }
     fn blocker(&self, robot: usize, route: &Plan, released_through: usize) -> Option<usize> {
         (**self).blocker(robot, route, released_through)
