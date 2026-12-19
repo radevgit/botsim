@@ -75,7 +75,7 @@ botsim/
 │   ├── <a href="crates/model">model/</a>         layout graph, robot types, path and safety geometry
 │   ├── <a href="crates/link">link/</a>          compact messages: fleet server, robots, doors, lifts
 │   ├── <a href="crates/vda">vda/</a>           translation between link and VDA 5050 messages
-│   ├── mqtt/          those messages over an MQTT broker
+│   ├── <a href="crates/mqtt">mqtt/</a>          those messages over an MQTT broker
 │   ├── <a href="crates/sim">sim/</a>           simulator: world, robots, orders, collisions, jobs
 │   ├── <a href="crates/scenario">scenario/</a>      scenario file (TOML): loading, building the world
 │   ├── <a href="crates/router">router/</a>        route search on the layout graph
