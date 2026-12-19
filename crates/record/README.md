@@ -17,8 +17,14 @@ cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.tom
 
 ## Format (version 1)
 
-Line 1 is the layout, every other line a snapshot. Maps, nodes, edges and robots
-are referred to by their position in the lists.
+Line 1 is the layout, every other line a snapshot, or an obstacle that appears or
+is removed. Maps, nodes, edges and robots are referred to by their position in the
+lists.
+
+**Obstacle** (`"type": "obstacle"`): `id`, `map`, `x`, `y`, `radius`, `time` and
+`present` (true: it appears, false: it is removed). It comes before the first
+snapshot in which that shows. A recording without obstacles has no such line; a
+reader made before them cannot read one that has.
 
 **Layout** (`"type": "layout"`): `version`; `maps`; `nodes` (id, map, x, y);
 `edges` (id, start, end, length, map_transition, and the curves per robot type

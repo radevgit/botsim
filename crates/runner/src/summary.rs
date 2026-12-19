@@ -59,6 +59,9 @@ pub struct Summary {
     /// Times a robot was stopped by its protective field (stops of one robot less
     /// than 1 s apart count once; see `World::safety_stops`).
     pub safety_stops: usize,
+    /// What the obstacles did; left out without `[[obstacle]]` in the scenario.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub obstacles: Option<ObstacleSummary>,
     /// The loaded zone set; left out without `zone_set` in the scenario.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zone_set: Option<ZoneSetSummary>,
@@ -91,6 +94,17 @@ pub struct Summary {
     /// differs from run to run and so breaks identical output.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timing: Option<TimingSummary>,
+}
+
+/// The obstacles of the run (see `botsim_sim::obstacle`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ObstacleSummary {
+    /// Times a robot was stopped by an obstacle.
+    pub stops: usize,
+    /// Seconds robots braked or stood for an obstacle, all robots added up.
+    pub stopped_seconds: f64,
+    /// Times a robot ran into an obstacle.
+    pub contacts: usize,
 }
 
 /// The batteries of the run (charging brief).
@@ -839,6 +853,11 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             }),
         random_stops: world.random_stops(),
         safety_stops: world.safety_stops(),
+        obstacles: world.obstacle_report().map(|o| ObstacleSummary {
+            stops: o.stops,
+            stopped_seconds: round_micro(o.stopped_seconds),
+            contacts: o.contacts,
+        }),
         battery: world.battery_report().map(|b| BatterySummary {
             robots: b.robots,
             ran_empty: b.ran_empty,

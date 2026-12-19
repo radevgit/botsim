@@ -52,7 +52,9 @@ simulator and the server do not depend on each other.
   edges and LIF trajectories; edge orientation, rotation rules and speed limits;
   driving through nodes where it can; several maps.
 - **Safety stop:** a protective field ahead of a moving robot; it brakes for
-  another robot in it.
+  another robot or an obstacle in it.
+- **Obstacles:** circles such as chairs that appear and are removed at set times
+  (`World::add_obstacle`).
 - **Doors and lifts**, with their own command ports; one robot rides a lift at a
   time.
 - **RELEASE zones:** robots request them and do not enter before they are
@@ -66,8 +68,9 @@ simulator and the server do not depend on each other.
 
 - It does not decide anything: no routes, no job assignment, no traffic rules.
 - Collisions and deadlocks are reported, not prevented or resolved.
-- Only robots are obstacles: no walls or people. A robot standing or turning at a
-  node has no protective field.
+- No walls, and no people that move. Robots do not drive around an obstacle. A
+  robot standing at a node has no protective field; one turning there sees only
+  obstacles.
 - Zone types other than RELEASE are loaded and checked, but robots do not react
   to them. One zone set, for one map.
 - No edge actions, pause, operating modes, `factsheetRequest` or breakdowns.

@@ -685,6 +685,7 @@ fn carry_on_robot<P: TrafficPolicy>(
             from,
             rt,
             orientation_of(reads.site, robot.type_idx),
+            Some(names_of(reads.site, robot.type_idx)),
         );
         sent_to.order_seq += 1;
         match msg {
@@ -1184,6 +1185,7 @@ impl<P: TrafficPolicy> Orders<'_, P> {
             0,
             released_through,
             orientation_of(self.reads.site, robot.type_idx),
+            Some(names_of(self.reads.site, robot.type_idx)),
         );
         sent_to.order_seq += 1;
         match msg {
@@ -1337,6 +1339,7 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             from,
             from,
             orientation_of(self.reads.site, robot.type_idx),
+            Some(names_of(self.reads.site, robot.type_idx)),
         );
         // the traffic rules are asked before anything is changed
         if msg.is_some() {
@@ -1555,10 +1558,16 @@ fn order_prefix(purpose: Purpose) -> &'static str {
 /// For an omnidirectional type, the names by which the orders to its robots get
 /// the layout's edge orientations.
 fn orientation_of(site: &Site, type_idx: usize) -> Option<(&str, &str)> {
-    let name = &site.type_names[type_idx];
     site.types[type_idx]
         .omnidirectional
-        .then_some((name.manufacturer.as_str(), name.series.as_str()))
+        .then(|| names_of(site, type_idx))
+}
+
+/// The names by which the layout knows a robot type: the orders to its robots get
+/// their corridors by them.
+fn names_of(site: &Site, type_idx: usize) -> (&str, &str) {
+    let name = &site.type_names[type_idx];
+    (name.manufacturer.as_str(), name.series.as_str())
 }
 
 /// Is `report` at least as new as `kept`, another report of the same robot? By
@@ -2137,6 +2146,7 @@ fn send_fresh_order<P: TrafficPolicy>(
         0,
         released_through,
         orientation_of(reads.site, robot.type_idx),
+        Some(names_of(reads.site, robot.type_idx)),
     );
     writes.sent[i].order_seq += 1;
     let Some(msg) = msg else {

@@ -13,6 +13,8 @@ use std::hash::{Hash, Hasher};
 
 use botsim_model::graph::{EdgeIdx, NodeIdx};
 
+/// VDA 5050 `corridorReferencePoint`: what the widths of a corridor bound.
+pub use botsim_model::graph::CorridorReference;
 /// VDA 5050 `orientationType`: what an edge orientation is relative to.
 pub use botsim_model::orientation::OrientationType;
 
@@ -50,6 +52,18 @@ pub struct Leg {
     pub orientation: Option<f64>,
     /// VDA 5050 edge `orientationType`, if the order gives one.
     pub orientation_type: Option<OrientationType>,
+    /// VDA 5050 edge `corridor`, if the order gives one.
+    pub corridor: Option<OrderCorridor>,
+}
+
+/// VDA 5050 edge `corridor`: how far (m) the robot may leave the edge, to each side.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OrderCorridor {
+    pub left: f64,
+    pub right: f64,
+    pub reference: CorridorReference,
+    /// `releaseRequired`: the robot must ask before it leaves the edge.
+    pub release_required: bool,
 }
 
 impl Hash for Leg {
@@ -59,11 +73,22 @@ impl Hash for Leg {
             end,
             orientation,
             orientation_type,
+            corridor,
         } = self;
         edge.hash(h);
         end.hash(h);
         orientation.map(f64::to_bits).hash(h);
         orientation_type.hash(h);
+        corridor
+            .map(|c| {
+                (
+                    c.left.to_bits(),
+                    c.right.to_bits(),
+                    c.reference,
+                    c.release_required,
+                )
+            })
+            .hash(h);
     }
 }
 

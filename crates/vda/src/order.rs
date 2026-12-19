@@ -8,7 +8,9 @@
 
 use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::message::{Header, ToRobot, ToRobotBody};
-use botsim_link::order::{Action, Blocking, Leg, NodeAction, Order, OrientationType};
+use botsim_link::order::{
+    Action, Blocking, CorridorReference, Leg, NodeAction, Order, OrderCorridor, OrientationType,
+};
 use botsim_model::errors::ErrorType;
 use vda5050::order as vda;
 
@@ -116,6 +118,11 @@ impl Translator {
                     Some(angle)
                 }
             };
+            let corridor = leg
+                .corridor
+                .map(corridor_to_vda)
+                .transpose()
+                .map_err(invalid)?;
             edges.push(vda::Edge {
                 edge_id,
                 sequence_id: first + 2 * i as u32 + 1,
@@ -131,7 +138,7 @@ impl Translator {
                 maximum_rotation_speed: None,
                 trajectory: None,
                 length: None,
-                corridor: None,
+                corridor,
                 actions: Vec::new(),
             });
             nodes.push(node(i + 1, leg.end)?);
@@ -197,11 +204,18 @@ impl Translator {
                 .map(|a| finite(a, "edges[].orientation"))
                 .transpose()
                 .map_err(invalid)?;
+            let corridor = e
+                .corridor
+                .as_ref()
+                .map(corridor_from_vda)
+                .transpose()
+                .map_err(invalid)?;
             legs.push(Leg {
                 edge,
                 end,
                 orientation,
                 orientation_type: e.orientation_type.map(orientation_type_from_vda),
+                corridor,
             });
         }
         let mut actions = Vec::new();
@@ -282,6 +296,39 @@ fn check_release(nodes: &[vda::Node], edges: &[vda::Edge]) -> Result<(), Problem
         }
     }
     Ok(())
+}
+
+/// A width of a corridor: a number, 0 or more.
+fn width(value: f64, field: &'static str) -> Result<f64, Problem> {
+    match finite(value, field)? {
+        w if w >= 0.0 => Ok(w),
+        _ => Err(Problem::OutOfRange { field }),
+    }
+}
+
+fn corridor_to_vda(c: OrderCorridor) -> Result<vda::Corridor, Problem> {
+    Ok(vda::Corridor {
+        left_width: width(c.left, "edges[].corridor.leftWidth")?,
+        right_width: width(c.right, "edges[].corridor.rightWidth")?,
+        corridor_reference_point: Some(match c.reference {
+            CorridorReference::KinematicCenter => vda::CorridorReferencePoint::KinematicCenter,
+            CorridorReference::Contour => vda::CorridorReferencePoint::Contour,
+        }),
+        release_required: Some(c.release_required),
+        release_loss_behavior: None,
+    })
+}
+
+fn corridor_from_vda(c: &vda::Corridor) -> Result<OrderCorridor, Problem> {
+    Ok(OrderCorridor {
+        left: width(c.left_width, "edges[].corridor.leftWidth")?,
+        right: width(c.right_width, "edges[].corridor.rightWidth")?,
+        reference: match c.corridor_reference_point {
+            Some(vda::CorridorReferencePoint::Contour) => CorridorReference::Contour,
+            _ => CorridorReference::KinematicCenter,
+        },
+        release_required: c.release_required.unwrap_or(false),
+    })
 }
 
 fn action_to_vda(a: &Action) -> Result<vda::Action, Problem> {

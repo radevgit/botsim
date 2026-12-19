@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod lift;
 pub mod motion;
 pub mod observer;
+pub mod obstacle;
 pub mod order_route;
 pub mod robot;
 pub mod robot_zones;

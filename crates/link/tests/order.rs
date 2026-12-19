@@ -15,6 +15,7 @@ fn legs(n: usize) -> Vec<Leg> {
             end: 11 + i,
             orientation: None,
             orientation_type: None,
+            corridor: None,
         })
         .collect()
 }

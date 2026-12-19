@@ -94,6 +94,7 @@ fn leg(edge: usize, end: usize, orientation: Option<f64>) -> Leg {
         end,
         orientation,
         orientation_type: orientation.map(|_| OrientationType::Tangential),
+        corridor: None,
     }
 }
 

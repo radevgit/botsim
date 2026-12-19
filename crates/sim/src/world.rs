@@ -45,6 +45,7 @@ use crate::drive::{DriveError, Glance, Pose};
 use crate::jobs::Rng;
 use crate::lift::{DoorState, Lift, LiftError, LiftSpec, LiftStatus};
 use crate::observer::{Blocking, Observer, RobotSnapshot, RobotStatus, Snapshot};
+use crate::obstacle::{Obstacle, ObstacleReport, ObstacleSpec, ObstacleStatus};
 use crate::robot::{Reception, Robot, START_NODE_TOLERANCE, Unread};
 use crate::waiting::{Place, Wait, WaitTotal};
 use crate::zone_requests::ZoneRequestTiming;
@@ -107,6 +108,10 @@ pub enum WorldError {
         at: f64,
         repair_after: Option<f64>,
     },
+    /// An obstacle with a wrong number (see [`World::add_obstacle`]).
+    BadObstacle(String),
+    /// Two obstacles with one id.
+    DuplicateObstacle(String),
     /// A lift is wrong, or a call to it.
     Lift(LiftError),
     DuplicateLift(String),
@@ -170,6 +175,12 @@ impl fmt::Display for WorldError {
             WorldError::BadChargerPower(v) => {
                 write!(f, "the charger power must be positive and finite, got {v}")
             }
+            WorldError::BadObstacle(id) => write!(
+                f,
+                "obstacle \"{id}\" needs finite `x` and `y`, a `diameter` above 0, a time `from` \
+                 of 0 or more and, if given, an `until` after `from` (seconds)"
+            ),
+            WorldError::DuplicateObstacle(id) => write!(f, "obstacle \"{id}\" exists already"),
             WorldError::BadBreakdown { at, repair_after } => write!(
                 f,
                 "a breakdown needs a time `at` of 0 or more and, if given, a `repair_after` above 0 \
@@ -194,6 +205,8 @@ struct Entry {
     seen: VecDeque<(u64, FromRobot)>,
     /// The last step in which the protective field stopped the robot.
     obstructed_tick: Option<u64>,
+    /// The last step in which an obstacle stopped the robot.
+    obstacle_tick: Option<u64>,
 }
 
 /// What is on its way to a robot (S58).
@@ -230,6 +243,14 @@ pub struct World {
     stops_started: usize,
     /// Safety stops counted so far ([`World::safety_stops`]).
     safety_stops: usize,
+    /// The things on the floors that are not robots ([`World::add_obstacle`]).
+    obstacles: Vec<Obstacle>,
+    /// What they did so far ([`World::obstacle_report`]).
+    obstacle_stops: usize,
+    obstacle_stop_ticks: u64,
+    obstacle_contacts: usize,
+    /// (robot, obstacle) that overlap now.
+    obstacle_touching: HashSet<(usize, usize)>,
     /// Seed and variation of the random action durations; robots added later get them too.
     duration_variation: Option<(u64, f64)>,
     graph: Graph,
@@ -330,6 +351,11 @@ impl World {
             stops: None,
             stops_started: 0,
             safety_stops: 0,
+            obstacles: Vec::new(),
+            obstacle_stops: 0,
+            obstacle_stop_ticks: 0,
+            obstacle_contacts: 0,
+            obstacle_touching: HashSet::new(),
             duration_variation: None,
             waits: Vec::new(),
             wait_ticks: BTreeMap::new(),
@@ -539,8 +565,108 @@ impl World {
             stops,
             seen: VecDeque::new(),
             obstructed_tick: None,
+            obstacle_tick: None,
         });
         Ok(())
+    }
+
+    /// Put an obstacle on a floor (see [`crate::obstacle`]). It appears at its time
+    /// `from`, or later if a robot is in the way, and is removed at `until`.
+    pub fn add_obstacle(&mut self, spec: ObstacleSpec) -> Result<(), WorldError> {
+        let good = spec.x.is_finite()
+            && spec.y.is_finite()
+            && spec.diameter.is_finite()
+            && spec.diameter > 0.0
+            && spec.from.is_finite()
+            && spec.from >= 0.0
+            && spec.until.is_none_or(|u| u.is_finite() && u > spec.from);
+        if !good {
+            return Err(WorldError::BadObstacle(spec.id));
+        }
+        if self.obstacles.iter().any(|o| o.status.id == spec.id) {
+            return Err(WorldError::DuplicateObstacle(spec.id));
+        }
+        let Some(map) = self.graph.map_idx(&spec.map) else {
+            return Err(WorldError::UnknownMap(spec.map));
+        };
+        let tick = |seconds: f64| (seconds / self.dt).round() as u64;
+        self.obstacles.push(Obstacle {
+            status: ObstacleStatus {
+                id: spec.id,
+                map,
+                x: spec.x,
+                y: spec.y,
+                radius: spec.diameter / 2.0,
+            },
+            from_tick: tick(spec.from),
+            until_tick: spec.until.map(tick),
+            present: false,
+        });
+        Ok(())
+    }
+
+    /// What the obstacles did; `None` if the world has none.
+    pub fn obstacle_report(&self) -> Option<ObstacleReport> {
+        (!self.obstacles.is_empty()).then_some(ObstacleReport {
+            stops: self.obstacle_stops,
+            stopped_seconds: self.obstacle_stop_ticks as f64 * self.dt,
+            contacts: self.obstacle_contacts,
+        })
+    }
+
+    /// Where robot `i` looks: its protective field while it drives, the circle its
+    /// body sweeps while it turns.
+    fn reach(&self, i: usize) -> Option<Body> {
+        let robot = &self.robots[i].robot;
+        if let Some(field) = robot.protective_field(self.dt) {
+            return Some(Body::Rect(field));
+        }
+        robot.turning_circle().map(Body::Circle)
+    }
+
+    /// Let obstacles appear and go, and count the robots that run into them.
+    /// `bodies` are the robots' bodies of this step, with their floors.
+    fn update_obstacles(&mut self, bodies: &[Option<(usize, Body)>]) {
+        for k in 0..self.obstacles.len() {
+            let o = &self.obstacles[k];
+            let (map, body, due) = (o.status.map, o.body(), o.due(self.tick));
+            // it appears only on a free spot; once there it stays for its time
+            let present = due
+                && (o.present
+                    || !(0..bodies.len()).any(|i| {
+                        bodies[i].as_ref().is_some_and(|(m, own)| {
+                            *m == map
+                                && (overlap(&body, own)
+                                    || self.reach(i).is_some_and(|r| overlap(&body, &r)))
+                        })
+                    }));
+            self.obstacles[k].present = present;
+            for (i, b) in bodies.iter().enumerate() {
+                let hit = present
+                    && b.as_ref()
+                        .is_some_and(|(m, own)| *m == map && overlap(&body, own));
+                if !hit {
+                    self.obstacle_touching.remove(&(i, k));
+                } else if self.obstacle_touching.insert((i, k)) {
+                    self.obstacle_contacts += 1;
+                }
+            }
+        }
+    }
+
+    /// Is there an obstacle where robot `i` looks?
+    fn sees_obstacle(&self, i: usize, body: &Option<(usize, Body)>) -> bool {
+        let Some((map, _)) = body else {
+            return false;
+        };
+        if self.obstacles.iter().all(|o| !o.present) {
+            return false;
+        }
+        self.reach(i).is_some_and(|r| {
+            self.obstacles
+                .iter()
+                .any(|o| o.present && o.status.map == *map && overlap(&r, &o.body()))
+        })
     }
 
     /// Turn on random stops (S37) for all robots, now and added later; the
@@ -1436,6 +1562,12 @@ impl World {
             deadlocks,
             lifts: self.lifts.iter().map(Lift::status).collect(),
             doors: self.doors.iter().map(Door::status).collect(),
+            obstacles: self
+                .obstacles
+                .iter()
+                .filter(|o| o.present)
+                .map(|o| o.status.clone())
+                .collect(),
         }
     }
 
@@ -1665,11 +1797,13 @@ impl World {
             }
         }
         self.touching = now;
+        self.update_obstacles(&bodies);
 
         // Protective fields (S54), with the same index and bodies: a robot whose
         // field meets another robot's body brakes in the next step.
         self.field_blocker = vec![None; self.robots.len()];
         if self.safety_stop {
+            let mut for_obstacle = vec![false; self.robots.len()];
             for i in 0..self.robots.len() {
                 let field = self.robots[i].robot.protective_field(self.dt);
                 let blocker = match (field, &bodies[i]) {
@@ -1698,18 +1832,31 @@ impl World {
                     _ => None,
                 };
                 self.field_blocker[i] = blocker;
-                self.robots[i].robot.set_obstructed(blocker.is_some());
+                for_obstacle[i] = self.sees_obstacle(i, &bodies[i]);
+                self.robots[i]
+                    .robot
+                    .set_obstructed(blocker.is_some() || for_obstacle[i]);
             }
-            // count the safety stops that begin
+            // count the safety stops that begin, for robots and for obstacles apart
             let gap = (SAFETY_STOP_GAP_SECONDS / self.dt).round() as u64;
-            for e in &mut self.robots {
-                if e.robot.is_obstructed() {
-                    if e.obstructed_tick
-                        .is_none_or(|t| self.tick.saturating_sub(t) > gap)
-                    {
+            for (i, e) in self.robots.iter_mut().enumerate() {
+                if !e.robot.is_obstructed() {
+                    continue;
+                }
+                let begins =
+                    |last: Option<u64>| last.is_none_or(|t| self.tick.saturating_sub(t) > gap);
+                if self.field_blocker[i].is_some() {
+                    if begins(e.obstructed_tick) {
                         self.safety_stops += 1;
                     }
                     e.obstructed_tick = Some(self.tick);
+                }
+                if for_obstacle[i] {
+                    if begins(e.obstacle_tick) {
+                        self.obstacle_stops += 1;
+                    }
+                    e.obstacle_tick = Some(self.tick);
+                    self.obstacle_stop_ticks += 1;
                 }
             }
         }

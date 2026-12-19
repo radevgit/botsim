@@ -97,12 +97,14 @@ fn a_released_order_is_taken_with_its_orientations() {
                 end: 1,
                 orientation: Some(0.0),
                 orientation_type: Some(OrientationType::Tangential),
+                corridor: None,
             },
             Leg {
                 edge: 1,
                 end: 2,
                 orientation: Some(3.14159),
                 orientation_type: None,
+                corridor: None,
             },
         ]
     );

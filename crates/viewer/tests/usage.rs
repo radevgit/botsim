@@ -82,6 +82,7 @@ fn recording() -> Recording {
             snapshot(1.0, vec![1], StatusRecord::WaitingForRelease),
             snapshot(3.0, vec![1], StatusRecord::Obstructed),
         ],
+        obstacles: vec![],
     }
 }
 
@@ -151,6 +152,7 @@ fn it_copes_with_a_recording_without_time() {
     let rec = Recording {
         layout: layout(),
         snapshots: vec![snapshot(0.0, vec![0], StatusRecord::Driving)],
+        obstacles: vec![],
     };
     let u = usage(&rec);
     assert_eq!(u.edge_share(0), 0.0);

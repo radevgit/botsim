@@ -57,7 +57,9 @@
 //!   `actions` (written empty), `maximumSpeed`, `maximumMobileRobotHeight`,
 //!   `minimumLoadHandlingDeviceHeight`, `direction`,
 //!   `reachOrientationBeforeEntering`, `maximumRotationSpeed`, `trajectory`,
-//!   `length`, `corridor`;
+//!   `length`, `corridor.releaseLossBehavior` (the rest of `corridor` is carried;
+//!   an absent `corridorReferencePoint` or `releaseRequired` is read, and written
+//!   back, as its default);
 //! - instant actions: `actionDescriptor`, `retriable`, `blockingType` (only
 //!   `NONE` exists), parameters other than `zoneSetId` and `orderId`;
 //! - state: `maps`; node and edge descriptors, `nodePosition`, `trajectory`;

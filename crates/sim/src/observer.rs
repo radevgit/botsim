@@ -19,6 +19,7 @@
 use crate::door::DoorStatus;
 use crate::drive::Pose;
 use crate::lift::LiftStatus;
+use crate::obstacle::ObstacleStatus;
 use crate::waiting::Wait;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::reservation::Reservation;
@@ -58,7 +59,7 @@ pub enum RobotStatus {
     RidingLift,
     /// Stopped by a disturbance (random stop).
     Held,
-    /// Stopped by its protective field: another robot is ahead (S54).
+    /// Stopped by its protective field: a robot or an obstacle is ahead (S54).
     Obstructed,
     /// Broken down: cannot move until repaired.
     Broken,
@@ -85,6 +86,8 @@ pub struct Snapshot {
     pub lifts: Vec<LiftStatus>,
     /// The doors (peripherals): state and the edges they guard.
     pub doors: Vec<DoorStatus>,
+    /// The obstacles that are there now (see [`crate::obstacle`]).
+    pub obstacles: Vec<ObstacleStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

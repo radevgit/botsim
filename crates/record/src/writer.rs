@@ -7,9 +7,10 @@ use std::rc::Rc;
 
 use botsim_model::graph::Graph;
 use botsim_sim::observer::{Observer, Snapshot};
+use botsim_sim::obstacle::ObstacleStatus;
 use serde::Serialize;
 
-use crate::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, SnapshotLine};
+use crate::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, ObstacleLine, SnapshotLine};
 
 struct Shared<W: Write> {
     out: BufWriter<W>,
@@ -42,6 +43,8 @@ pub struct Recorder<W: Write> {
     robots: Vec<LayoutRobot>,
     areas: Vec<AreaRecord>,
     start_unix_ms: Option<i64>,
+    /// The obstacles of the last snapshot, to write what changes.
+    obstacles: Vec<ObstacleStatus>,
 }
 
 /// Stays with the caller while the [`Recorder`] is inside the world.
@@ -74,6 +77,7 @@ impl<W: Write> Recorder<W> {
                 robots: Vec::new(),
                 areas: Vec::new(),
                 start_unix_ms: None,
+                obstacles: Vec::new(),
             },
             RecordHandle { shared },
         )
@@ -142,8 +146,29 @@ impl<W: Write> Observer for Recorder<W> {
     }
 
     fn on_step(&mut self, snapshot: &Snapshot) {
-        self.shared
-            .borrow_mut()
-            .write_line(&SnapshotLine::from(snapshot));
+        let mut shared = self.shared.borrow_mut();
+        if self.obstacles != snapshot.obstacles {
+            let line = |o: &ObstacleStatus, present| ObstacleLine {
+                id: o.id.clone(),
+                map: o.map,
+                x: o.x,
+                y: o.y,
+                radius: o.radius,
+                time: snapshot.time,
+                present,
+            };
+            for o in &self.obstacles {
+                if !snapshot.obstacles.contains(o) {
+                    shared.write_line(&line(o, false));
+                }
+            }
+            for o in &snapshot.obstacles {
+                if !self.obstacles.contains(o) {
+                    shared.write_line(&line(o, true));
+                }
+            }
+            self.obstacles.clone_from(&snapshot.obstacles);
+        }
+        shared.write_line(&SnapshotLine::from(snapshot));
     }
 }

@@ -25,10 +25,15 @@
 //!
 //! **Edge orientation** ([`build_order_with`]): for omnidirectional robots each edge
 //! carries the LIF's orientation for the type. Not yet: `maximumSpeed`.
+//!
+//! **Corridor** ([`build_order_with`]): each edge carries the LIF's corridor for the
+//! type, with `releaseRequired`: the robot must ask before it leaves the edge.
 
 use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::message::{Header, Millis, ToRobot, ToRobotBody};
-use botsim_link::order::{Action, Blocking, Leg, NodeAction, Order, OrientationType};
+use botsim_link::order::{
+    Action, Blocking, Leg, NodeAction, Order, OrderCorridor, OrientationType,
+};
 use botsim_model::graph::{EdgeIdx, EdgeOrientation, Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::robot::RobotNo;
@@ -195,7 +200,7 @@ pub fn build_order(
     from: usize,
     released_through: usize,
 ) -> Option<ToRobot> {
-    build_order_with(graph, h, plan, from, released_through, None)
+    build_order_with(graph, h, plan, from, released_through, None, None)
 }
 
 /// Like [`build_order`]; with `orient` (manufacturer and series of the robot) every
@@ -203,6 +208,9 @@ pub fn build_order(
 /// `orientation`), so that an omnidirectional robot faces as the layout says (along
 /// the road for `TANGENTIAL` 0) instead of keeping its heading. An edge for which
 /// the LIF gives none is sent without.
+///
+/// With `corridor_of` (manufacturer and series of the robot) every edge carries the
+/// corridor the LIF gives that type on it, with `releaseRequired`.
 pub fn build_order_with(
     graph: &Graph,
     h: &OrderHeader,
@@ -210,6 +218,7 @@ pub fn build_order_with(
     from: usize,
     released_through: usize,
     orient: Option<(&str, &str)>,
+    corridor_of: Option<(&str, &str)>,
 ) -> Option<ToRobot> {
     let released_through = released_through.min(plan.last());
     if from > released_through {
@@ -219,6 +228,13 @@ pub fn build_order_with(
     let legs = (from..plan.last())
         .map(|i| {
             let edge = *plan.edges.get(i)?;
+            let props = corridor_of.and_then(|(m, s)| graph.edges.get(edge)?.props_for(m, s));
+            let corridor = props.and_then(|p| p.corridor).map(|c| OrderCorridor {
+                left: c.left,
+                right: c.right,
+                reference: c.reference,
+                release_required: true,
+            });
             graph.edges.get(edge)?;
             let given = orient.and_then(|(m, s)| graph.edge_orientation(edge, m, s));
             let (orientation_type, orientation) = match given {
@@ -234,6 +250,7 @@ pub fn build_order_with(
                 // (an angle that is not finite is not sent)
                 orientation: orientation.filter(|a| a.is_finite()),
                 orientation_type,
+                corridor,
             })
         })
         .collect::<Option<Vec<_>>>()?;

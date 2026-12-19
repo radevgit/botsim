@@ -30,6 +30,7 @@ pub mod areas;
 pub mod clearance;
 pub mod conflict;
 pub mod corners;
+pub mod corridor;
 pub mod doors;
 pub mod exit_block;
 pub mod exits;
@@ -274,6 +275,7 @@ fn run_checks(
     }
     out.extend(spacing::check(lif, &types));
     out.extend(long_edges::check(lif, &types));
+    out.extend(corridor::widths(lif, &types));
     let map = if options.conflict_map {
         conflict::compute(lif, &types, &options.map_options())
     } else {
@@ -302,6 +304,13 @@ fn run_checks(
     if let Some(g) = geometry {
         out.extend(shelving::check(lif, g));
         out.extend(clearance::check(
+            lif,
+            &types,
+            g,
+            options.sample_step,
+            options.min_overlap,
+        ));
+        out.extend(corridor::walls(
             lif,
             &types,
             g,

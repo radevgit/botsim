@@ -289,7 +289,12 @@ each lift and door by its number.
     the speed is at most (maximum angular speed) / (sharpest curvature of the edge),
     one limit for the whole edge, besides the robot's and the edge's own limits.
     This holds for every kinematics (a differential robot slows down in a tight curve
-    too). The LIF `corridor` is not read: the robot follows the curve.
+    too). The LIF `corridor` does not move the robot: it follows the curve.
+  - **Corridor:** every edge of an order carries the layout's `corridor` for the
+    robot's type: the two widths, `corridorReferencePoint` as the layout says
+    (`KINEMATIC_CENTER` if it says nothing) and `releaseRequired` true (the robot
+    must ask before it leaves the edge). Robots do not leave the edge yet, so the
+    conflicts and the release are as without it.
   - **Three-wheel (car-like) robots (S70).** The factsheet has no field for a turning
     radius, so these limits are the simulator's own choice:
     - It **cannot turn on the spot**. An edge must start in the direction the robot
@@ -344,9 +349,10 @@ each lift and door by its number.
   - The test layouts therefore list the robot type used in the tests (the
     official LIF example 14 names `Manufacturer_A` / `Series_1`; the copies used
     in tests were changed to `ACME` / `X1`).
-  - Not yet: the other per-type properties (own trajectory and corridor,
-    orientations and rotation rules, `maximumRotationSpeed`, load restrictions,
-    required and forbidden actions); travel time (not length) as the route cost.
+  - Not yet: the other per-type properties (own trajectory, leaving the edge
+    within the corridor, orientations and rotation rules, `maximumRotationSpeed`,
+    load restrictions, required and forbidden actions); travel time (not length) as
+    the route cost.
 
 ## 3. Orders (VDA 5050)
 
@@ -461,8 +467,8 @@ each lift and door by its number.
 - **Switch:** scenario key `safety_stop` (default `true`); `false` lets robots
   drive into each other, which is what the collision tests need. In the simulator
   library the world has it off until `set_safety_stop(true)`.
-- Only robots are obstacles (no walls or people yet). Observer status
-  `Obstructed`.
+- Robots and the obstacles of the scenario (below) are seen; there are no walls
+  yet. Observer status `Obstructed`.
 - **Meaning for the collision count:** with the stop on, a controller that
   releases a robot onto a node another robot stands on makes the robot stop
   (waiting, perhaps a deadlock) instead of colliding; collisions then only show
@@ -471,6 +477,21 @@ each lift and door by its number.
 - Not yet: the field depending on the load, people, walls, a speed reduction
   before stopping (the robot brakes at full deceleration when the field is
   blocked, and only when the other robot is already inside it).
+
+### Obstacles
+
+- `[[obstacle]]` in the scenario: a circle on a floor (a chair, a standing
+  person) that appears at `from` and is removed at `until`.
+- With `safety_stop` on, a robot whose field meets one brakes and stands until it
+  is removed. While the robot turns on the spot, the circle its body sweeps
+  (plus 0.1 m) is looked at instead of the field.
+- The robot does not drive around it, and the controller does not know of it: it
+  keeps the robot's reservations.
+- An obstacle that is due appears only when no robot's body, field or turning
+  circle meets its spot.
+- The summary counts the `stops` for obstacles, the `stopped_seconds` and the
+  `contacts` (a robot's body ran into one). These stops are not in
+  `safety_stops`.
 
 ## 7b. Observer port (for viewers and recorders)
 
@@ -1667,9 +1688,9 @@ factsheet, §2), and the baseline does not know how tight a curve may be; a job
 that no route without a forbidden turn can serve waits for ever (and is searched
 for again every cycle); the nearest robot is chosen by route length by node, not
 counting turns; no blending through corners; route costs are distances, not
-travel times (a curve may be driven slower, §2); the LIF corridor; per-robot-type
-edge properties of the LIF (paths, speeds, corridors); rotation restrictions at
-nodes; node orientation and deviation; edge actions; other instant actions;
+travel times (a curve may be driven slower, §2); leaving the edge within the LIF
+corridor; per-robot-type edge properties of the LIF (paths, speeds, corridors);
+rotation restrictions at nodes; node orientation and deviation; edge actions; other instant actions;
 operating modes; state report timing (a report is made when the controller asks
 for it, once in every step, not every 0.5 s, and a delay is the same for all
 messages, §1a); horizon actions;

@@ -137,6 +137,7 @@ fn numbers_outside_the_layout_are_refused() {
         end,
         orientation: None,
         orientation_type: None,
+        corridor: None,
     };
     let refused = |start, legs: Vec<Leg>| {
         // (the horizon is checked like the base)

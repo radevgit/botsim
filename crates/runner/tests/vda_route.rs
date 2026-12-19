@@ -173,6 +173,7 @@ fn every_refusal_of_an_order_on_its_way_out_is_in_the_robots_errors() {
         end,
         orientation,
         orientation_type: None,
+        corridor: None,
     };
     let order = |id: &str, start, legs: Vec<Leg>, actions| {
         Order::new(OrderId::new(id), 0, 0, start, legs, 0, actions).unwrap()

@@ -7,8 +7,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use botsim_record::{
     AreaNodeRecord, AreaPolygonRecord, AreaRecord, DEFAULT_LABEL_SIZE, EdgePath, EdgeRecord,
-    GeometryKind, LayoutLine, Outline, ReservationRecord, RobotRecord, ShapeRecord, SnapshotLine,
-    StaticShape, StatusRecord,
+    GeometryKind, LayoutLine, ObstacleRecord, Outline, ReservationRecord, RobotRecord, ShapeRecord,
+    SnapshotLine, StaticShape, StatusRecord,
 };
 use tiny_skia::{
     FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
@@ -110,6 +110,8 @@ pub struct Renderer {
     show_zones: bool,
     /// Draw the corridors of the edges (see [`Renderer::set_corridors`]). Off at first.
     show_corridors: bool,
+    /// The obstacles of the recording (see [`Renderer::set_obstacles`]).
+    obstacles: Vec<ObstacleRecord>,
     /// The radius of a zone's disc round a node, metres (see [`zone_radius`]).
     zone_radius_m: f64,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
@@ -191,6 +193,7 @@ impl Renderer {
             show_blocking: true,
             show_zones: false,
             show_corridors: false,
+            obstacles: Vec::new(),
             zone_radius_m: zone_radius(layout),
             brand_right,
             clock_left,
@@ -338,6 +341,12 @@ impl Renderer {
     /// corridors were recorded, or of a layout without any, has none to show.
     pub fn set_corridors(&mut self, on: bool) {
         self.show_corridors = on;
+    }
+
+    /// The obstacles of the recording: every [`Renderer::frame`] shows those of this floor
+    /// that were there at the snapshot's time, under the robots. None at first.
+    pub fn set_obstacles(&mut self, obstacles: &[ObstacleRecord]) {
+        self.obstacles = obstacles.to_vec();
     }
 
     /// How the roads (the nodes and edges of the track graph) are drawn, see [`Roads`]:
@@ -494,6 +503,11 @@ impl Renderer {
         // a robot in a lift cabin is not on any floor (its pose is where it got in)
         let on_floor =
             |robot: &RobotRecord| robot.map == self.map && robot.status != StatusRecord::RidingLift;
+        for o in &self.obstacles {
+            if o.map == self.map && o.is_there_at(snapshot.time) {
+                draw_obstacle(&mut pixmap, &self.view, o);
+            }
+        }
         // (all shadows first, so that none falls on a neighbour's body)
         if self.depth {
             for robot in snapshot.robots.iter().filter(|r| on_floor(r)) {
@@ -1167,6 +1181,18 @@ fn draw_held_node(
     let radius = view.px(node_radius(view) * factor).max(MIN_NODE_RADIUS_PX);
     if let Some(path) = PathBuilder::from_circle(x, y, radius) {
         fill(pixmap, &path, c);
+    }
+}
+
+/// An obstacle: a disc of its size with a rim, never too small to see.
+fn draw_obstacle(pixmap: &mut Pixmap, view: &View, o: &ObstacleRecord) {
+    let (x, y) = view.to_px(o.x, o.y);
+    let radius = view.px(o.radius).max(4.0);
+    if let Some(path) = PathBuilder::from_circle(x, y, radius) {
+        fill(pixmap, &path, palette::OBSTACLE_RIM);
+    }
+    if let Some(path) = PathBuilder::from_circle(x, y, radius * 0.75) {
+        fill(pixmap, &path, palette::OBSTACLE);
     }
 }
 

@@ -784,6 +784,11 @@ impl Driver {
         matches!(self.phase, Phase::Driving | Phase::Rotating)
     }
 
+    /// Is the robot turning on the spot?
+    pub fn is_turning(&self) -> bool {
+        self.phase == Phase::Rotating
+    }
+
     /// Stand still (brake to a stop, no turning) until `set_halted(false)`: the
     /// robot has lost the release of a zone it is in and the zone says `STOP`.
     /// Unlike a hold it is not a disturbance and not a protective field violation.

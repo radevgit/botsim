@@ -343,9 +343,10 @@ impl ViewerApp {
             self.shown = None;
             let layout = &self.recording.layout;
             let build = |name: bool| {
-                let r = Renderer::with_view(layout, self.map, view)
+                let mut r = Renderer::with_view(layout, self.map, view)
                     .map_err(|e| e.to_string())?
                     .with_digital_clock(true);
+                r.set_obstacles(&self.recording.obstacles);
                 if name {
                     r.with_brand(true).map_err(|e| e.to_string())
                 } else {

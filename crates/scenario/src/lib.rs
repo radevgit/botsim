@@ -117,6 +117,22 @@
 //! A broken robot drops its order, stops where it is, takes no new order (error
 //! `MOBILE_ROBOT_NOT_AVAILABLE`) and reports a FATAL `BREAKDOWN` error until repaired.
 //!
+//! ```toml
+//! [[obstacle]]                   # optional, any number: a thing that is not a robot
+//! id = "chair-1"
+//! map = "L1"                     # the floor (map id of the layout)
+//! x = 32.1                       # the centre (m), as in the layout
+//! y = 40.0
+//! diameter = 0.5                 # it is a circle
+//! from = 300.0                   # optional: seconds from the start (default 0)
+//! until = 420.0                  # optional: removed then (default: stays)
+//! ```
+//!
+//! A robot stops for an obstacle in its protective field (with `safety_stop` on) and
+//! goes on when it is removed; it does not drive around it, and the controller does
+//! not know of it. An obstacle that is due appears only when no robot is on its spot
+//! or too close to stop. On a curve the straight field can miss an obstacle.
+//!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
 //! repeatable.
@@ -332,6 +348,9 @@ pub struct Scenario {
     /// Breakdowns of single robots; see [`BreakdownConfig`].
     #[serde(default, rename = "breakdown")]
     pub breakdowns: Vec<BreakdownConfig>,
+    /// Things on the floors that are not robots; see [`ObstacleConfig`].
+    #[serde(default, rename = "obstacle")]
+    pub obstacles: Vec<ObstacleConfig>,
     /// The `[mqtt]` section: see [`MqttSpec`]. None: no broker.
     #[serde(default)]
     pub mqtt: Option<MqttSpec>,
@@ -590,6 +609,26 @@ pub struct BreakdownConfig {
     /// robot stays broken.
     #[serde(default)]
     pub repair_after: Option<f64>,
+}
+
+/// An `[[obstacle]]` section: a circle on a floor that robots stop for (see
+/// `botsim_sim::obstacle`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObstacleConfig {
+    pub id: String,
+    /// The map id (floor) of the layout.
+    pub map: String,
+    pub x: f64,
+    pub y: f64,
+    /// Metres.
+    pub diameter: f64,
+    /// Seconds from the start of the run.
+    #[serde(default)]
+    pub from: f64,
+    /// Seconds from the start at which it is removed; without it it stays.
+    #[serde(default)]
+    pub until: Option<f64>,
 }
 
 /// A `[[lift]]` section: a lift between maps (floors). The lift model is in
@@ -1936,6 +1975,19 @@ impl Scenario {
                     b.repair_after,
                 )
                 .map_err(|e| ScenarioError::Invalid(format!("breakdown {}: {e}", i + 1)))?;
+        }
+        for o in &self.obstacles {
+            world
+                .add_obstacle(botsim_sim::obstacle::ObstacleSpec {
+                    id: o.id.clone(),
+                    map: o.map.clone(),
+                    x: o.x,
+                    y: o.y,
+                    diameter: o.diameter,
+                    from: o.from,
+                    until: o.until,
+                })
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
         if let Some(p) = self.charger_power_w {
             world

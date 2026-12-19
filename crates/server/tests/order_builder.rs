@@ -9,13 +9,13 @@ use botsim_model::time::unix_ms_from_utc;
 use botsim_router::route::shortest_path;
 use botsim_server::cycle::robot_no;
 use botsim_server::order_builder::{
-    OrderHeader, Plan, RELEASE_WINDOW, build_order as try_build_order,
+    OrderHeader, Plan, RELEASE_WINDOW, build_order as try_build_order, build_order_with,
 };
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::robot::Reception::Accepted;
 use botsim_sim::world::World;
 use vda5050::factsheet::Factsheet;
-use vda5050::order::Order;
+use vda5050::order::{CorridorReferencePoint, Order};
 
 mod common;
 use common::graph;
@@ -172,6 +172,39 @@ fn the_first_node_must_be_released() {
     let p = plan(&g, "N0", "N6");
     // from node 4, released only through node 2: no message
     assert!(try_build_order(&g, &header(1), &p, 4, 2).is_none());
+}
+
+#[test]
+fn the_edges_carry_the_corridor_of_the_robots_type() {
+    let lif =
+        serde_json::from_str(include_str!("../../../scenarios/clinic/clinic.lif.json")).unwrap();
+    let g = Graph::from_lif(&lif).unwrap();
+    let mut with_one = 0;
+    for edge in 0..g.edges.len() {
+        let p = Plan::new(&g, g.edges[edge].start, vec![edge]);
+        let message =
+            build_order_with(&g, &header(0), &p, 0, 1, None, Some(("ACME", "DR"))).unwrap();
+        let o = translate::vda_order(&g, &robot(), &message);
+        let given = g.edges[edge].props_for("ACME", "DR").unwrap().corridor;
+        let sent = o.edges[0].corridor.as_ref();
+        assert_eq!(sent.is_some(), given.is_some(), "{}", g.edges[edge].id);
+        if let (Some(sent), Some(given)) = (sent, given) {
+            with_one += 1;
+            assert_eq!(
+                (sent.left_width, sent.right_width),
+                (given.left, given.right)
+            );
+            assert_eq!(
+                sent.corridor_reference_point,
+                Some(CorridorReferencePoint::Contour)
+            );
+            assert_eq!(sent.release_required, Some(true));
+        }
+        // without the type, no corridor
+        let o = build_order(&g, &header(0), &p, 0, 1);
+        assert!(o.edges[0].corridor.is_none());
+    }
+    assert!(with_one > 0);
 }
 
 #[test]

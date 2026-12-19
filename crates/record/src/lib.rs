@@ -1,5 +1,6 @@
 //! Recording of a botsim run as JSON Lines: line 1 is the layout
-//! ([`LayoutLine`]), then one snapshot per line.
+//! ([`LayoutLine`]), then one snapshot per line. An obstacle that appears or is removed
+//! has a line of its own ([`ObstacleLine`]) between the snapshots.
 //!
 //! The line types here are plain serde data, separate from the types of
 //! `botsim-sim` (the simulator knows no file format). Maps, nodes and edges are numbered
@@ -7,6 +8,7 @@
 
 mod geometry;
 mod layout;
+mod obstacle;
 mod reader;
 mod snapshot;
 mod writer;
@@ -19,6 +21,7 @@ pub use layout::{
     AreaNodeRecord, AreaPolygonRecord, AreaRecord, EdgeCorridor, EdgePath, EdgeRecord, LayoutLine,
     LayoutRobot, NodeRecord,
 };
+pub use obstacle::{ObstacleLine, ObstacleRecord};
 pub use reader::{ReadError, Reader, Recording, read_recording, read_recording_partial};
 pub use snapshot::{
     CallRecord, DoorRecord, DoorStateRecord, LiftRecord, ReservationRecord, RobotRecord,

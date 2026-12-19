@@ -114,18 +114,27 @@ pub struct EdgeTypeProps {
     /// `mobileRobotOrientations`, read as `orientationType` says (default
     /// `TANGENTIAL`); `None` if the LIF lists none.
     pub orientation: Option<EdgeOrientation>,
-    /// The widths of the LIF `corridor`; `None` without one. Robots do not use it
-    /// yet: it is recorded for a viewer to draw.
+    /// The LIF `corridor`; `None` without one. It goes into the orders, but robots
+    /// do not leave the edge yet.
     pub corridor: Option<Corridor>,
 }
 
 /// The LIF `corridor` of an edge: how far (m) from the edge a robot may deviate, to
-/// each side as seen from the start node. Whether that bounds the robot's centre or
-/// its outline (`corridorReferencePoint`) is not kept.
+/// each side as seen from the start node.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Corridor {
     pub left: f64,
     pub right: f64,
+    pub reference: CorridorReference,
+}
+
+/// `corridorReferencePoint`: what of the robot the widths of a corridor bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CorridorReference {
+    /// The kinematic center (the default of LIF and VDA 5050).
+    KinematicCenter,
+    /// The outline: the whole body stays inside.
+    Contour,
 }
 
 /// An orientation (radians) of a robot on an edge, as the LIF gives it.
@@ -371,6 +380,12 @@ impl Graph {
                 let corridor = p.corridor.as_ref().map(|c| Corridor {
                     left: c.maximum_left_width,
                     right: c.maximum_right_width,
+                    reference: match c.corridor_reference_point {
+                        Some(vdma_lif::edge::CorridorReferencePoint::Contour) => {
+                            CorridorReference::Contour
+                        }
+                        _ => CorridorReference::KinematicCenter,
+                    },
                 });
                 let width_ok = |w: f64| w.is_finite() && w >= 0.0;
                 if corridor.is_some_and(|c| !(width_ok(c.left) && width_ok(c.right))) {

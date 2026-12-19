@@ -53,6 +53,10 @@ pub const ZONE_ALPHA: u8 = 90;
 pub const CORRIDOR: Rgb = [0x3C, 0x78, 0xE6];
 pub const CORRIDOR_ALPHA: u8 = 60;
 
+/// An obstacle: a brown disc with a dark rim, unlike any robot status.
+pub const OBSTACLE: Rgb = [0x92, 0x40, 0x0E];
+pub const OBSTACLE_RIM: Rgb = [0x1F, 0x29, 0x37];
+
 /// The fill colour of a robot in a status. A charging robot has the fill of an idle one
 /// (grey) and the [`CHARGING_BORDER`] instead of the darker edge of its fill.
 pub fn status(s: StatusRecord) -> Rgb {

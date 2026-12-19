@@ -10,8 +10,9 @@
 //! fixed margin); it is as wide as the body plus [`LATERAL_MARGIN`] on each side.
 //! The numbers of the margins are our choice, not from a standard.
 //!
-//! Only robots are obstacles (there are no walls or people yet). A robot that
-//! is turning or standing at a node has no field.
+//! Robots and the obstacles of a scenario are seen (there are no walls yet). A
+//! robot that is turning or standing at a node has no field; while it turns, the
+//! simulator looks for obstacles in the circle its body sweeps.
 
 use togo::prelude::{OrientedRect, point};
 

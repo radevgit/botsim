@@ -65,9 +65,10 @@ impl ViewerApp {
                 .map(|map| {
                     let view = View::fit(layout, map, width, height).ok()?;
                     // one clock is enough: on the first floor
-                    let renderer = Renderer::with_view(layout, map, view)
+                    let mut renderer = Renderer::with_view(layout, map, view)
                         .ok()?
                         .with_digital_clock(map == 0);
+                    renderer.set_obstacles(&self.recording.obstacles);
                     Some(Tile {
                         renderer,
                         view,

@@ -30,7 +30,7 @@ Examples are in [scenarios/](../../scenarios).
 | `zone_set` | none | VDA 5050 zone set (the `zoneSet` object or a whole message) |
 | `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it answers RELEASE zone requests, since step Z1). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
 | `deadlock_timeout` | 30 | seconds a ring of waiting robots must last |
-| `safety_stop` | true | robots brake for robots ahead |
+| `safety_stop` | true | robots brake for robots and obstacles ahead |
 | `drive_through_nodes` | true | no stop at a node where it is not needed |
 | `message_delay` | 0 | seconds a message takes, each way |
 | `stop_at_first_deadlock` | false | end the run at the first deadlock |
@@ -127,6 +127,24 @@ refuses new orders until repaired. One section per breakdown.
 | `manufacturer`, `serial` | required | the robot, e.g. `ACME` and `R-001` |
 | `at` | required | seconds from the start of the run |
 | `repair_after` | never | seconds after the breakdown until it is repaired |
+
+### `[[obstacle]]`
+
+A thing on a floor that is not a robot, such as a chair or a standing person: a circle.
+A robot stops for it (with `safety_stop`) and goes on when it is removed; it does not
+drive around it, and the controller does not know of it. An obstacle that is due appears
+only when no robot is on its spot or too close to stop. The run's summary then has
+`obstacles` with the `stops`, the `stopped_seconds` and the `contacts` (a robot ran
+into one). One section per obstacle.
+
+| Key | Default | |
+|---|---|---|
+| `id` | required | a name of its own |
+| `map` | required | the floor (map id of the layout) |
+| `x`, `y` | required | the centre in metres, as in the layout |
+| `diameter` | required | metres |
+| `from` | 0 | seconds from the start of the run at which it appears |
+| `until` | never | seconds from the start at which it is removed |
 
 ### `[[mqtt.outage]]`
 

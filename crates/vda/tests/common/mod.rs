@@ -8,7 +8,9 @@ use std::sync::Arc;
 use botsim_link::ids::{ActionId, ActionType, OrderId, RequestId, ZoneId, ZoneSetId};
 use botsim_link::instant::{InstantAction, InstantKind};
 use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
-use botsim_link::order::{Action, Blocking, Leg, NodeAction, Order, OrientationType};
+use botsim_link::order::{
+    Action, Blocking, CorridorReference, Leg, NodeAction, Order, OrderCorridor, OrientationType,
+};
 use botsim_link::response::{Grant, Response};
 use botsim_link::state::*;
 use botsim_link::zone_set::{
@@ -80,6 +82,7 @@ pub fn leg(edge: usize, end: usize) -> Leg {
         end,
         orientation: None,
         orientation_type: None,
+        corridor: None,
     }
 }
 
@@ -104,12 +107,24 @@ pub fn orders() -> Vec<Order> {
             end: 1,
             orientation: Some(0.5),
             orientation_type: Some(OrientationType::Tangential),
+            corridor: Some(OrderCorridor {
+                left: 0.9,
+                right: 0.44,
+                reference: CorridorReference::Contour,
+                release_required: true,
+            }),
         },
         Leg {
             edge: 1,
             end: 2,
             orientation: Some(-std::f64::consts::PI),
             orientation_type: Some(OrientationType::Global),
+            corridor: Some(OrderCorridor {
+                left: 0.0,
+                right: 2.0,
+                reference: CorridorReference::KinematicCenter,
+                release_required: false,
+            }),
         },
         // a type without an angle, and an angle without a type
         Leg {
@@ -117,12 +132,14 @@ pub fn orders() -> Vec<Order> {
             end: 1,
             orientation: None,
             orientation_type: Some(OrientationType::Global),
+            corridor: None,
         },
         Leg {
             edge: 1,
             end: 2,
             orientation: Some(std::f64::consts::PI),
             orientation_type: None,
+            corridor: None,
         },
     ];
     let actions = [

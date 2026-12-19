@@ -4407,7 +4407,7 @@
          ],
          "corridor": {
           "maximumLeftWidth": 2.0,
-          "maximumRightWidth": 1.22,
+          "maximumRightWidth": 1.14,
           "corridorReferencePoint": "CONTOUR"
          }
         }
@@ -5131,7 +5131,7 @@
          ],
          "corridor": {
           "maximumLeftWidth": 2.0,
-          "maximumRightWidth": 1.29,
+          "maximumRightWidth": 1.26,
           "corridorReferencePoint": "CONTOUR"
          }
         }
@@ -9281,7 +9281,7 @@
          ],
          "corridor": {
           "maximumLeftWidth": 1.79,
-          "maximumRightWidth": 2.0,
+          "maximumRightWidth": 1.79,
           "corridorReferencePoint": "CONTOUR"
          }
         }
@@ -9304,7 +9304,7 @@
           0.0
          ],
          "corridor": {
-          "maximumLeftWidth": 2.0,
+          "maximumLeftWidth": 1.79,
           "maximumRightWidth": 1.79,
           "corridorReferencePoint": "CONTOUR"
          }
@@ -10220,7 +10220,7 @@
          ],
          "corridor": {
           "maximumLeftWidth": 2.0,
-          "maximumRightWidth": 1.29,
+          "maximumRightWidth": 1.14,
           "corridorReferencePoint": "CONTOUR"
          }
         }
@@ -10872,7 +10872,7 @@
          ],
          "corridor": {
           "maximumLeftWidth": 2.0,
-          "maximumRightWidth": 1.29,
+          "maximumRightWidth": 1.26,
           "corridorReferencePoint": "CONTOUR"
          }
         }

@@ -26,17 +26,17 @@ const CHECK: &str = "clearance";
 const CELL: f64 = 5.0;
 
 /// Touching or overlapping by less than this is not a hit (m).
-const EPS: f64 = 1e-3;
+pub(crate) const EPS: f64 = 1e-3;
 
 type P = (f64, f64);
 
-struct Obstacle {
+pub(crate) struct Obstacle {
     /// Index into `Graph::maps`.
     map: usize,
-    id: String,
-    verts: Vec<P>,
+    pub(crate) id: String,
+    pub(crate) verts: Vec<P>,
     /// A filled polygon (rack, shelf); false for one wall segment.
-    closed: bool,
+    pub(crate) closed: bool,
     bounds: (f64, f64, f64, f64),
 }
 
@@ -109,7 +109,11 @@ pub fn check(
 
 /// The obstacles of the geometry file on maps of the layout; shapes on other
 /// maps become one info finding.
-fn obstacles(geometry: &GeometryFile, graph: &Graph, out: &mut Vec<Finding>) -> Vec<Obstacle> {
+pub(crate) fn obstacles(
+    geometry: &GeometryFile,
+    graph: &Graph,
+    out: &mut Vec<Finding>,
+) -> Vec<Obstacle> {
     let mut list = Vec::new();
     let mut unknown_maps: Vec<&str> = Vec::new();
     for (i, s) in geometry.shapes.iter().enumerate() {
@@ -168,7 +172,7 @@ fn make(map: usize, id: String, verts: Vec<P>, closed: bool) -> Obstacle {
 }
 
 /// Obstacles by grid cell, per map.
-struct Grid {
+pub(crate) struct Grid {
     cells: HashMap<(usize, i64, i64), Vec<usize>>,
 }
 
@@ -177,7 +181,7 @@ fn cell(v: f64) -> i64 {
 }
 
 impl Grid {
-    fn new(obstacles: &[Obstacle]) -> Grid {
+    pub(crate) fn new(obstacles: &[Obstacle]) -> Grid {
         let mut cells: HashMap<(usize, i64, i64), Vec<usize>> = HashMap::new();
         for (i, o) in obstacles.iter().enumerate() {
             for cx in cell(o.bounds.0)..=cell(o.bounds.2) {
@@ -190,7 +194,7 @@ impl Grid {
     }
 
     /// Obstacles in the cells that the box touches (each once, sorted).
-    fn candidates(&self, map: usize, b: (f64, f64, f64, f64)) -> Vec<usize> {
+    pub(crate) fn candidates(&self, map: usize, b: (f64, f64, f64, f64)) -> Vec<usize> {
         let mut found: Vec<usize> = Vec::new();
         for cx in cell(b.0)..=cell(b.2) {
             for cy in cell(b.1)..=cell(b.3) {
@@ -261,14 +265,14 @@ fn extent(points: &[P], axis: P) -> (f64, f64) {
     (lo, hi)
 }
 
-fn segments(v: &[P], closed: bool) -> impl Iterator<Item = (P, P)> + '_ {
+pub(crate) fn segments(v: &[P], closed: bool) -> impl Iterator<Item = (P, P)> + '_ {
     let n = v.len();
     let count = if closed { n } else { n.saturating_sub(1) };
     (0..count).map(move |i| (v[i], v[(i + 1) % n]))
 }
 
 /// Is the point inside the closed polygon (even-odd rule)?
-fn inside(poly: &[P], p: P) -> bool {
+pub(crate) fn inside(poly: &[P], p: P) -> bool {
     let mut in_poly = false;
     let n = poly.len();
     for i in 0..n {

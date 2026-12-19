@@ -211,6 +211,7 @@ pub fn export_frames(
     renderer.set_blocking(options.wait_arrows);
     renderer.set_zones(options.zones);
     renderer.set_depth(options.depth);
+    renderer.set_obstacles(&recording.obstacles);
 
     let from = options.from.unwrap_or(first.time);
     let to = options.to.unwrap_or(last.time);

@@ -93,6 +93,7 @@ fn recording() -> Recording {
     Recording {
         layout: layout(),
         snapshots: snapshots(),
+        obstacles: vec![],
     }
 }
 
@@ -260,6 +261,7 @@ fn bad_input_is_reported() {
     let empty = Recording {
         layout: layout(),
         snapshots: vec![],
+        obstacles: vec![],
     };
     assert!(matches!(run(&empty, &small()), ExportError::NoSnapshots));
 

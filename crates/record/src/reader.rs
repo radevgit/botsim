@@ -5,7 +5,7 @@ use std::io::{self, BufRead};
 
 use serde::Deserialize;
 
-use crate::{FORMAT_VERSION, LayoutLine, SnapshotLine, StatusRecord};
+use crate::{FORMAT_VERSION, LayoutLine, ObstacleLine, ObstacleRecord, SnapshotLine, StatusRecord};
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -61,6 +61,7 @@ pub struct Reader<R: BufRead> {
     lines: io::Lines<R>,
     line_no: usize,
     layout: LayoutLine,
+    obstacles: Vec<ObstacleRecord>,
 }
 
 impl<R: BufRead> Reader<R> {
@@ -87,11 +88,31 @@ impl<R: BufRead> Reader<R> {
             lines,
             line_no: line,
             layout: parse(&first, line)?,
+            obstacles: Vec::new(),
         })
     }
 
     pub fn layout(&self) -> &LayoutLine {
         &self.layout
+    }
+
+    /// The obstacles of the lines read so far.
+    pub fn obstacles(&self) -> &[ObstacleRecord] {
+        &self.obstacles
+    }
+
+    /// The snapshot on `text`; `Ok(None)` if it is an obstacle line, which is kept.
+    fn snapshot(&mut self, text: &str) -> Result<Option<SnapshotLine>, serde_json::Error> {
+        match serde_json::from_str::<SnapshotLine>(text) {
+            Ok(snapshot) => Ok(Some(snapshot)),
+            Err(e) => match serde_json::from_str::<ObstacleLine>(text) {
+                Ok(line) => {
+                    ObstacleRecord::take(&mut self.obstacles, line);
+                    Ok(None)
+                }
+                Err(_) => Err(e),
+            },
+        }
     }
 }
 
@@ -114,10 +135,22 @@ impl<R: BufRead> Iterator for Reader<R> {
     type Item = Result<SnapshotLine, ReadError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        match next_line(&mut self.lines, &mut self.line_no) {
-            Ok(Some(text)) => Some(parse(&text, self.line_no)),
-            Ok(None) => None,
-            Err(e) => Some(Err(e)),
+        loop {
+            let text = match next_line(&mut self.lines, &mut self.line_no) {
+                Ok(Some(text)) => text,
+                Ok(None) => return None,
+                Err(e) => return Some(Err(e)),
+            };
+            match self.snapshot(&text) {
+                Ok(Some(snapshot)) => return Some(Ok(snapshot)),
+                Ok(None) => {}
+                Err(e) => {
+                    return Some(Err(ReadError::Line {
+                        line: self.line_no,
+                        message: e.to_string(),
+                    }));
+                }
+            }
         }
     }
 }
@@ -134,6 +167,8 @@ fn parse<'a, T: Deserialize<'a>>(text: &'a str, line: usize) -> Result<T, ReadEr
 pub struct Recording {
     pub layout: LayoutLine,
     pub snapshots: Vec<SnapshotLine>,
+    /// The obstacles and when they were there; empty without obstacles.
+    pub obstacles: Vec<ObstacleRecord>,
 }
 
 /// A snapshot of a recording made before V4 writes `Idle` for a charging robot, and the
@@ -150,13 +185,18 @@ fn with_charging_status(snapshot: &mut SnapshotLine) {
 
 /// Read a whole recording.
 pub fn read_recording<R: BufRead>(input: R) -> Result<Recording, ReadError> {
-    let reader = Reader::new(input)?;
+    let mut reader = Reader::new(input)?;
     let layout = reader.layout.clone();
-    let mut snapshots = reader.collect::<Result<Vec<_>, _>>()?;
+    let mut snapshots = reader.by_ref().collect::<Result<Vec<_>, _>>()?;
     for snapshot in &mut snapshots {
         with_charging_status(snapshot);
     }
-    Ok(Recording { layout, snapshots })
+    let obstacles = reader.obstacles;
+    Ok(Recording {
+        layout,
+        snapshots,
+        obstacles,
+    })
 }
 
 /// Read a recording of a run that may have been stopped while it was written: if the
@@ -167,12 +207,14 @@ pub fn read_recording_partial<R: BufRead>(input: R) -> Result<(Recording, bool),
     let mut reader = Reader::new(input)?;
     let layout = reader.layout.clone();
     let mut snapshots = Vec::new();
+    let mut cut = false;
     while let Some(text) = next_line(&mut reader.lines, &mut reader.line_no)? {
-        match serde_json::from_str::<SnapshotLine>(&text) {
-            Ok(mut snapshot) => {
+        match reader.snapshot(&text) {
+            Ok(Some(mut snapshot)) => {
                 with_charging_status(&mut snapshot);
                 snapshots.push(snapshot);
             }
+            Ok(None) => {}
             Err(e) => {
                 let bad = ReadError::Line {
                     line: reader.line_no,
@@ -182,11 +224,20 @@ pub fn read_recording_partial<R: BufRead>(input: R) -> Result<(Recording, bool),
                 // follows it
                 let is_last = next_line(&mut reader.lines, &mut reader.line_no)?.is_none();
                 if e.is_eof() && is_last {
-                    return Ok((Recording { layout, snapshots }, true));
+                    cut = true;
+                    break;
                 }
                 return Err(bad);
             }
         }
     }
-    Ok((Recording { layout, snapshots }, false))
+    let obstacles = reader.obstacles;
+    Ok((
+        Recording {
+            layout,
+            snapshots,
+            obstacles,
+        },
+        cut,
+    ))
 }
