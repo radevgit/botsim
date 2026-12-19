@@ -44,6 +44,7 @@ fn two_curves() -> LayoutLine {
                     points: vec![[0.0, 0.0], [10.0, 0.0]],
                 },
             ],
+            corridors: vec![],
         }],
         geometry: vec![],
         robots: vec![

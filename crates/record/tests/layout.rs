@@ -1,4 +1,4 @@
-use botsim_model::graph::Graph;
+use botsim_model::graph::{Graph, GraphError};
 use botsim_record::{FORMAT_VERSION, LayoutLine};
 use vdma_lif::Lif;
 
@@ -70,4 +70,44 @@ fn the_clock_shows_the_time_of_day() {
     let plain = LayoutLine::from_graph(&two_floors());
     assert_eq!(plain.clock_seconds(100_000.0), 100_000.0);
     assert_eq!(plain.run_seconds(100.0), 100.0);
+}
+
+/// One edge with a corridor for type X1.
+fn corridor_lif(left: f64) -> Lif {
+    let node = |id: &str, x: f64| {
+        format!(
+            r#"{{"nodeId":"{id}","mapId":"M","nodePosition":{{"x":{x},"y":0.0}},
+            "mobileRobotTypeNodeProperties":[{{"mobileRobotTypes":[{{"manufacturer":"ACME","seriesName":"X1"}}]}}]}}"#
+        )
+    };
+    let text = format!(
+        r#"{{"metaInformation":{{"lifId":"t","creator":"t","exportTimestamp":"2026-11-21T10:00:00.000Z","lifVersion":"2.0.0"}},
+        "origins":[{{"originId":"O","layouts":[{{"layoutId":"L","layoutVersion":"1",
+        "nodes":[{},{}],
+        "edges":[{{"edgeId":"A-B","startNodeId":"A","endNodeId":"B","mobileRobotTypeEdgeProperties":[
+          {{"mobileRobotTypes":[{{"manufacturer":"ACME","seriesName":"X1"}}],"orientationType":"TANGENTIAL",
+          "corridor":{{"maximumLeftWidth":{left},"maximumRightWidth":0.7}}}}]}}]}}]}}]}}"#,
+        node("A", 0.0),
+        node("B", 10.0)
+    );
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn the_line_carries_the_corridors_of_the_layout() {
+    let line = LayoutLine::from_graph(&Graph::from_lif(&corridor_lif(1.5)).unwrap());
+    let c = &line.edges[0].corridors;
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].types, ["ACME/X1"]);
+    assert_eq!((c[0].left, c[0].right), (1.5, 0.7));
+    let text = serde_json::to_string(&line).unwrap();
+    assert_eq!(serde_json::from_str::<LayoutLine>(&text).unwrap(), line);
+
+    // without a corridor nothing is written, as in an older recording
+    let plain = LayoutLine::from_graph(&two_floors());
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("corridors"), "{text}");
+
+    let e = Graph::from_lif(&corridor_lif(-0.1)).unwrap_err();
+    assert_eq!(e, GraphError::BadCorridor { edge: "A-B".into() });
 }

@@ -22,6 +22,7 @@ fn layout() -> LayoutLine {
             length: 20.0,
             map_transition: true, // not drawn, so the picture is empty but for the clock
             paths: vec![],
+            corridors: vec![],
         }],
         geometry: vec![],
         robots: vec![],
@@ -476,6 +477,7 @@ fn shaped(points: &[(f64, f64)]) -> LayoutLine {
             length: 1.0,
             map_transition: false,
             paths: vec![],
+            corridors: vec![],
         })
         .collect();
     LayoutLine {

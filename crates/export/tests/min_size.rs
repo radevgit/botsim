@@ -26,6 +26,7 @@ fn hall() -> LayoutLine {
             length: 200.0,
             map_transition: false,
             paths: vec![],
+            corridors: vec![],
         }],
         geometry: vec![],
         robots: vec![],
@@ -105,9 +106,7 @@ fn a_small_hall_is_drawn_as_before() {
 
 /// How many pixels of the whole frame are not the background.
 fn painted_total(p: &Pixmap) -> usize {
-    (0..p.width())
-        .map(|x| painted_in_column(p, x))
-        .sum()
+    (0..p.width()).map(|x| painted_in_column(p, x)).sum()
 }
 
 #[test]

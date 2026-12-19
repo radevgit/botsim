@@ -616,6 +616,7 @@ mod tests {
                     types: vec!["ACME/Y2".into()],
                     points,
                 }],
+                corridors: vec![],
             }],
             geometry: vec![],
             robots: vec![],
@@ -992,6 +993,7 @@ mod tests {
             length: 0.0,
             map_transition: false,
             paths: vec![],
+            corridors: vec![],
         };
         l.edges = vec![edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 0)];
         l
@@ -1079,6 +1081,7 @@ mod tests {
                     length: 0.0,
                     map_transition: false,
                     paths: vec![],
+                    corridors: vec![],
                 })
                 .collect(),
             geometry: vec![],

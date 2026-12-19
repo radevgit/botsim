@@ -14,6 +14,15 @@ to botsim's files. Furniture and people are drawn for looks only: only the walls
 stop the robots. The objects outside the building are left out. The job rate and the door,
 lift and pick/drop times are assumed.
 
+![The corridors of floors L1 and L2](corridors.png)
+
+The layout file also gives each lane a corridor, except the lanes into and between the lifts:
+how far to the left and to the right of the lane a robot's body may go (the `corridor` of a
+LIF edge, reference point `CONTOUR`). The widths are measured from the walls and furniture of
+the map, at most 2 m a side. People are not counted, so a corridor may run through where one
+stands. Tick **Corridors** in the viewer to see them; the robots drive along the lanes
+themselves.
+
 The lanes are not the demo's: they are drawn for this scenario, with one lane each way in the
 middle corridor and arcs at the bends. Beside each lift entrance is a side spot: a robot
 drives straight into a free lift and waits on the side spot while the lift is taken.

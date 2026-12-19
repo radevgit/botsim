@@ -1,8 +1,9 @@
 use botsim_export::palette::{self, Rgb};
 use botsim_export::{Renderer, View, ViewError};
 use botsim_record::{
-    EdgeRecord, GeometryFile, GeometryKind, LayoutLine, NodeRecord, RobotRecord, RouteRecord,
-    ShapeRecord, SnapshotLine, StatusRecord, WaitReasonRecord, WaitRecord,
+    EdgeCorridor, EdgePath, EdgeRecord, GeometryFile, GeometryKind, LayoutLine, LayoutRobot,
+    NodeRecord, RobotRecord, RouteRecord, ShapeRecord, SnapshotLine, StatusRecord,
+    WaitReasonRecord, WaitRecord,
 };
 use tiny_skia::Pixmap;
 
@@ -26,6 +27,7 @@ fn edge(id: &str, start: usize, end: usize) -> EdgeRecord {
         length: 10.0,
         map_transition: false,
         paths: vec![],
+        corridors: vec![],
     }
 }
 
@@ -508,4 +510,64 @@ fn the_same_input_gives_the_same_pixels_and_a_png() {
     a.save_png(&path).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
+fn corridors_are_drawn_when_asked_for_and_only_of_the_selected_type() {
+    let mut layout = corridor();
+    for e in layout.edges.iter_mut().filter(|e| e.id == "A-B") {
+        e.corridors = vec![EdgeCorridor {
+            types: vec!["ACME/X1".into()],
+            left: 1.0,
+            right: 0.5,
+        }];
+    }
+    layout.robots = vec![LayoutRobot {
+        id: "ACME/R-1".into(),
+        robot_type: "ACME/Y2".into(),
+    }];
+    let snap = snapshot(vec![]);
+    let mut renderer = Renderer::new(&layout, 0, W, H).unwrap();
+    let view = *renderer.view();
+    let off = renderer.frame(&snap);
+    renderer.set_corridors(true);
+    let on = renderer.frame(&snap);
+    // inside the band (left of A → B is +y), and outside it on both sides
+    assert_ne!(at(&on, &view, 5.0, 0.8), at(&off, &view, 5.0, 0.8));
+    assert_eq!(at(&on, &view, 5.0, 1.3), at(&off, &view, 5.0, 1.3));
+    assert_eq!(at(&on, &view, 5.0, -0.8), at(&off, &view, 5.0, -0.8));
+    // the selected robot is of another type, which has no corridor here
+    let other = renderer.frame_selected(&snap, Some("ACME/R-1"));
+    assert_eq!(at(&other, &view, 5.0, 0.8), at(&off, &view, 5.0, 0.8));
+}
+
+#[test]
+fn the_band_of_a_curve_ends_square_to_the_curve() {
+    // a quarter circle of radius 2 starting along +x at (4, 0), in three pieces
+    let points: Vec<[f64; 2]> = (0..=3)
+        .map(|i| {
+            let a = (90.0 - 30.0 * f64::from(i)).to_radians();
+            [4.0 + 2.0 * a.cos(), -2.0 + 2.0 * a.sin()]
+        })
+        .collect();
+    let mut layout = corridor();
+    for e in layout.edges.iter_mut().filter(|e| e.id == "A-B") {
+        e.paths = vec![EdgePath {
+            types: vec!["ACME/X1".into()],
+            points: points.clone(),
+        }];
+        e.corridors = vec![EdgeCorridor {
+            types: vec!["ACME/X1".into()],
+            left: 1.0,
+            right: 0.5,
+        }];
+    }
+    let snap = snapshot(vec![]);
+    let mut renderer = Renderer::new(&layout, 0, W, H).unwrap();
+    let view = *renderer.view();
+    let off = renderer.frame(&snap);
+    renderer.set_corridors(true);
+    let on = renderer.frame(&snap);
+    // square to +x at the start: the band reaches up from (4, 0), not tilted forward
+    assert_ne!(at(&on, &view, 4.12, 0.8), at(&off, &view, 4.12, 0.8));
 }

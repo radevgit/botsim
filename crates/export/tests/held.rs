@@ -29,6 +29,7 @@ fn edge(id: &str, start: usize, end: usize) -> EdgeRecord {
         length: 10.0,
         map_transition: false,
         paths: vec![],
+        corridors: vec![],
     }
 }
 

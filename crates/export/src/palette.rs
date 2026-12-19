@@ -49,6 +49,10 @@ pub const ZONE_ROUTE_COST_TEXT: Rgb = [0x8A, 0x5A, 0x10];
 /// The opacity of an area's fill (Z1): light and translucent, the floor shows through.
 pub const ZONE_ALPHA: u8 = 90;
 
+/// The corridors of the edges: a light band.
+pub const CORRIDOR: Rgb = [0x3C, 0x78, 0xE6];
+pub const CORRIDOR_ALPHA: u8 = 60;
+
 /// The fill colour of a robot in a status. A charging robot has the fill of an idle one
 /// (grey) and the [`CHARGING_BORDER`] instead of the darker edge of its fill.
 pub fn status(s: StatusRecord) -> Rgb {

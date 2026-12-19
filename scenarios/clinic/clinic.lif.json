@@ -2065,7 +2065,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.96,
+          "maximumRightWidth": 0.72,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2084,7 +2089,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.15,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2103,7 +2113,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 0.67,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2122,7 +2137,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.84,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2141,7 +2161,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.98,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2160,7 +2185,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.64,
+          "maximumRightWidth": 0.52,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2179,7 +2209,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 1.17,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2198,7 +2233,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 1.75,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2217,7 +2257,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.57,
+          "maximumRightWidth": 0.47,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2236,7 +2281,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.95,
+          "maximumRightWidth": 1.53,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2255,7 +2305,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.51,
+          "maximumRightWidth": 1.25,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2274,7 +2329,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.53,
+          "maximumRightWidth": 0.95,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2293,7 +2353,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.13,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2312,7 +2377,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.62,
+          "maximumRightWidth": 0.74,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2331,7 +2401,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.47,
+          "maximumRightWidth": 0.57,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2376,6 +2451,11 @@
             "y": 38.333841477
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.88,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -2395,7 +2475,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.52,
+          "maximumRightWidth": 0.64,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2414,7 +2499,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.15,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2459,6 +2549,11 @@
             "y": 38.308227408
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.88,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -2478,7 +2573,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.9,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2497,7 +2597,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.9,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2516,7 +2621,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.74,
+          "maximumRightWidth": 1.08,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2535,7 +2645,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.69,
+          "maximumRightWidth": 0.69,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2554,7 +2669,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.13,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2573,7 +2693,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.71,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2592,7 +2717,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.17,
+          "maximumRightWidth": 1.61,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2611,7 +2741,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.21,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2630,7 +2765,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.59,
+          "maximumRightWidth": 0.62,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2649,7 +2789,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.95,
+          "maximumRightWidth": 1.08,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2668,7 +2813,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2687,7 +2837,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.7,
+          "maximumRightWidth": 1.02,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2706,7 +2861,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 1.13,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2725,7 +2885,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.62,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2789,6 +2954,11 @@
             "y": 9.39525027
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.59,
+          "maximumRightWidth": 0.44,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -2808,7 +2978,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2827,7 +3002,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2846,7 +3026,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.73,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2865,7 +3050,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2884,7 +3074,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.98,
+          "maximumRightWidth": 1.27,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2903,7 +3098,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.56,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2922,7 +3122,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.27,
+          "maximumRightWidth": 0.98,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2941,7 +3146,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2960,7 +3170,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.43,
+          "maximumRightWidth": 1.88,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2979,7 +3194,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.45,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -2998,7 +3218,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.88,
+          "maximumRightWidth": 1.43,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3017,7 +3242,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.18,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3036,7 +3266,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.38,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3081,6 +3316,11 @@
             "y": 11.292524322
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.79,
+          "maximumRightWidth": 0.77,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -3100,7 +3340,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.84,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3145,6 +3390,11 @@
             "y": 9.088115069
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.44,
+          "maximumRightWidth": 0.59,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -3164,7 +3414,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 0.44,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3183,7 +3438,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.82,
+          "maximumRightWidth": 0.77,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3228,6 +3488,11 @@
             "y": 11.1
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.79,
+          "maximumRightWidth": 1.31,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -3247,7 +3512,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.5,
+          "maximumRightWidth": 1.55,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3266,7 +3536,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 0.81,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3285,7 +3560,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.2,
+          "maximumRightWidth": 0.67,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3304,7 +3584,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.81,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3323,7 +3608,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.59,
+          "maximumRightWidth": 0.66,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3342,7 +3632,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.55,
+          "maximumRightWidth": 1.5,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3361,7 +3656,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.66,
+          "maximumRightWidth": 1.59,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3380,7 +3680,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.67,
+          "maximumRightWidth": 1.2,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3399,7 +3704,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.21,
+          "maximumRightWidth": 1.06,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3418,7 +3728,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.83,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3437,7 +3752,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.88,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3456,7 +3776,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.21,
+          "maximumRightWidth": 1.05,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3475,7 +3800,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.62,
+          "maximumRightWidth": 0.59,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3494,7 +3824,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.08,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3539,6 +3874,11 @@
             "y": 12.712685937
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.15,
+          "maximumRightWidth": 0.86,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -3558,7 +3898,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.01,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3577,7 +3922,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 1.49,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3622,6 +3972,11 @@
             "y": 15.694974747
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.46,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -3641,7 +3996,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.76,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3660,7 +4020,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.14,
+          "maximumRightWidth": 0.82,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3679,7 +4044,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.42,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3698,7 +4068,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3717,7 +4092,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3736,7 +4116,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3755,7 +4140,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.72,
+          "maximumRightWidth": 0.96,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3774,7 +4164,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.67,
+          "maximumRightWidth": 0.68,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3793,7 +4188,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.97,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3812,7 +4212,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.97,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3831,7 +4236,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3850,7 +4260,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3869,7 +4284,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.08,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3888,7 +4308,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.96,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3907,7 +4332,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.96,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3926,7 +4356,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.48,
+          "maximumRightWidth": 1.88,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3945,7 +4380,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.21,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3964,7 +4404,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.22,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -3983,7 +4428,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.88,
+          "maximumRightWidth": 1.48,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4002,7 +4452,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4021,7 +4476,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4040,7 +4500,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.97,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4059,7 +4524,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.97,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4078,7 +4548,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.08,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4097,7 +4572,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.07,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4116,7 +4596,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.69,
+          "maximumRightWidth": 0.69,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4135,7 +4620,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.2,
+          "maximumRightWidth": 0.78,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4154,7 +4644,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4173,7 +4668,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4192,7 +4692,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4211,7 +4716,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4230,7 +4740,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.97,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4249,7 +4764,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4268,7 +4788,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4287,7 +4812,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4306,7 +4836,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4325,7 +4860,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4344,7 +4884,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.21,
+          "maximumRightWidth": 1.23,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4389,6 +4934,11 @@
             "y": 15.0
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.16,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4408,7 +4958,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4427,7 +4982,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.44,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4446,7 +5006,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.76,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4465,7 +5030,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4484,7 +5054,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.64,
+          "maximumRightWidth": 1.39,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4529,6 +5104,11 @@
             "y": 16.192588502
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.63,
+          "maximumRightWidth": 1.48,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4548,7 +5128,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.29,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4567,7 +5152,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.99,
+          "maximumRightWidth": 0.92,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4586,7 +5176,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.82,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4605,7 +5200,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.26,
+          "maximumRightWidth": 1.22,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4624,7 +5224,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.82,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4643,7 +5248,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.71,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4662,7 +5272,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.91,
+          "maximumRightWidth": 0.76,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4707,6 +5322,11 @@
             "y": 8.532308662
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.44,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4726,7 +5346,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 1.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4771,6 +5396,11 @@
             "y": 11.495454463
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.6,
+          "maximumRightWidth": 0.76,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4790,7 +5420,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.22,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4809,7 +5444,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.72,
+          "maximumRightWidth": 1.47,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4854,6 +5494,11 @@
             "y": 38.904056958
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.91,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4873,7 +5518,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.47,
+          "maximumRightWidth": 0.72,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4892,7 +5542,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 1.68,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4911,7 +5566,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.68,
+          "maximumRightWidth": 1.02,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4956,6 +5616,11 @@
             "y": 37.078324631
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.91,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -4975,7 +5640,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.65,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -4994,7 +5664,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.77,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5013,7 +5688,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.76,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5032,7 +5712,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5051,7 +5736,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5070,7 +5760,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.67,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5089,7 +5784,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5127,7 +5827,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5146,7 +5851,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.62,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5184,7 +5894,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.4,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5203,7 +5918,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.84,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5222,7 +5942,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.65,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5241,7 +5966,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.97,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5260,7 +5990,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.59,
+          "maximumRightWidth": 1.42,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5279,7 +6014,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.25,
+          "maximumRightWidth": 1.51,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5298,7 +6038,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5317,7 +6062,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.84,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5336,7 +6086,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.13,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5355,7 +6110,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5374,7 +6134,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.74,
+          "maximumRightWidth": 0.62,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5393,7 +6158,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.92,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -5412,7 +6182,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.91,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7609,7 +8384,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.32,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7628,7 +8408,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7647,7 +8432,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.19,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7666,7 +8456,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7685,7 +8480,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.58,
+          "maximumRightWidth": 1.6,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7704,7 +8504,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.19,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7723,7 +8528,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7742,7 +8552,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.19,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7761,7 +8576,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.6,
+          "maximumRightWidth": 0.58,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7780,7 +8600,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7799,7 +8624,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7818,7 +8648,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.43,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7837,7 +8672,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7882,6 +8722,11 @@
             "y": 40.0
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -7901,7 +8746,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.72,
+          "maximumRightWidth": 0.9,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7920,7 +8770,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7939,7 +8794,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7958,7 +8818,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7977,7 +8842,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.73,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -7996,7 +8866,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8015,7 +8890,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8034,7 +8914,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.43,
+          "maximumRightWidth": 1.88,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8053,7 +8938,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.99,
+          "maximumRightWidth": 0.87,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8072,7 +8962,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.9,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8091,7 +8986,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.88,
+          "maximumRightWidth": 1.43,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8110,7 +9010,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.18,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8129,7 +9034,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8174,6 +9084,11 @@
             "y": 11.292524322
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.79,
+          "maximumRightWidth": 0.77,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8193,7 +9108,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.84,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8212,7 +9132,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.82,
+          "maximumRightWidth": 0.77,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8257,6 +9182,11 @@
             "y": 11.1
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.79,
+          "maximumRightWidth": 1.31,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8276,7 +9206,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 1.09,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8295,7 +9230,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.68,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8314,7 +9254,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.09,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8333,7 +9278,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.79,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8352,7 +9302,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.79,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8416,6 +9371,11 @@
             "y": 9.39525027
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.58,
+          "maximumRightWidth": 0.44,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8435,7 +9395,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8454,7 +9419,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.06,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8473,7 +9443,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.83,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8492,7 +9467,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.88,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8511,7 +9491,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.05,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8530,7 +9515,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.08,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8575,6 +9565,11 @@
             "y": 12.712685937
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.86,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8594,7 +9589,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.01,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8613,7 +9613,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 1.49,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8658,6 +9663,11 @@
             "y": 15.694974747
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.46,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8677,7 +9687,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8722,6 +9737,11 @@
             "y": 9.088115069
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.44,
+          "maximumRightWidth": 0.58,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -8741,7 +9761,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 0.44,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8760,7 +9785,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.42,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8779,7 +9809,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8798,7 +9833,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8817,7 +9857,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8836,7 +9881,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.11,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8855,7 +9905,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.97,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8874,7 +9929,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8893,7 +9953,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8912,7 +9977,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.08,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8931,7 +10001,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.96,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8950,7 +10025,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.96,
+          "maximumRightWidth": 1.1,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8969,7 +10049,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -8988,7 +10073,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.82,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9007,7 +10097,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9026,7 +10121,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9045,7 +10145,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.32,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9064,7 +10169,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.32,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9083,7 +10193,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.7,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9102,7 +10217,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.29,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9121,7 +10241,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9140,7 +10265,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9159,7 +10289,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.11,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9178,7 +10313,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.11,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9197,7 +10337,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.08,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9216,7 +10361,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.07,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9261,6 +10411,11 @@
             "y": 14.650483873
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.05,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -9280,7 +10435,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9299,7 +10459,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9318,7 +10483,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9337,7 +10507,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.11,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9356,7 +10531,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9375,7 +10555,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9394,7 +10579,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9413,7 +10603,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.87,
+          "maximumRightWidth": 1.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9432,7 +10627,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9451,7 +10651,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9470,7 +10675,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9489,7 +10699,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.02,
+          "maximumRightWidth": 0.99,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9508,7 +10723,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.77,
+          "maximumRightWidth": 1.23,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9527,7 +10747,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.76,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9546,7 +10771,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9565,7 +10795,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.64,
+          "maximumRightWidth": 1.39,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9610,6 +10845,11 @@
             "y": 16.192588502
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.63,
+          "maximumRightWidth": 1.48,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -9629,7 +10869,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.29,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9648,7 +10893,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.39,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9667,7 +10917,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.82,
+          "maximumRightWidth": 1.84,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9686,7 +10941,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.39,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9705,7 +10965,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.7,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9724,7 +10989,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.44,
+          "maximumRightWidth": 0.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9743,7 +11013,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.77,
+          "maximumRightWidth": 1.23,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9762,7 +11037,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.71,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9781,7 +11061,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.06,
+          "maximumRightWidth": 1.09,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9826,6 +11111,11 @@
             "y": 11.398194921
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.38,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -9871,6 +11161,11 @@
             "y": 8.532308662
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 1.44,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -9890,7 +11185,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.23,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9909,7 +11209,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.73,
+          "maximumRightWidth": 1.61,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9928,7 +11233,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.93,
+          "maximumRightWidth": 0.69,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9947,7 +11257,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.61,
+          "maximumRightWidth": 0.73,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -9966,7 +11281,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.69,
+          "maximumRightWidth": 0.93,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10011,6 +11331,11 @@
             "y": 39.332582285
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.89,
+          "maximumRightWidth": 0.65,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -10030,7 +11355,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.75,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10049,7 +11379,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.32,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10068,7 +11403,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.12,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10087,7 +11427,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.77,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10132,6 +11477,11 @@
             "y": 38.709728717
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.65,
+          "maximumRightWidth": 0.89,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -10151,7 +11501,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.65,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10170,7 +11525,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10189,7 +11549,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10208,7 +11573,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.23,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10227,7 +11597,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10265,7 +11640,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.65,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10303,7 +11683,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.84,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10322,7 +11707,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.4,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10341,7 +11731,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.65,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10360,7 +11755,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.68,
+          "maximumRightWidth": 1.4,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10379,7 +11779,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.91,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10398,7 +11803,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.64,
+          "maximumRightWidth": 1.46,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10417,7 +11827,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.07,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10462,6 +11877,11 @@
             "y": 13.464217525
            }
           ]
+         },
+         "corridor": {
+          "maximumLeftWidth": 0.61,
+          "maximumRightWidth": 1.29,
+          "corridorReferencePoint": "CONTOUR"
          }
         }
        ]
@@ -10481,7 +11901,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.74,
+          "maximumRightWidth": 0.97,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10500,7 +11925,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.81,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10519,7 +11949,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 0.83,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10538,7 +11973,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10557,7 +11997,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10576,7 +12021,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10595,7 +12045,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.15,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10614,7 +12069,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10633,7 +12093,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 1.7,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10652,7 +12117,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 1.19,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10671,7 +12141,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10690,7 +12165,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 0.75,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },
@@ -10709,7 +12189,12 @@
          "orientationType": "TANGENTIAL",
          "mobileRobotOrientations": [
           0.0
-         ]
+         ],
+         "corridor": {
+          "maximumLeftWidth": 2.0,
+          "maximumRightWidth": 2.0,
+          "corridorReferencePoint": "CONTOUR"
+         }
         }
        ]
       },

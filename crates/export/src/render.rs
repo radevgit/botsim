@@ -108,6 +108,8 @@ pub struct Renderer {
     /// Draw the areas of the scenario as light discs (see [`Renderer::set_zones`]). Off at
     /// first.
     show_zones: bool,
+    /// Draw the corridors of the edges (see [`Renderer::set_corridors`]). Off at first.
+    show_corridors: bool,
     /// The radius of a zone's disc round a node, metres (see [`zone_radius`]).
     zone_radius_m: f64,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
@@ -188,6 +190,7 @@ impl Renderer {
             show_held: false,
             show_blocking: true,
             show_zones: false,
+            show_corridors: false,
             zone_radius_m: zone_radius(layout),
             brand_right,
             clock_left,
@@ -329,6 +332,14 @@ impl Renderer {
         self.show_zones = on;
     }
 
+    /// The corridors of the layout: when on, every [`Renderer::frame`] shows the band each
+    /// edge of this floor gives a robot to deviate in, under the robots. With a robot
+    /// selected, only the corridors of its type. Off at first. A recording made before the
+    /// corridors were recorded, or of a layout without any, has none to show.
+    pub fn set_corridors(&mut self, on: bool) {
+        self.show_corridors = on;
+    }
+
     /// How the roads (the nodes and edges of the track graph) are drawn, see [`Roads`]:
     /// with arrows at first. A dense graph hides the floor under arrowheads; `Lines` or
     /// `Off` keep it readable. The picture for a style is drawn the first time it is asked
@@ -462,6 +473,9 @@ impl Renderer {
                 .find(|r| r.id == id)
                 .map(|r| r.robot_type.as_str())
         });
+        if self.show_corridors {
+            draw_corridors(&mut pixmap, &self.layout, &self.view, self.map, robot_type);
+        }
         if let Some(robot_type) = robot_type {
             draw_selected_curves(&mut pixmap, &self.layout, &self.view, self.map, robot_type);
         }
@@ -871,6 +885,101 @@ fn zone_radius(layout: &LayoutLine) -> f64 {
     }
     nearest.sort_by(f64::total_cmp);
     0.5 * nearest[nearest.len() / 2]
+}
+
+/// The corridors of the edges on floor `map`, those of `robot_type` only if one is given.
+/// The bands are first drawn opaque on a layer of their own and then laid over the picture
+/// as one, so overlapping corridors are not darker.
+fn draw_corridors(
+    pixmap: &mut Pixmap,
+    layout: &LayoutLine,
+    view: &View,
+    map: usize,
+    robot_type: Option<&str>,
+) {
+    let Some(mut layer) = Pixmap::new(pixmap.width(), pixmap.height()) else {
+        return;
+    };
+    // without smoothing: two smoothed pieces leave a pale hairline where they meet
+    let mut paint = Paint::default();
+    let [r, g, b] = palette::CORRIDOR;
+    paint.set_color(tiny_skia::Color::from_rgba8(r, g, b, u8::MAX));
+    paint.anti_alias = false;
+    for edge in &layout.edges {
+        let (Some(a), Some(b)) = (layout.nodes.get(edge.start), layout.nodes.get(edge.end)) else {
+            continue;
+        };
+        if edge.map_transition || a.map != map || b.map != map {
+            continue;
+        }
+        for corridor in &edge.corridors {
+            if robot_type.is_some_and(|t| !corridor.types.iter().any(|c| c == t)) {
+                continue;
+            }
+            // the curve of these types, else the straight line
+            let points: Vec<(f64, f64)> = edge
+                .paths
+                .iter()
+                .find(|p| p.types.iter().any(|t| corridor.types.contains(t)))
+                .map(|p| p.points.iter().map(|q| (q[0], q[1])).collect())
+                .unwrap_or_else(|| vec![(a.x, a.y), (b.x, b.y)]);
+            for quad in band(&points, corridor.left, corridor.right) {
+                if let Some(path) = polyline(view, &quad, true) {
+                    layer.fill_path(
+                        &path,
+                        &paint,
+                        FillRule::Winding,
+                        Transform::identity(),
+                        None,
+                    );
+                }
+            }
+        }
+    }
+    let paint = tiny_skia::PixmapPaint {
+        opacity: f32::from(palette::CORRIDOR_ALPHA) / f32::from(u8::MAX),
+        ..Default::default()
+    };
+    pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
+}
+
+/// The band `left` and `right` of the line through `points`, as one quadrilateral per
+/// piece; neighbours share their sides, so a curve has no gaps. At the two ends the
+/// sides are square to the curve itself, not to its end piece, so that the band meets
+/// the band of the next edge.
+fn band(points: &[(f64, f64)], left: f64, right: f64) -> Vec<[(f64, f64); 4]> {
+    let unit = |i: usize, j: usize| {
+        let (dx, dy) = (points[j].0 - points[i].0, points[j].1 - points[i].1);
+        let length = dx.hypot(dy).max(1e-9);
+        (dx / length, dy / length)
+    };
+    let last = points.len().saturating_sub(1);
+    let sides: Vec<[(f64, f64); 2]> = (0..points.len())
+        .map(|i| {
+            let (dx, dy) = if last >= 2 && (i == 0 || i == last) {
+                // half a turn further than the end piece, as the curve goes on turning
+                let (end, next) = if i == 0 {
+                    (unit(0, 1), unit(1, 2))
+                } else {
+                    (unit(last - 1, last), unit(last - 2, last - 1))
+                };
+                (3.0 * end.0 - next.0, 3.0 * end.1 - next.1)
+            } else {
+                unit(i.saturating_sub(1), (i + 1).min(last))
+            };
+            let length = dx.hypot(dy).max(1e-9);
+            let (nx, ny) = (-dy / length, dx / length); // to the left
+            let (x, y) = points[i];
+            [
+                (x + nx * left, y + ny * left),
+                (x - nx * right, y - ny * right),
+            ]
+        })
+        .collect();
+    sides
+        .windows(2)
+        .map(|w| [w[0][0], w[1][0], w[1][1], w[0][1]])
+        .collect()
 }
 
 /// The areas of the layout on floor `map` (Z1, A12): each polygon of an area's shape on

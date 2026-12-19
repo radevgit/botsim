@@ -23,6 +23,7 @@ fn layout() -> LayoutLine {
             length: 20.0,
             map_transition: true, // not drawn, so the picture is empty but for the label
             paths: vec![],
+            corridors: vec![],
         }],
         geometry: vec![],
         robots: vec![],

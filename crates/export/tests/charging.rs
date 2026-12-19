@@ -25,6 +25,7 @@ fn corridor() -> LayoutLine {
         length: 10.0,
         map_transition: false,
         paths: vec![],
+        corridors: vec![],
     };
     LayoutLine {
         version: 1,

@@ -96,6 +96,7 @@ impl ViewerApp {
                 tile.renderer.set_held(self.show_held);
                 tile.renderer.set_blocking(self.show_blocking);
                 tile.renderer.set_zones(self.show_zones);
+                tile.renderer.set_corridors(self.show_corridors);
                 tile.renderer.set_roads(self.roads);
                 let wanted = (
                     time,
@@ -105,6 +106,7 @@ impl ViewerApp {
                     self.show_held,
                     self.show_blocking,
                     self.show_zones,
+                    self.show_corridors,
                     self.roads,
                 );
                 if tile.shown.as_ref() != Some(&wanted) {

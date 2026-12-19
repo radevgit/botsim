@@ -20,6 +20,7 @@ fn layout() -> LayoutLine {
         length: 1.0,
         map_transition: false,
         paths: vec![],
+        corridors: vec![],
     };
     LayoutLine {
         version: 1,

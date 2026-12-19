@@ -15,7 +15,8 @@ use std::process::ExitCode;
 
 use botsim_check::{Finding, Level, Options, run_scenario};
 use botsim_export::{
-    Renderer, Roads, View, digital_text, jobs_done_by_snapshot, palette, recorded_index, sample_on_roads,
+    Renderer, Roads, View, digital_text, jobs_done_by_snapshot, palette, recorded_index,
+    sample_on_roads,
 };
 use botsim_record::{
     LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, read_recording_partial,
@@ -117,8 +118,18 @@ const WAIT_REASONS: [(WaitReasonRecord, &str); 5] = [
 ];
 
 /// What the texture of the viewer shows (see `ViewerApp::shown`): time, view, selected
-/// robot, the waits, held and blocking overlays, and the zones.
-type Shown = (f64, View, Option<String>, bool, bool, bool, bool, Roads);
+/// robot, the waits, held and blocking overlays, the zones and the corridors.
+type Shown = (
+    f64,
+    View,
+    Option<String>,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    Roads,
+);
 
 struct ViewerApp {
     /// The check still running, if any.
@@ -175,6 +186,10 @@ struct ViewerApp {
     show_blocking: bool,
     /// The areas of the scenario are drawn as light discs (Z1; off at the start, key Z).
     show_zones: bool,
+    /// The corridors of the edges are drawn as light bands (off at the start).
+    show_corridors: bool,
+    /// Some edge of the recording has a corridor.
+    has_corridors: bool,
     /// How the roads are drawn: as thin lines at the start; key R goes on to off, then
     /// arrows. A dense road graph hides the floor under arrowheads.
     roads: Roads,
@@ -230,6 +245,12 @@ impl ViewerApp {
             show_held: false,
             show_blocking: false,
             show_zones: false,
+            show_corridors: false,
+            has_corridors: recording
+                .layout
+                .edges
+                .iter()
+                .any(|e| !e.corridors.is_empty()),
             roads: Roads::Lines,
             has_waits: recording
                 .snapshots
@@ -706,6 +727,15 @@ impl eframe::App for ViewerApp {
                      keep-clear areas blue, areas whose edges cost more amber. A name \
                      is written over each area when the font is available.",
                 );
+                ui.checkbox(&mut self.show_corridors, "Corridors")
+                    .on_hover_text(
+                        "The corridors of the layout as light blue bands: how far a robot may \
+                         deviate from its path. With a robot selected, only those of its type. \
+                         Robots do not use them yet.",
+                    );
+                if self.show_corridors && !self.has_corridors {
+                    ui.label("no corridor data in this recording");
+                }
                 if self.show_waits {
                     if self.has_waits {
                         // the legend
@@ -1079,6 +1109,7 @@ impl eframe::App for ViewerApp {
             renderer.set_held(self.show_held);
             renderer.set_blocking(self.show_blocking);
             renderer.set_zones(self.show_zones);
+            renderer.set_corridors(self.show_corridors);
             renderer.set_roads(self.roads);
             let wanted = (
                 time,
@@ -1088,6 +1119,7 @@ impl eframe::App for ViewerApp {
                 self.show_held,
                 self.show_blocking,
                 self.show_zones,
+                self.show_corridors,
                 self.roads,
             );
             if self.shown.as_ref() != Some(&wanted) {

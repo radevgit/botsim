@@ -155,6 +155,44 @@ pub struct EdgeRecord {
     /// without a curve with their straight line).
     #[serde(default)]
     pub paths: Vec<EdgePath>,
+    /// The corridors of the edge, one per group of robot types that the layout
+    /// gives one; empty if none does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corridors: Vec<EdgeCorridor>,
+}
+
+/// The corridor of an edge for some robot types (LIF `corridor`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EdgeCorridor {
+    /// The robot types, each `"manufacturer/seriesName"`.
+    pub types: Vec<String>,
+    /// Width in metres to the left of the edge, seen from its start node.
+    pub left: f64,
+    /// Width in metres to the right of the edge.
+    pub right: f64,
+}
+
+/// The corridors of one edge, as the recording keeps them.
+fn edge_corridors(graph: &Graph, index: usize) -> Vec<EdgeCorridor> {
+    let edge = &graph.edges[index];
+    if edge.map_transition {
+        return Vec::new();
+    }
+    edge.types
+        .iter()
+        .filter_map(|props| {
+            let corridor = props.corridor?;
+            Some(EdgeCorridor {
+                types: props
+                    .robot_types
+                    .iter()
+                    .map(|(m, s)| format!("{m}/{s}"))
+                    .collect(),
+                left: corridor.left,
+                right: corridor.right,
+            })
+        })
+        .collect()
 }
 
 /// Points of a curve at most this far apart (metres).
@@ -220,6 +258,7 @@ impl LayoutLine {
                     length: e.length,
                     map_transition: e.map_transition,
                     paths: edge_paths(graph, i),
+                    corridors: edge_corridors(graph, i),
                 })
                 .collect(),
             geometry: Vec::new(),

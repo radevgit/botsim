@@ -114,6 +114,18 @@ pub struct EdgeTypeProps {
     /// `mobileRobotOrientations`, read as `orientationType` says (default
     /// `TANGENTIAL`); `None` if the LIF lists none.
     pub orientation: Option<EdgeOrientation>,
+    /// The widths of the LIF `corridor`; `None` without one. Robots do not use it
+    /// yet: it is recorded for a viewer to draw.
+    pub corridor: Option<Corridor>,
+}
+
+/// The LIF `corridor` of an edge: how far (m) from the edge a robot may deviate, to
+/// each side as seen from the start node. Whether that bounds the robot's centre or
+/// its outline (`corridorReferencePoint`) is not kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Corridor {
+    pub left: f64,
+    pub right: f64,
 }
 
 /// An orientation (radians) of a robot on an edge, as the LIF gives it.
@@ -216,6 +228,10 @@ pub enum GraphError {
     BadMaximumSpeed {
         edge: String,
     },
+    /// A width of a `corridor` is negative or not a number.
+    BadCorridor {
+        edge: String,
+    },
     /// A trajectory is not a usable curve, or does not run from the start node to
     /// the end node of its edge.
     BadTrajectory {
@@ -248,6 +264,9 @@ impl fmt::Display for GraphError {
                 f,
                 "edge '{edge}': maximumSpeed must be above 0 (a robot could never drive it)"
             ),
+            GraphError::BadCorridor { edge } => {
+                write!(f, "edge '{edge}': corridor widths must be 0 or more")
+            }
         }
     }
 }
@@ -349,7 +368,18 @@ impl Graph {
                         edge: e.edge_id.clone(),
                     });
                 }
+                let corridor = p.corridor.as_ref().map(|c| Corridor {
+                    left: c.maximum_left_width,
+                    right: c.maximum_right_width,
+                });
+                let width_ok = |w: f64| w.is_finite() && w >= 0.0;
+                if corridor.is_some_and(|c| !(width_ok(c.left) && width_ok(c.right))) {
+                    return Err(GraphError::BadCorridor {
+                        edge: e.edge_id.clone(),
+                    });
+                }
                 types.push(EdgeTypeProps {
+                    corridor,
                     robot_types: p
                         .mobile_robot_types
                         .iter()
