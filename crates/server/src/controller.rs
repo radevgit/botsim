@@ -94,6 +94,7 @@ use crate::metrics::{Metrics, summarize};
 use crate::pipeline::{self, Reads, Writes};
 use crate::policy::{Fleet, PolicyRobot, Setup, TrafficPolicy};
 use crate::site::{self, Site};
+use crate::swerve_desk::SwerveDesk;
 
 /// The time constant of the waiting average per node that the route cost uses
 /// (route with load).
@@ -191,6 +192,8 @@ pub struct Controller<P: TrafficPolicy> {
     lifts: LiftDesk,
     /// Guarded edges in the routes: who owns which door (see [`crate::doors`]).
     doors: DoorDesk,
+    /// The answers to the corridor requests (see [`crate::swerve_desk`]).
+    swerves: SwerveDesk,
     /// For each node, how many robots stood waiting on it, as a moving average over
     /// [`WAIT_AVERAGE_SECONDS`] (1.0 = one robot waiting all the time).
     node_wait: Vec<f64>,
@@ -271,6 +274,7 @@ impl<P: TrafficPolicy> Controller<P> {
             },
             lifts,
             doors: DoorDesk::new(&config.doors),
+            swerves: SwerveDesk::default(),
             weights: Weights::default(),
             records: Records::default(),
             changes: Changes::default(),
@@ -476,6 +480,7 @@ impl<P: TrafficPolicy> Controller<P> {
             robots,
             lifts,
             doors,
+            swerves,
             node_wait,
             weights,
             records,
@@ -495,6 +500,7 @@ impl<P: TrafficPolicy> Controller<P> {
         }
         lifts.hash_state(&mut sum);
         doors.hash_state(&mut sum);
+        swerves.hash_state(&mut sum);
         changes.hash(&mut sum);
         dispatcher.checksum(&mut sum);
         policy.checksum(&mut sum);
@@ -652,6 +658,12 @@ impl<P: TrafficPolicy> Controller<P> {
             &mut out,
         ); // 12
 
+        let corridor = self.swerves.answers(
+            &self.site.graph,
+            &self.robots.reports,
+            &self.robots.tasks,
+            &mut self.policy,
+        ); // 13
         let fleet = Fleet {
             now: self.clock,
             elapsed,
@@ -663,6 +675,7 @@ impl<P: TrafficPolicy> Controller<P> {
             now,
             &self.robots.fixed,
             &mut self.policy,
+            corridor,
             &mut self.robots.sent,
             &mut out,
         ); // 13

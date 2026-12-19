@@ -18,9 +18,9 @@ use botsim_link::ids::{ActionId, ActionType, OrderId, RequestId, ZoneId, ZoneSet
 use botsim_link::message::{FromRobot, Header, Millis};
 use botsim_link::order::Blocking;
 use botsim_link::state::{
-    ActionState, ActionStatus, Ahead, EmergencyStop, Error, ErrorKind, ErrorLevel, LastNode,
-    OperatingMode, Position, RequestStatus, Route, State, Velocity, ZoneRequest, ZoneRequestType,
-    ZoneSetInfo,
+    ActionState, ActionStatus, Ahead, EdgeRequest, EmergencyStop, Error, ErrorKind, ErrorLevel,
+    LastNode, OperatingMode, Position, RequestStatus, Route, State, Velocity, Waypoint,
+    ZoneRequest, ZoneRequestType, ZoneSetInfo,
 };
 use botsim_link::zone_set::{
     Bidirected, Directed, LossBehavior, Zone, ZoneAction, ZoneKind, ZoneSet,
@@ -145,7 +145,10 @@ const INSTANT_ACTIONS: u32 = 1 << 8;
 const ZONE_REQUESTS: u32 = 1 << 9;
 const ZONE_SETS: u32 = 1 << 10;
 const ERRORS: u32 = 1 << 11;
-const ALL_GROUPS: u32 = (1 << 12) - 1;
+// (added later: a report written before them marks neither, and reads as without)
+const EDGE_REQUESTS: u32 = 1 << 12;
+const INTERMEDIATE_PATH: u32 = 1 << 13;
+const ALL_GROUPS: u32 = (1 << 14) - 1;
 
 const NO_BEFORE: Bad = "a first report of a robot leaves out a field";
 
@@ -344,6 +347,62 @@ fn read_zone_request(d: &mut Decoder) -> Result<ZoneRequest, Bad> {
     })
 }
 
+fn write_edge_request(e: &mut Encoder, request: &EdgeRequest) {
+    let EdgeRequest {
+        id,
+        edge,
+        sequence_id,
+        status,
+    } = request;
+    e.text(id.as_str());
+    e.index(*edge);
+    e.u32(*sequence_id);
+    write_request_status(e, *status);
+}
+
+fn read_edge_request(d: &mut Decoder) -> Result<EdgeRequest, Bad> {
+    Ok(EdgeRequest {
+        id: RequestId::new(d.text()?),
+        edge: d.index()?,
+        sequence_id: d.u32()?,
+        status: read_request_status(d)?,
+    })
+}
+
+fn write_waypoint(e: &mut Encoder, point: &Waypoint, now: Millis) {
+    let Waypoint { x, y, theta, eta } = point;
+    e.float(*x);
+    e.float(*y);
+    e.option(*theta, Encoder::float);
+    write_time(e, *eta, now);
+}
+
+fn read_waypoint(d: &mut Decoder, now: Millis) -> Result<Waypoint, Bad> {
+    Ok(Waypoint {
+        x: d.float()?,
+        y: d.float()?,
+        theta: d.option(Decoder::float)?,
+        eta: read_time(d, now)?,
+    })
+}
+
+/// Are the two paths the same, by the bits of their numbers?
+fn same_path(a: Option<&[Waypoint]>, b: Option<&[Waypoint]>) -> bool {
+    let bits = |p: &Waypoint| {
+        (
+            p.x.to_bits(),
+            p.y.to_bits(),
+            p.theta.map(f64::to_bits),
+            p.eta,
+        )
+    };
+    match (a, b) {
+        (Some(a), Some(b)) => a.iter().map(bits).eq(b.iter().map(bits)),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 fn write_zone_set_info(e: &mut Encoder, info: &ZoneSetInfo) {
     let ZoneSetInfo { id, map, enabled } = info;
     e.text(id.as_str());
@@ -432,6 +491,8 @@ pub fn write_report(e: &mut Encoder, report: &FromRobot, now: Millis, previous: 
         actions,
         instant_actions,
         zone_requests,
+        edge_requests,
+        intermediate_path,
         zone_sets,
         errors,
     } = state;
@@ -458,6 +519,11 @@ pub fn write_report(e: &mut Encoder, report: &FromRobot, now: Millis, previous: 
             (ZONE_REQUESTS, b.zone_requests != *zone_requests),
             (ZONE_SETS, b.zone_sets != *zone_sets),
             (ERRORS, b.errors != *errors),
+            (EDGE_REQUESTS, b.edge_requests != *edge_requests),
+            (
+                INTERMEDIATE_PATH,
+                !same_path(b.intermediate_path.as_deref(), intermediate_path.as_deref()),
+            ),
         ]
         .into_iter()
         .filter(|&(_, changed)| changed)
@@ -508,6 +574,16 @@ pub fn write_report(e: &mut Encoder, report: &FromRobot, now: Millis, previous: 
     }
     if mask & ERRORS != 0 {
         e.list(errors, write_error);
+    }
+    if mask & EDGE_REQUESTS != 0 {
+        e.option(edge_requests.as_deref(), |e, requests| {
+            e.list(requests, write_edge_request);
+        });
+    }
+    if mask & INTERMEDIATE_PATH != 0 {
+        e.option(intermediate_path.as_deref(), |e, points| {
+            e.list(points, |e, point| write_waypoint(e, point, now));
+        });
     }
     if mask != 0 || before.is_none() {
         previous.0.insert(robot, (seq, state.clone()));
@@ -586,6 +662,17 @@ pub fn read_report(
     );
     let zone_sets = field!(ZONE_SETS, zone_sets, d.list(read_zone_set_info)?);
     let errors = field!(ERRORS, errors, d.list(read_error)?);
+    // (without its bit a first report states none, see `EDGE_REQUESTS`)
+    let edge_requests = if mask & EDGE_REQUESTS != 0 {
+        d.option(|d| d.list(read_edge_request))?
+    } else {
+        before.and_then(|b| b.edge_requests.clone())
+    };
+    let intermediate_path = if mask & INTERMEDIATE_PATH != 0 {
+        d.option(|d| d.list(|d| read_waypoint(d, now)))?
+    } else {
+        before.and_then(|b| b.intermediate_path.clone())
+    };
     let state = State {
         order_id,
         update_id,
@@ -601,6 +688,8 @@ pub fn read_report(
         actions,
         instant_actions,
         zone_requests,
+        edge_requests,
+        intermediate_path,
         zone_sets,
         errors,
     };

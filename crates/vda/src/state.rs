@@ -5,12 +5,13 @@
 use std::sync::Arc;
 
 use botsim_link::ids::{ActionId, ActionType, OrderId, RequestId, ZoneId, ZoneSetId};
-use botsim_link::message::FromRobot;
+use botsim_link::message::{FromRobot, Millis};
 use botsim_link::state as link;
 use botsim_model::errors::ErrorType;
+use botsim_model::time::unix_ms_from_iso8601;
 use vda5050::state as vda;
 
-use crate::header::{Incoming, angle_to_vda, finite, usable};
+use crate::header::{Incoming, angle_to_vda, finite, timestamp, usable};
 use crate::report::{Issue, Problem, Translated};
 use crate::translator::Translator;
 
@@ -23,6 +24,78 @@ const THETA: &str = "mobileRobotPosition.theta";
 
 /// How far above 100 percent a charge may be by rounding and still be a full one.
 const CHARGE_ROUNDING: f64 = 1e-9;
+
+const EDGE_REQUEST_ID: &str = "edgeRequests[].requestId";
+const PATH_X: &str = "intermediatePath.polyline[].x";
+const PATH_Y: &str = "intermediatePath.polyline[].y";
+const PATH_THETA: &str = "intermediatePath.polyline[].theta";
+const PATH_ETA: &str = "intermediatePath.polyline[].eta";
+
+/// The intermediate path, whole or not at all: without one of its points it would
+/// be another path. A bad point is reported with its place.
+fn path_to_vda(
+    points: &[link::Waypoint],
+    issues: &mut Vec<Issue>,
+) -> Option<vda::IntermediatePath> {
+    let mut polyline = Vec::with_capacity(points.len());
+    for (i, p) in points.iter().enumerate() {
+        let translated = (|| {
+            let (theta, changed) = match p.theta {
+                Some(theta) => {
+                    let (theta, changed) = angle_to_vda(theta, PATH_THETA)?;
+                    (Some(theta), changed)
+                }
+                None => (None, None),
+            };
+            let point = vda::PolylinePoint {
+                x: finite(p.x, PATH_X)?,
+                y: finite(p.y, PATH_Y)?,
+                theta,
+                eta: timestamp(p.eta, PATH_ETA)?,
+            };
+            Ok((point, changed))
+        })();
+        match translated {
+            Ok((point, changed)) => {
+                polyline.push(point);
+                issues.extend(changed.map(|c| Issue::new(c).at(i)));
+            }
+            Err(problem) => {
+                issues.push(Issue::new(problem).at(i));
+                return None;
+            }
+        }
+    }
+    Some(vda::IntermediatePath { polyline })
+}
+
+/// As [`path_to_vda`], the other way.
+fn path_from_vda(
+    path: &vda::IntermediatePath,
+    issues: &mut Vec<Issue>,
+) -> Option<Vec<link::Waypoint>> {
+    let mut points = Vec::with_capacity(path.polyline.len());
+    for (i, p) in path.polyline.iter().enumerate() {
+        let translated = (|| {
+            Ok(link::Waypoint {
+                x: finite(p.x, PATH_X)?,
+                y: finite(p.y, PATH_Y)?,
+                theta: p.theta.map(|t| finite(t, PATH_THETA)).transpose()?,
+                eta: unix_ms_from_iso8601(&p.eta)
+                    .map(Millis)
+                    .ok_or(Problem::BadTime { field: PATH_ETA })?,
+            })
+        })();
+        match translated {
+            Ok(point) => points.push(point),
+            Err(problem) => {
+                issues.push(Issue::new(problem).at(i));
+                return None;
+            }
+        }
+    }
+    Some(points)
+}
 
 /// The charge in percent, as the schema allows it. A hair above 100 (a share
 /// computed as `100 · part / whole` can come out so) is taken as 100, without a
@@ -89,6 +162,14 @@ impl Translator {
             .zone_requests
             .as_ref()
             .map(|list| entries(list, &mut issues, zone_request_to_vda));
+        let edge_requests = state
+            .edge_requests
+            .as_ref()
+            .map(|list| entries(list, &mut issues, |r| self.edge_request_to_vda(r)));
+        let intermediate_path = state
+            .intermediate_path
+            .as_ref()
+            .and_then(|points| path_to_vda(points, &mut issues));
         let zone_sets = entries(&state.zone_sets, &mut issues, |z| {
             self.zone_set_info_to_vda(z)
         });
@@ -110,7 +191,7 @@ impl Translator {
                 node_states: route.node_states,
                 edge_states: route.edge_states,
                 planned_path: None,
-                intermediate_path: None,
+                intermediate_path,
                 mobile_robot_position: position,
                 velocity,
                 loads: None,
@@ -118,7 +199,7 @@ impl Translator {
                 paused: None,
                 new_base_request: None,
                 zone_requests,
-                edge_requests: None,
+                edge_requests,
                 distance_since_last_node: None,
                 action_states,
                 instant_action_states,
@@ -176,6 +257,14 @@ impl Translator {
             .zone_requests
             .as_ref()
             .map(|list| entries(list, &mut issues, zone_request_from_vda));
+        let edge_requests = message
+            .edge_requests
+            .as_ref()
+            .map(|list| entries(list, &mut issues, |r| self.edge_request_from_vda(r)));
+        let intermediate_path = message
+            .intermediate_path
+            .as_ref()
+            .and_then(|path| path_from_vda(path, &mut issues));
         let zone_sets = entries(
             message.zone_sets.as_deref().unwrap_or_default(),
             &mut issues,
@@ -204,6 +293,8 @@ impl Translator {
                     actions,
                     instant_actions,
                     zone_requests,
+                    edge_requests,
+                    intermediate_path,
                     zone_sets,
                     errors,
                 },
@@ -418,6 +509,25 @@ impl Translator {
             y: finite(p.y, "mobileRobotPosition.y")?,
             theta: finite(p.theta, THETA)?,
             localized: p.localized,
+        })
+    }
+
+    fn edge_request_to_vda(&self, r: &link::EdgeRequest) -> Result<vda::EdgeRequest, Problem> {
+        Ok(vda::EdgeRequest {
+            request_id: usable(r.id.as_str(), EDGE_REQUEST_ID)?.to_string(),
+            request_type: vda::EdgeRequestType::Corridor,
+            edge_id: self.edge_name(r.edge)?.to_string(),
+            sequence_id: r.sequence_id,
+            request_status: request_status_to_vda(r.status),
+        })
+    }
+
+    fn edge_request_from_vda(&self, r: &vda::EdgeRequest) -> Result<link::EdgeRequest, Problem> {
+        Ok(link::EdgeRequest {
+            id: RequestId::new(usable(&r.request_id, EDGE_REQUEST_ID)?),
+            edge: self.edge_number(&r.edge_id)?,
+            sequence_id: r.sequence_id,
+            status: request_status_from_vda(r.request_status),
         })
     }
 

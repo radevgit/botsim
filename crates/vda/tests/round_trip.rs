@@ -52,6 +52,25 @@ fn state_reports_come_back_the_same() {
     }
 }
 
+/// A path without one of its points would be another path: it goes as a whole.
+#[test]
+fn a_path_with_a_bad_point_is_left_out_whole() {
+    let t = translator();
+    let mut state = full_state();
+    state.intermediate_path.as_mut().unwrap()[1].x = f64::NAN;
+    let there = t.state_to_vda(&from_robot(state)).unwrap();
+    assert_eq!(there.issues.len(), 1);
+    assert_eq!(there.message.intermediate_path, None);
+
+    let mut message = t.state_to_vda(&from_robot(full_state())).unwrap().message;
+    message.intermediate_path.as_mut().unwrap().polyline[1].eta = "soon".into();
+    let back = t.state_from_vda(&message).unwrap();
+    assert_eq!(back.issues.len(), 1);
+    assert_eq!(back.message.state.intermediate_path, None);
+    // the request is kept: the controller refuses one that has no path
+    assert_eq!(back.message.state.edge_requests, Some(edge_requests()));
+}
+
 #[test]
 fn the_header_names_the_robot_the_time_and_the_version() {
     let t = translator();

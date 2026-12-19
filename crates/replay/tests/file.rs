@@ -232,6 +232,8 @@ fn report(i: u32, node: usize, x: f64, time: Millis) -> FromRobot {
             actions: Vec::new(),
             instant_actions: Vec::new(),
             zone_requests: None,
+            edge_requests: None,
+            intermediate_path: None,
             zone_sets: Vec::new(),
             errors: Vec::new(),
         },

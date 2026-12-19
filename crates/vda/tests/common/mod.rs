@@ -315,6 +315,8 @@ pub fn idle_state() -> State {
         actions: Vec::new(),
         instant_actions: Vec::new(),
         zone_requests: None,
+        edge_requests: None,
+        intermediate_path: None,
         zone_sets: Vec::new(),
         errors: Vec::new(),
     }
@@ -338,6 +340,35 @@ pub fn action_states() -> Vec<ActionState> {
         status,
     })
     .collect()
+}
+
+pub fn edge_requests() -> Vec<EdgeRequest> {
+    [
+        RequestStatus::Requested,
+        RequestStatus::Queued,
+        RequestStatus::Granted,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, status)| EdgeRequest {
+        id: RequestId::new(format!("c-{i}")),
+        edge: i,
+        sequence_id: 2 * i as u32 + 1,
+        status,
+    })
+    .collect()
+}
+
+pub fn intermediate_path() -> Vec<Waypoint> {
+    [(0.1, -2.5, Some(-3.1)), (0.5, -2.0, None)]
+        .into_iter()
+        .map(|(x, y, theta)| Waypoint {
+            x,
+            y,
+            theta,
+            eta: TIME,
+        })
+        .collect()
 }
 
 pub fn zone_requests() -> Vec<ZoneRequest> {
@@ -424,6 +455,8 @@ pub fn full_state() -> State {
         actions: action_states(),
         instant_actions: action_states(),
         zone_requests: Some(zone_requests()),
+        edge_requests: Some(edge_requests()),
+        intermediate_path: Some(intermediate_path()),
         zone_sets: vec![
             ZoneSetInfo {
                 id: ZoneSetId::new("zs"),
@@ -446,6 +479,11 @@ pub fn states() -> Vec<State> {
     states.push(State {
         zone_requests: Some(Vec::new()),
         charge: 0.0,
+        ..idle_state()
+    });
+    states.push(State {
+        edge_requests: Some(Vec::new()),
+        intermediate_path: Some(Vec::new()),
         ..idle_state()
     });
     for emergency_stop in [EmergencyStop::Manual, EmergencyStop::Remote] {

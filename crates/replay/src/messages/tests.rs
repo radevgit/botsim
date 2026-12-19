@@ -30,6 +30,8 @@ fn plain() -> State {
         actions: Vec::new(),
         instant_actions: Vec::new(),
         zone_requests: None,
+        edge_requests: None,
+        intermediate_path: None,
         zone_sets: Vec::new(),
         errors: Vec::new(),
     }
@@ -54,6 +56,32 @@ fn actions() -> Vec<ActionState> {
         status,
     })
     .collect()
+}
+
+fn edge_requests() -> Vec<EdgeRequest> {
+    vec![EdgeRequest {
+        id: RequestId::new("c-1"),
+        edge: 7,
+        sequence_id: u32::MAX,
+        status: RequestStatus::Queued,
+    }]
+}
+
+fn path() -> Vec<Waypoint> {
+    vec![
+        Waypoint {
+            x: 1.5,
+            y: 0.0,
+            theta: Some(f64::NAN),
+            eta: Millis(i64::MIN),
+        },
+        Waypoint {
+            x: -3.0,
+            y: f64::MAX,
+            theta: None,
+            eta: Millis(0),
+        },
+    ]
 }
 
 fn requests() -> Vec<ZoneRequest> {
@@ -155,6 +183,15 @@ fn states() -> Vec<State> {
     next(&mut |s| s.instant_actions = actions());
     next(&mut |s| s.zone_requests = Some(Vec::new()));
     next(&mut |s| s.zone_requests = Some(requests()));
+    next(&mut |s| s.edge_requests = Some(Vec::new()));
+    next(&mut |s| s.edge_requests = Some(edge_requests()));
+    next(&mut |s| s.intermediate_path = Some(Vec::new()));
+    next(&mut |s| s.intermediate_path = Some(path()));
+    next(&mut |s| s.intermediate_path.as_mut().unwrap()[0].y = -0.0);
+    next(&mut |s| {
+        s.edge_requests = None;
+        s.intermediate_path = None;
+    });
     next(&mut |s| {
         s.zone_sets = vec![ZoneSetInfo {
             id: ZoneSetId::new("set"),
@@ -220,6 +257,38 @@ fn a_report_without_news_is_short() {
     // robot (2), sequence, time and mask
     assert_eq!(second.bytes.len(), 5);
     assert!(first.bytes.len() > 100);
+}
+
+/// A recording made before reports carried edge requests and a path.
+#[test]
+fn a_first_report_without_the_later_fields_reads_as_without_them() {
+    let now = Millis(5000);
+    let report = FromRobot {
+        header: Header {
+            robot: RobotNo::new(3, 0),
+            seq: 8,
+            time: now,
+        },
+        state: plain(),
+    };
+    let mut e = Encoder::default();
+    write_report(&mut e, &report, now, &mut Previous::default());
+    // as written then: the mask marks twelve groups, and the two last ones (both
+    // none, a byte each) are not there
+    let mask = |all: u32| {
+        let mut e = Encoder::default();
+        e.u32(all);
+        e.bytes
+    };
+    let (new, old) = (mask(ALL_GROUPS), mask((1 << 12) - 1));
+    let at = e.bytes.windows(new.len()).position(|w| w == new).unwrap();
+    let mut bytes = e.bytes.clone();
+    bytes.splice(at..at + new.len(), old);
+    bytes.truncate(bytes.len() - 2);
+    let mut d = Decoder::new(&bytes);
+    let back = read_report(&mut d, now, &mut Previous::default()).unwrap();
+    d.end().unwrap();
+    assert_eq!(bits(&back), bits(&report));
 }
 
 #[test]

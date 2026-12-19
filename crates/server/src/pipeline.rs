@@ -834,12 +834,14 @@ pub(crate) fn zone_sets(
 }
 
 /// Step 13: send the rules' answers to the RELEASE zone requests the robots
-/// state.
+/// state, and with them those to their corridor requests (`corridor`, see
+/// [`crate::swerve_desk`]).
 pub(crate) fn zone_answers<P: TrafficPolicy>(
     fleet: &Fleet,
     time: Millis,
     fixed: &[Fixed],
     policy: &mut P,
+    corridor: Vec<(usize, Response)>,
     sent: &mut [Outgoing],
     out: &mut Vec<Message>,
 ) {
@@ -854,6 +856,12 @@ pub(crate) fn zone_answers<P: TrafficPolicy>(
                 grant: a.grant,
                 lease_expiry: None,
             })
+            .chain(
+                corridor
+                    .iter()
+                    .filter(|(r, _)| *r == i)
+                    .map(|(_, response)| response.clone()),
+            )
             .collect();
         if mine.is_empty() {
             continue;

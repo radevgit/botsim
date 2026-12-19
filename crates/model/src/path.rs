@@ -211,6 +211,24 @@ impl Path {
         Path::from_points(vec![a, b], Some((dir, dir)))
     }
 
+    /// The path through `points`, in order; a point that repeats the one before it
+    /// is left out. `None` if fewer than two are left, or if a number is not finite.
+    pub fn polyline(points: &[(f64, f64)]) -> Option<Path> {
+        let mut kept: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+        for &(x, y) in points {
+            if !(x.is_finite() && y.is_finite()) {
+                return None;
+            }
+            if kept
+                .last()
+                .is_none_or(|&(a, b)| (x - a).hypot(y - b) > 1e-9)
+            {
+                kept.push((x, y));
+            }
+        }
+        (kept.len() >= 2).then(|| Path::from_points(kept, None))
+    }
+
     pub(crate) fn from_points(pts: Vec<(f64, f64)>, ends: Option<(f64, f64)>) -> Path {
         let mut cum = vec![0.0];
         let mut total = 0.0;

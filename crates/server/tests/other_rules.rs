@@ -1,10 +1,14 @@
 //! The server with traffic rules of its caller, neither the baseline's nor the
 //! traffic module's, on hand-written data.
 
-use botsim_link::ids::OrderId;
+use botsim_link::ids::{OrderId, RequestId};
+use botsim_link::message::{Millis, ToRobotBody};
+use botsim_link::response::Grant;
+use botsim_link::state::{EdgeRequest, RequestStatus, Waypoint};
 use botsim_model::graph::Graph;
 use botsim_model::waiting::{HeldBack, WaitReason};
 use botsim_server::controller::Controller;
+use botsim_server::cycle::Message;
 use botsim_server::order_builder::Plan;
 use botsim_server::policy::{Ask, Fleet, Release, Setup, TrafficPolicy, ZoneAnswer};
 
@@ -81,6 +85,49 @@ fn lines() -> Graph {
         ],
         &[("A", "B"), ("B", "C"), ("D", "E")],
     )
+}
+
+/// Rules that say nothing of swerves refuse them: the robot's request is rejected.
+#[test]
+fn rules_without_swerves_refuse_a_corridor_request() {
+    let g = lines();
+    let [a, b, d] = ["A", "B", "D"].map(|id| g.node_idx(id).unwrap());
+    let mut ctl = Controller::with_policy(&config(g.clone()), OneDrives::default());
+    let other = report(&g, 1, "", &[d], 0, false);
+    let first = report(&g, 0, "", &[a], 0, false);
+    cycle(&mut ctl, 0, &[first, other.clone()], Some(job(1, a, b)));
+    let mut first = report(&g, 0, "job-1", &[a, b], 0, false);
+    first.state.edge_requests = Some(vec![EdgeRequest {
+        id: RequestId::new("c-1"),
+        edge: g.edge_idx("A-B").unwrap(),
+        sequence_id: 1,
+        status: RequestStatus::Requested,
+    }]);
+    first.state.intermediate_path = Some(
+        [1.0, 2.0]
+            .map(|x| Waypoint {
+                x,
+                y: 0.5,
+                theta: None,
+                eta: Millis(0),
+            })
+            .to_vec(),
+    );
+    let out = cycle(&mut ctl, 1, &[first, other], None);
+    let grants: Vec<Grant> = out
+        .messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::Robot(m) => match &m.body {
+                ToRobotBody::Responses(responses) => Some(responses),
+                _ => None,
+            },
+            _ => None,
+        })
+        .flatten()
+        .map(|r| r.grant)
+        .collect();
+    assert_eq!(grants, [Grant::Rejected]);
 }
 
 #[test]

@@ -91,6 +91,8 @@ pub fn report(
             actions: Vec::new(),
             instant_actions: Vec::new(),
             zone_requests: None,
+            edge_requests: None,
+            intermediate_path: None,
             zone_sets: Vec::new(),
             errors: Vec::new(),
         },

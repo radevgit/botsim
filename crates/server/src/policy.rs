@@ -320,7 +320,8 @@ pub trait TrafficPolicy: Debug {
     /// is kept for the robot: no other robot is released onto an edge or node that
     /// touches it, until [`swerve_over`](TrafficPolicy::swerve_over). A new one
     /// takes the place of the robot's last. Any other answer changes nothing. The
-    /// default refuses. Nothing asks this yet.
+    /// default refuses. The controller asks it for a robot's corridor requests
+    /// (VDA 5050 `edgeRequest`).
     fn swerve_take(&mut self, _ask: &SwerveAsk) -> SwerveAnswer {
         SwerveAnswer::Refused
     }

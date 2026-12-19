@@ -12,6 +12,7 @@ use botsim_model::waiting::stands_waiting;
 pub use botsim_model::errors::ErrorLevel;
 
 use crate::ids::{ActionId, ActionType, OrderId, RequestId, ZoneId, ZoneSetId};
+use crate::message::Millis;
 use crate::shape::ShapeError;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +42,12 @@ pub struct State {
     /// `None`: the robot states no `zoneRequests`; empty: it states that it asks
     /// for nothing.
     pub zone_requests: Option<Vec<ZoneRequest>>,
+    /// `None`: the robot states no `edgeRequests`; empty: it states that it asks
+    /// for nothing.
+    pub edge_requests: Option<Vec<EdgeRequest>>,
+    /// `intermediatePath`: the points of the path the robot has planned, from where
+    /// it is; `None`: it states none.
+    pub intermediate_path: Option<Vec<Waypoint>>,
     /// The zone sets stored on the robot.
     pub zone_sets: Vec<ZoneSetInfo>,
     pub errors: Vec<Error>,
@@ -213,6 +220,8 @@ impl Hash for State {
             actions,
             instant_actions,
             zone_requests,
+            edge_requests,
+            intermediate_path,
             zone_sets,
             errors,
         } = self;
@@ -232,6 +241,21 @@ impl Hash for State {
         zone_requests.hash(h);
         zone_sets.hash(h);
         errors.hash(h);
+        // (only when stated: a report without them hashes as before they existed)
+        if edge_requests.is_some() || intermediate_path.is_some() {
+            edge_requests.hash(h);
+            intermediate_path.hash(h);
+        }
+    }
+}
+
+impl Hash for Waypoint {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let Waypoint { x, y, theta, eta } = self;
+        x.to_bits().hash(h);
+        y.to_bits().hash(h);
+        theta.map(f64::to_bits).hash(h);
+        eta.hash(h);
     }
 }
 
@@ -317,6 +341,27 @@ pub struct ZoneRequest {
 pub enum ZoneRequestType {
     Access,
     Replanning,
+}
+
+/// A request of the robot to leave an edge's line inside its corridor (VDA 5050
+/// `edgeRequest`; its only type is `CORRIDOR`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EdgeRequest {
+    pub id: RequestId,
+    pub edge: EdgeIdx,
+    /// The `sequenceId` of the edge in the order.
+    pub sequence_id: u32,
+    pub status: RequestStatus,
+}
+
+/// A point of an intermediate path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Waypoint {
+    pub x: f64,
+    pub y: f64,
+    pub theta: Option<f64>,
+    /// When the robot expects to be there.
+    pub eta: Millis,
 }
 
 /// VDA 5050 `requestStatus`.

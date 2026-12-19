@@ -58,6 +58,8 @@ pub fn build_state(p: &Progress, errors: &[RobotError], instant_actions: &[Actio
         actions: p.actions.clone(),
         instant_actions: instant_actions.to_vec(),
         zone_requests: None,
+        edge_requests: None,
+        intermediate_path: None,
         zone_sets: Vec::new(),
         errors: errors.iter().map(RobotError::to_report).collect(),
     }
