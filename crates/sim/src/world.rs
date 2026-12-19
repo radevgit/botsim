@@ -62,6 +62,7 @@ use botsim_model::protocol::PROTOCOL_VERSION;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::RobotSpec;
+use botsim_model::swerve::Object;
 use botsim_model::time::iso8601;
 use botsim_model::waiting::{HeldBack, WaitReason, stands_waiting};
 use botsim_model::zones::Zones;
@@ -1479,7 +1480,9 @@ impl World {
                         RobotStatus::Broken
                     }
                     (true, _) => RobotStatus::Held,
-                    _ if e.robot.is_obstructed() => RobotStatus::Obstructed,
+                    _ if e.robot.is_obstructed() || e.robot.waits_to_swerve() => {
+                        RobotStatus::Obstructed
+                    }
                     (_, Phase::Rotating) => RobotStatus::Turning,
                     (_, Phase::Driving) => RobotStatus::Driving,
                     (_, Phase::Acting) => RobotStatus::Acting,
@@ -1803,6 +1806,24 @@ impl World {
         // field meets another robot's body brakes in the next step.
         self.field_blocker = vec![None; self.robots.len()];
         if self.safety_stop {
+            // each robot sees what is on its floor: it may stand before something
+            // it can go round, to ask (see `crate::swerve_requests`)
+            if !self.obstacles.is_empty() {
+                for e in &mut self.robots {
+                    let map = e.robot.pose().map;
+                    let objects: Vec<Object> = self
+                        .obstacles
+                        .iter()
+                        .filter(|o| o.present && o.status.map == map)
+                        .map(|o| Object {
+                            x: o.status.x,
+                            y: o.status.y,
+                            radius: o.status.radius,
+                        })
+                        .collect();
+                    e.robot.see(&objects);
+                }
+            }
             let mut for_obstacle = vec![false; self.robots.len()];
             for i in 0..self.robots.len() {
                 let field = self.robots[i].robot.protective_field(self.dt);
@@ -1840,18 +1861,21 @@ impl World {
             // count the safety stops that begin, for robots and for obstacles apart
             let gap = (SAFETY_STOP_GAP_SECONDS / self.dt).round() as u64;
             for (i, e) in self.robots.iter_mut().enumerate() {
-                if !e.robot.is_obstructed() {
+                // standing to ask for a way round is a stop for an obstacle too
+                let waits = e.robot.waits_to_swerve();
+                let obstructed = e.robot.is_obstructed();
+                if !obstructed && !waits {
                     continue;
                 }
                 let begins =
                     |last: Option<u64>| last.is_none_or(|t| self.tick.saturating_sub(t) > gap);
-                if self.field_blocker[i].is_some() {
+                if obstructed && self.field_blocker[i].is_some() {
                     if begins(e.obstructed_tick) {
                         self.safety_stops += 1;
                     }
                     e.obstructed_tick = Some(self.tick);
                 }
-                if for_obstacle[i] {
+                if (obstructed && for_obstacle[i]) || waits {
                     if begins(e.obstacle_tick) {
                         self.obstacle_stops += 1;
                     }

@@ -18,7 +18,7 @@
 use std::fmt;
 
 use botsim_link::ids::OrderId;
-use botsim_link::order::Order;
+use botsim_link::order::{Order, OrderCorridor};
 
 use crate::actions::ActionSpec;
 use crate::drive::RouteEdge;
@@ -63,6 +63,8 @@ pub struct PlanEdge {
     pub edge: EdgeIdx,
     pub sequence_id: u32,
     pub released: bool,
+    /// The order's corridor for the edge: how far the robot may leave its line.
+    pub corridor: Option<OrderCorridor>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,6 +153,7 @@ pub fn route_from_order(graph: &Graph, order: &Order) -> Result<OrderRoute, Orde
             edge: leg.edge,
             sequence_id: first + 2 * i + 1,
             released: is_released,
+            corridor: leg.corridor,
         });
         plan_nodes.push(PlanNode {
             node: end,

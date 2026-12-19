@@ -19,10 +19,12 @@ use crate::order_route::{OrderRoute, PlanEdge, PlanNode};
 use botsim_link::ids::OrderId;
 use botsim_link::state::{ActionState, ActionStatus};
 use botsim_model::angle::{angle_diff, normalize_angle};
+use botsim_model::graph::Corridor;
 use botsim_model::graph::{EdgeIdx, Graph, MapIdx, NodeIdx, Rotation, THREE_WHEEL_TOLERANCE};
 use botsim_model::orientation::{OrientationError, OrientationType, edge_heading};
 use botsim_model::path::Path;
 use botsim_model::spec::{Kinematics, Limits, RobotSpec};
+use botsim_model::swerve::Piece;
 
 /// Map (floor), position of the kinematic center in that map's coordinates, and
 /// heading. Metres, radians (CCW positive).
@@ -188,6 +190,32 @@ struct Plan {
     nodes: Vec<PlanNode>,
     edges: Vec<PlanEdge>,
 }
+
+/// The straight released line ahead of a robot, on which it may go round
+/// something: its edges from the one it drives on, each with a corridor it has to
+/// ask for.
+#[derive(Debug, Clone)]
+pub(crate) struct WayAhead {
+    /// The edges as pieces of one straight line, in driving order.
+    pub pieces: Vec<Piece>,
+    /// The edge of each piece and its `sequenceId`.
+    pub edges: Vec<(EdgeIdx, u32)>,
+    /// Where the robot is on the line: metres from the start of the first piece.
+    pub at: f64,
+    /// The first place on the line where it can still come to a stand (m).
+    pub can_stop: f64,
+}
+
+/// A place on the route where the robot stands until told otherwise: `s` metres
+/// along the edge with this `sequenceId`.
+#[derive(Debug, Clone, Copy)]
+struct StopAt {
+    sequence_id: u32,
+    s: f64,
+}
+
+/// Room (m) added to the braking distance, for the time steps.
+const STOP_MARGIN: f64 = 0.05;
 
 /// Snapshot of what the state report carries, taken from the driver.
 #[derive(Debug, Clone, PartialEq)]
@@ -504,6 +532,8 @@ pub struct Driver {
     /// `sequenceId`s of edges the robot must stop before (see
     /// [`Driver::set_stop_before_edges`]).
     stop_before: HashSet<u32>,
+    /// A place along an edge to stand at (see [`Driver::set_stop_at`]).
+    stop_at: Option<StopAt>,
 }
 
 impl Driver {
@@ -626,6 +656,7 @@ impl Driver {
             spec: spec.clone(),
             pass_through: false,
             stop_before: HashSet::new(),
+            stop_at: None,
         };
         d.at_node();
         Ok(d)
@@ -757,7 +788,93 @@ impl Driver {
         }
         let limit = |s: &Segment| self.segment_speed_limit(s);
         let stoppable = (2.0 * self.limits.max_deceleration * next.length).sqrt();
-        limit(cur).min(limit(next)).min(stoppable)
+        let v = limit(cur).min(limit(next)).min(stoppable);
+        match self.distance_to_stop_beyond_this_edge() {
+            Some(d) => v.min((2.0 * self.limits.max_deceleration * d).sqrt()),
+            None => v,
+        }
+    }
+
+    /// From the end of the edge being driven to the place to stand at, if that is
+    /// on a later edge.
+    fn distance_to_stop_beyond_this_edge(&self) -> Option<f64> {
+        let stop = self.stop_at?;
+        let edges = &self.plan.as_ref()?.edges;
+        let at = edges
+            .iter()
+            .position(|e| e.sequence_id == stop.sequence_id)?;
+        let between = self.segments.get(self.current + 1..at)?;
+        Some(between.iter().map(|s| s.length).sum::<f64>() + stop.s)
+    }
+
+    /// Where the robot is to stand on the edge it is driving, if it is to.
+    fn stop_on_this_edge(&self) -> Option<f64> {
+        let stop = self.stop_at?;
+        let edge = self.plan.as_ref()?.edges.get(self.current)?;
+        (edge.sequence_id == stop.sequence_id && self.along.s <= stop.s).then_some(stop.s)
+    }
+
+    /// Stand at `s` metres along the edge with `sequence_id`, until the stop is
+    /// taken away (`None`). The robot must be able to brake to it.
+    pub(crate) fn set_stop_at(&mut self, stop: Option<(u32, f64)>) {
+        self.stop_at = stop.map(|(sequence_id, s)| StopAt { sequence_id, s });
+    }
+
+    /// Has the robot come to a stand at its stop?
+    pub(crate) fn stands_at_stop(&self) -> bool {
+        self.phase == Phase::Driving
+            && self.along.v <= 1e-9
+            && self
+                .stop_on_this_edge()
+                .is_some_and(|s| self.along.s >= s - 1e-9)
+    }
+
+    /// The straight released line ahead with its corridors; `None` if the robot
+    /// is not driving forwards along such a line.
+    pub(crate) fn way_ahead(&self) -> Option<WayAhead> {
+        if self.phase != Phase::Driving || self.canceled {
+            return None;
+        }
+        let edges = &self.plan.as_ref()?.edges;
+        let direction = self.segments.get(self.current)?.start_dir;
+        let mut way = WayAhead {
+            pieces: Vec::new(),
+            edges: Vec::new(),
+            at: self.along.s,
+            can_stop: self.along.s
+                + self.along.v * self.along.v / (2.0 * self.limits.max_deceleration)
+                + STOP_MARGIN,
+        };
+        // (the segments are the released base)
+        for (segment, edge) in self.segments.iter().zip(edges).skip(self.current) {
+            let Some(corridor) = edge.corridor.filter(|c| c.release_required) else {
+                break;
+            };
+            // one straight line, driven forwards, the robot's heading along it
+            let straight = segment.ride.is_none()
+                && segment.follow.is_none()
+                && !segment.reversed
+                && segment.path.is_straight()
+                && angle_diff(segment.start_dir, direction).abs() <= 1e-6
+                && segment
+                    .heading
+                    .is_none_or(|h| angle_diff(h, direction).abs() <= 1e-6);
+            if !straight {
+                break;
+            }
+            way.pieces.push(Piece {
+                path: (*segment.path).clone(),
+                corridor: Corridor {
+                    left: corridor.left,
+                    right: corridor.right,
+                    reference: corridor.reference,
+                },
+            });
+            way.edges.push((edge.edge, edge.sequence_id));
+        }
+        // (an omnidirectional robot may keep another heading)
+        let along = angle_diff(self.pose.heading, direction).abs() <= 1e-6;
+        (along && !way.pieces.is_empty()).then_some(way)
     }
 
     /// The fastest the robot may drive on a segment: the lowest of its own maximum
@@ -840,6 +957,7 @@ impl Driver {
                 || self.hold > TIME_EPSILON
                 || self.halted
                 || self.obstructed
+                || self.stands_at_stop()
                 || self.must_not_go_on())
     }
 
@@ -876,6 +994,7 @@ impl Driver {
     pub fn cancel(&mut self) {
         self.canceled = true;
         self.has_horizon = false;
+        self.stop_at = None;
         self.queue.cancel_all();
 
         // actions of nodes not yet reached were never triggered: FAILED
@@ -1195,8 +1314,10 @@ impl Driver {
             }
             Phase::Driving => {
                 let seg = self.segments[self.current].clone();
+                // a place to stand at on this edge ends the drive there
+                let stop = self.stop_on_this_edge();
                 let goal = EdgeGoal {
-                    length: seg.length,
+                    length: stop.unwrap_or(seg.length),
                     // held: a speed limit of 0 makes it brake and stay stopped; the
                     // edge may allow less than the robot can do (S55)
                     v_limit: if held {
@@ -1205,7 +1326,11 @@ impl Driver {
                         self.segment_speed_limit(&seg)
                     },
                     // 0: stop at the node; more: drive through it (S66)
-                    v_end: self.speed_at_end(),
+                    v_end: if stop.is_some() {
+                        0.0
+                    } else {
+                        self.speed_at_end()
+                    },
                 };
                 let (along, arrived) = advance(self.along, goal, &self.limits, dt);
                 self.along = along;
@@ -1216,7 +1341,7 @@ impl Driver {
                 if let Some(offset) = seg.follow {
                     self.pose.heading = normalize_angle(seg.path.tangent_at(along.s) + offset);
                 }
-                if arrived {
+                if arrived && stop.is_none() {
                     let actions = std::mem::take(&mut self.arrive_actions[self.current]);
                     let node = self.segments[self.current].end;
                     self.queue

@@ -1,0 +1,236 @@
+//! A robot that sees something on its line and can go round it inside the
+//! corridor asks first (VDA 5050 `edgeRequest`).
+//!
+//! When the thing is within [`LOOK_AHEAD`] of the robot's front, on the straight
+//! released line ahead, the robot works out the way round
+//! ([`botsim_model::swerve`]). If there is one, it stands where that way begins,
+//! states a request for each edge the way runs along, and with them the way as its
+//! `intermediatePath`. It stays there until the thing is gone, then removes the
+//! requests and drives on: **it does not drive round yet**. Refused, it removes
+//! the requests, does not ask again for that thing, and stays.
+//!
+//! If there is no way round, or none it could still stop for, the robot does
+//! nothing here: its protective field stops it short of the thing.
+
+use botsim_link::ids::{OrderId, RequestId};
+use botsim_link::message::Millis;
+use botsim_link::response::Grant;
+use botsim_link::state::{EdgeRequest, RequestStatus, Waypoint};
+use botsim_model::safety::LATERAL_MARGIN;
+use botsim_model::spec::{RobotSpec, Shape};
+use botsim_model::swerve::{Object, swerve};
+
+use crate::drive::{Driver, WayAhead};
+
+/// How far ahead of its front (m) the robot sees a thing on its line (assumed).
+pub const LOOK_AHEAD: f64 = 2.0;
+
+/// The way round a robot is stopping for, or standing at.
+#[derive(Debug, Clone)]
+struct Open {
+    object: Object,
+    order_id: Option<OrderId>,
+    /// The edges the way runs along, with their `sequenceId`s.
+    edges: Vec<(usize, u32)>,
+    /// The way off the line, from where the robot stands.
+    way: Vec<(f64, f64)>,
+    /// Stated once the robot stands.
+    requests: Vec<EdgeRequest>,
+    path: Vec<Waypoint>,
+    refused: bool,
+}
+
+/// A thing that was looked at and has no way round, with the line as it was
+/// released then: more of it released, it is looked at again.
+#[derive(Debug, Clone, PartialEq)]
+struct Seen {
+    object: Object,
+    order_id: Option<OrderId>,
+    last: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SwerveRequester {
+    open: Option<Open>,
+    no_way: Vec<Seen>,
+    /// The number of the last request.
+    last_id: u32,
+}
+
+impl SwerveRequester {
+    /// Look at the things that are on the robot's floor now.
+    pub(crate) fn look(
+        &mut self,
+        driver: &mut Driver,
+        spec: &RobotSpec,
+        objects: &[Object],
+        now: Millis,
+    ) {
+        let order_id = driver.order().map(|(id, _)| OrderId::new(id));
+        if let Some(open) = &mut self.open {
+            let over = driver.is_canceled()
+                || open.order_id != order_id
+                || !objects.contains(&open.object);
+            if over {
+                self.open = None;
+                driver.set_stop_at(None);
+            } else if open.requests.is_empty() && !open.refused && driver.stands_at_stop() {
+                open.state_requests(&mut self.last_id, spec, now);
+            }
+            return;
+        }
+        if objects.is_empty() {
+            self.no_way.clear();
+            return;
+        }
+        let Some(way) = driver.way_ahead() else {
+            return;
+        };
+        let Some(object) = nearest_ahead(&way, spec, objects) else {
+            return;
+        };
+        let Some(&(_, last)) = way.edges.last() else {
+            return;
+        };
+        let seen = Seen {
+            object,
+            order_id: order_id.clone(),
+            last,
+        };
+        if self.no_way.contains(&seen) {
+            return;
+        }
+        let Ok(found) = swerve(&way.pieces, &spec.shape, object, way.can_stop) else {
+            self.no_way.push(seen);
+            return;
+        };
+        // where the way begins and which edges it runs along
+        let mut start = 0.0;
+        let mut stop = None;
+        let mut edges = Vec::new();
+        for (piece, &(edge, sequence_id)) in way.pieces.iter().zip(&way.edges) {
+            let end = start + piece.path.length();
+            if stop.is_none() && found.leaves_at < end {
+                stop = Some((sequence_id, (found.leaves_at - start).max(0.0)));
+            }
+            if end > found.leaves_at + 1e-9 && start < found.back_at - 1e-9 {
+                edges.push((edge, sequence_id));
+            }
+            start = end;
+        }
+        driver.set_stop_at(stop);
+        self.open = stop.map(|_| Open {
+            object,
+            order_id,
+            edges,
+            way: found.aside.points().to_vec(),
+            requests: Vec::new(),
+            path: Vec::new(),
+            refused: false,
+        });
+    }
+
+    /// The controller's answer to a request.
+    pub(crate) fn respond(&mut self, request_id: &str, grant: Grant) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let Some(i) = open
+            .requests
+            .iter()
+            .position(|r| r.id.as_str() == request_id)
+        else {
+            return;
+        };
+        match grant {
+            Grant::Granted => open.requests[i].status = RequestStatus::Granted,
+            Grant::Queued => open.requests[i].status = RequestStatus::Queued,
+            // the requests are one way round: without one of them there is none
+            Grant::Rejected | Grant::Revoked => {
+                open.requests.clear();
+                open.path.clear();
+                open.refused = true;
+            }
+        }
+    }
+
+    /// Drop everything: the order is cancelled or replaced.
+    pub(crate) fn clear(&mut self) {
+        self.open = None;
+    }
+
+    /// The `edgeRequests` and `intermediatePath` the robot states; `None` while
+    /// it asks for nothing.
+    pub(crate) fn report(&self) -> (Option<Vec<EdgeRequest>>, Option<Vec<Waypoint>>) {
+        match &self.open {
+            Some(open) if !open.requests.is_empty() => {
+                (Some(open.requests.clone()), Some(open.path.clone()))
+            }
+            _ => (None, None),
+        }
+    }
+
+    /// Does the robot stand where a way round begins?
+    pub(crate) fn is_waiting(&self, driver: &Driver) -> bool {
+        self.open.is_some() && driver.stands_at_stop()
+    }
+}
+
+impl Open {
+    fn state_requests(&mut self, last_id: &mut u32, spec: &RobotSpec, now: Millis) {
+        for &(edge, sequence_id) in &self.edges {
+            *last_id = last_id.wrapping_add(1);
+            self.requests.push(EdgeRequest {
+                id: RequestId::new(format!("c-{last_id}")),
+                edge,
+                sequence_id,
+                status: RequestStatus::Requested,
+            });
+        }
+        // the times are those of a robot that drives it at its top speed (assumed)
+        let mut distance = 0.0;
+        let mut before: Option<(f64, f64)> = None;
+        for &(x, y) in &self.way {
+            if let Some((a, b)) = before {
+                distance += (x - a).hypot(y - b);
+            }
+            before = Some((x, y));
+            let seconds = distance / spec.limits.max_speed;
+            self.path.push(Waypoint {
+                x,
+                y,
+                theta: None,
+                eta: Millis(now.0.saturating_add((seconds * 1000.0) as i64)),
+            });
+        }
+    }
+}
+
+/// The nearest thing on the line that the robot sees ahead of it.
+fn nearest_ahead(way: &WayAhead, spec: &RobotSpec, objects: &[Object]) -> Option<Object> {
+    let (front, half_width) = match spec.shape {
+        Shape::Rect {
+            cx,
+            half_length,
+            half_width,
+            ..
+        } => (cx + half_length, half_width),
+        Shape::Circle { cx, radius, .. } => (cx + radius, radius),
+    };
+    let line = &way.pieces.first()?.path;
+    let &(x0, y0) = line.points().first()?;
+    let (sin, cos) = line.end_directions().0.sin_cos();
+    let length: f64 = way.pieces.iter().map(|p| p.path.length()).sum();
+    objects
+        .iter()
+        .filter_map(|&object| {
+            let (dx, dy) = (object.x - x0, object.y - y0);
+            let (along, aside) = (cos * dx + sin * dy, cos * dy - sin * dx);
+            let gap = along - object.radius - front - way.at;
+            let on_the_line = aside.abs() <= object.radius + half_width + LATERAL_MARGIN;
+            (on_the_line && along <= length && (0.0..=LOOK_AHEAD).contains(&gap))
+                .then_some((along, object))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, object)| object)
+}

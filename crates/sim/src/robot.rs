@@ -43,10 +43,13 @@ use crate::errors::RobotError;
 use crate::order_route::route_from_order;
 use crate::robot_zones::RobotZones;
 use crate::state_report::build_state;
+use crate::swerve_requests::SwerveRequester;
 use crate::zone_requests::{ZoneRequestTiming, ZoneRequester};
+use botsim_link::message::Millis;
 use botsim_model::errors::ErrorType;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::spec::RobotSpec;
+use botsim_model::swerve::Object;
 use botsim_model::zones::Zones;
 
 /// How close (metres) the robot must be to the first node of a new order.
@@ -156,6 +159,8 @@ pub struct Robot {
     ran_empty: bool,
     /// Simulated seconds spent charging.
     charging_seconds: f64,
+    /// The corridor requests (see [`crate::swerve_requests`]).
+    swerves: SwerveRequester,
 }
 
 impl Robot {
@@ -195,6 +200,7 @@ impl Robot {
             charging: false,
             ran_empty: false,
             charging_seconds: 0.0,
+            swerves: SwerveRequester::default(),
         })
     }
 
@@ -535,9 +541,25 @@ impl Robot {
         self.now_ms = now_ms;
     }
 
-    /// Receive responses: the controller's answers to zone requests. Answers to
-    /// requests the robot does not have are ignored.
+    /// The things on the robot's floor that are not robots, as they are now: it
+    /// may stand to ask for a way round one (see [`crate::swerve_requests`]).
+    pub fn see(&mut self, objects: &[Object]) {
+        let now = Millis(self.now_ms);
+        self.swerves
+            .look(&mut self.driver, &self.spec, objects, now);
+    }
+
+    /// Does the robot stand where a way round something begins?
+    pub fn waits_to_swerve(&self) -> bool {
+        self.swerves.is_waiting(&self.driver)
+    }
+
+    /// Receive responses: the controller's answers to zone and corridor requests.
+    /// Answers to requests the robot does not have are ignored.
     pub fn take_responses(&mut self, responses: &[Response]) {
+        for r in responses {
+            self.swerves.respond(r.request.as_str(), r.grant);
+        }
         if let Some(zr) = self.zone_requests.as_mut() {
             for r in responses {
                 let lease = r.lease_expiry.map(|time| time.0);
@@ -591,6 +613,7 @@ impl Robot {
             return;
         }
         self.broken = true;
+        self.swerves.clear();
         if self.driver.phase() != Phase::Finished {
             self.driver.cancel();
         }
@@ -770,6 +793,7 @@ impl Robot {
                 .errors
                 .extend(zr.errors().iter().map(RobotError::to_report));
         }
+        (state.edge_requests, state.intermediate_path) = self.swerves.report();
         // the zone sets stored on the robot, and errors about ones not taken over
         state.zone_sets = self.zone_set_infos();
         state.errors.extend(
@@ -866,6 +890,7 @@ impl Robot {
                     d.set_pass_through(self.pass_through);
                     d.set_paused(self.paused);
                     self.driver = d;
+                    self.swerves.clear();
                     self.errors.clear();
                     if let Some(zr) = self.zone_requests.as_mut() {
                         zr.forget_edges();
@@ -1026,6 +1051,7 @@ impl Robot {
                 }
 
                 self.driver.cancel();
+                self.swerves.clear();
                 self.instant[idx].status = ActionStatus::Running;
                 self.cancel_action = Some(idx);
                 self.update_cancel();

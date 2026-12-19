@@ -18,6 +18,7 @@ pub mod order_route;
 pub mod robot;
 pub mod robot_zones;
 pub mod state_report;
+pub mod swerve_requests;
 pub mod waiting;
 pub mod world;
 pub mod zone_requests;
