@@ -211,7 +211,7 @@ impl Path {
         Path::from_points(vec![a, b], Some((dir, dir)))
     }
 
-    fn from_points(pts: Vec<(f64, f64)>, ends: Option<(f64, f64)>) -> Path {
+    pub(crate) fn from_points(pts: Vec<(f64, f64)>, ends: Option<(f64, f64)>) -> Path {
         let mut cum = vec![0.0];
         let mut total = 0.0;
         for w in pts.windows(2) {

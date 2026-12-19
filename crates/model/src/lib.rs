@@ -20,6 +20,7 @@ pub mod reservation;
 pub mod robot;
 pub mod safety;
 pub mod spec;
+pub mod swerve;
 pub mod time;
 pub mod waiting;
 pub mod zones;
