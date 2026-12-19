@@ -137,6 +137,20 @@
 //! no robot is on its spot or too close to stop. On a curve the straight field can
 //! miss an obstacle.
 //!
+//! ```toml
+//! [[walk]]                       # optional, any number: a route people walk
+//! id = "ward"
+//! map = "L1"                     # the floor (map id of the layout)
+//! points = [[28.3, 18.2], [30.1, 18.2], [30.1, 40.0]]   # the line, (x, y) in m
+//! per_hour = 30.0                # people who start it per hour, on average
+//! speed = 1.2                    # m/s
+//! stand = 60.0                   # optional: seconds at the last point (default 0)
+//! diameter = 0.5                 # optional: m (default 0.5)
+//! ```
+//!
+//! People come at random times (from the seed), walk the line, stand at its end and
+//! are gone (`botsim_sim::people`). Robots and people do not see each other yet.
+//!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
 //! repeatable.
@@ -360,6 +374,9 @@ pub struct Scenario {
     /// Things on the floors that are not robots; see [`ObstacleConfig`].
     #[serde(default, rename = "obstacle")]
     pub obstacles: Vec<ObstacleConfig>,
+    /// The routes people walk; see [`WalkConfig`].
+    #[serde(default, rename = "walk")]
+    pub walks: Vec<WalkConfig>,
     /// The `[mqtt]` section: see [`MqttSpec`]. None: no broker.
     #[serde(default)]
     pub mqtt: Option<MqttSpec>,
@@ -638,6 +655,32 @@ pub struct ObstacleConfig {
     /// Seconds from the start at which it is removed; without it it stays.
     #[serde(default)]
     pub until: Option<f64>,
+}
+
+/// A `[[walk]]` section: a route people walk on a floor (see `botsim_sim::people`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WalkConfig {
+    pub id: String,
+    /// The map id (floor) of the layout.
+    pub map: String,
+    /// `[[x, y], ...]` in metres, from where they come to where they go.
+    pub points: Vec<(f64, f64)>,
+    /// People who start this walk per hour, on average.
+    pub per_hour: f64,
+    /// Metres per second.
+    pub speed: f64,
+    /// Seconds a person stands at the last point before they are gone.
+    #[serde(default)]
+    pub stand: f64,
+    /// Metres.
+    #[serde(default = "person_diameter")]
+    pub diameter: f64,
+}
+
+/// The size of a person without `diameter` (assumed).
+fn person_diameter() -> f64 {
+    0.5
 }
 
 /// A `[[lift]]` section: a lift between maps (floors). The lift model is in
@@ -2002,6 +2045,22 @@ impl Scenario {
                     from: o.from,
                     until: o.until,
                 })
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        }
+        for w in &self.walks {
+            world
+                .add_walk(
+                    self.seed,
+                    botsim_sim::people::WalkSpec {
+                        id: w.id.clone(),
+                        map: w.map.clone(),
+                        points: w.points.clone(),
+                        per_hour: w.per_hour,
+                        speed: w.speed,
+                        stand: w.stand,
+                        diameter: w.diameter,
+                    },
+                )
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
         if let Some(p) = self.charger_power_w {

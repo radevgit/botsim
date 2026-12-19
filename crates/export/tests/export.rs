@@ -94,6 +94,7 @@ fn recording() -> Recording {
         layout: layout(),
         snapshots: snapshots(),
         obstacles: vec![],
+        people: Default::default(),
     }
 }
 
@@ -262,6 +263,7 @@ fn bad_input_is_reported() {
         layout: layout(),
         snapshots: vec![],
         obstacles: vec![],
+        people: Default::default(),
     };
     assert!(matches!(run(&empty, &small()), ExportError::NoSnapshots));
 

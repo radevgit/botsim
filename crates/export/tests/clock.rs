@@ -176,6 +176,7 @@ fn recording() -> Recording {
         layout: layout(),
         snapshots: vec![at_time(0.0), at_time(1.0)],
         obstacles: vec![],
+        people: Default::default(),
     }
 }
 

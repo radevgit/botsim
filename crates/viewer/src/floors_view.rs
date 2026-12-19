@@ -69,6 +69,7 @@ impl ViewerApp {
                         .ok()?
                         .with_digital_clock(map == 0);
                     renderer.set_obstacles(&self.recording.obstacles);
+                    renderer.set_people(self.recording.people.clone());
                     Some(Tile {
                         renderer,
                         view,

@@ -496,13 +496,26 @@ each lift and door by its number.
 - With `safety_stop` on, a robot whose field meets one brakes and stands until it
   is removed. While the robot turns on the spot, the circle its body sweeps
   (plus 0.1 m) is looked at instead of the field.
-- The robot does not drive around it, and the controller does not know of it: it
-  keeps the robot's reservations.
+- Where the edge's corridor has room, the robot asks the controller and drives
+  round it (above). Otherwise the controller does not know of it: it keeps the
+  robot's reservations.
 - An obstacle that is due appears only when no robot's body, field or turning
   circle meets its spot.
 - The summary counts the `stops` for obstacles, the `stopped_seconds` and the
   `contacts` (a robot's body ran into one). These stops are not in
   `safety_stops`.
+
+### People
+
+- `[[walk]]` in the scenario: a route people walk on a floor. `id`, `map`,
+  `points` (`[[x, y], ...]` in metres), `per_hour`, `speed` (m/s), `stand`
+  (seconds at the last point, 0 without it) and `diameter` (0.5 without it).
+- People come at random times, `per_hour` on average (at most 3600), walk the
+  line, stand at its last point and are gone. The times are drawn from the seed
+  and the walk's `id`, on a stream of their own.
+- Robots and people do not see each other yet: a person walks through a robot
+  and no robot stops for one. There are no doors or walls for them.
+- A recording carries where each person is, and the viewer draws them.
 
 ## 7b. Observer port (for viewers and recorders)
 

@@ -83,6 +83,7 @@ fn recording() -> Recording {
             snapshot(3.0, vec![1], StatusRecord::Obstructed),
         ],
         obstacles: vec![],
+        people: Default::default(),
     }
 }
 
@@ -153,6 +154,7 @@ fn it_copes_with_a_recording_without_time() {
         layout: layout(),
         snapshots: vec![snapshot(0.0, vec![0], StatusRecord::Driving)],
         obstacles: vec![],
+        people: Default::default(),
     };
     let u = usage(&rec);
     assert_eq!(u.edge_share(0), 0.0);

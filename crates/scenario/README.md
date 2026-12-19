@@ -132,9 +132,10 @@ refuses new orders until repaired. One section per breakdown.
 ### `[[obstacle]]`
 
 A thing on a floor that is not a robot, such as a chair or a standing person: a circle.
-A robot stops for it (with `safety_stop`) and goes on when it is removed; it does not
-drive around it, and the controller does not know of it. An obstacle that is due appears
-only when no robot is on its spot or too close to stop. The run's summary then has
+A robot stops for it (with `safety_stop`) and goes on when it is removed, or drives round
+it where the edge's corridor has room and the controller allows it. The controller does
+not know of it otherwise. An obstacle that is due appears only when no robot is on its
+spot or too close to stop. The run's summary then has
 `obstacles` with the `stops`, the `stopped_seconds` and the `contacts` (a robot ran
 into one). One section per obstacle.
 
@@ -146,6 +147,23 @@ into one). One section per obstacle.
 | `diameter` | required | metres |
 | `from` | 0 | seconds from the start of the run at which it appears |
 | `until` | never | seconds from the start at which it is removed |
+
+### `[[walk]]`
+
+A route people walk on a floor. People come at random times (from the seed), walk the
+line, stand at its last point and are gone. Robots and people do not see each other yet:
+a person walks through a robot and no robot stops for one. A recording carries where each
+person is, and the viewer draws them. One section per route.
+
+| Key | Default | |
+|---|---|---|
+| `id` | required | a name of its own |
+| `map` | required | the floor (map id of the layout) |
+| `points` | required | `[[x, y], ...]` in metres, at least two |
+| `per_hour` | required | people who start it per hour, on average; at most 3600 |
+| `speed` | required | m/s |
+| `stand` | 0 | seconds a person stands at the last point |
+| `diameter` | 0.5 | metres |
 
 ### `[[mqtt.outage]]`
 

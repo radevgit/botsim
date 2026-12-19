@@ -347,6 +347,7 @@ impl ViewerApp {
                     .map_err(|e| e.to_string())?
                     .with_digital_clock(true);
                 r.set_obstacles(&self.recording.obstacles);
+                r.set_people(self.recording.people.clone());
                 if name {
                     r.with_brand(true).map_err(|e| e.to_string())
                 } else {

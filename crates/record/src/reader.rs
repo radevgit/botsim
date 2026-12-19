@@ -2,10 +2,14 @@
 
 use std::fmt;
 use std::io::{self, BufRead};
+use std::sync::Arc;
 
 use serde::Deserialize;
 
-use crate::{FORMAT_VERSION, LayoutLine, ObstacleLine, ObstacleRecord, SnapshotLine, StatusRecord};
+use crate::{
+    FORMAT_VERSION, LayoutLine, ObstacleLine, ObstacleRecord, PeopleLine, SnapshotLine,
+    StatusRecord,
+};
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -62,6 +66,7 @@ pub struct Reader<R: BufRead> {
     line_no: usize,
     layout: LayoutLine,
     obstacles: Vec<ObstacleRecord>,
+    people: Vec<PeopleLine>,
 }
 
 impl<R: BufRead> Reader<R> {
@@ -89,6 +94,7 @@ impl<R: BufRead> Reader<R> {
             line_no: line,
             layout: parse(&first, line)?,
             obstacles: Vec::new(),
+            people: Vec::new(),
         })
     }
 
@@ -101,7 +107,8 @@ impl<R: BufRead> Reader<R> {
         &self.obstacles
     }
 
-    /// The snapshot on `text`; `Ok(None)` if it is an obstacle line, which is kept.
+    /// The snapshot on `text`; `Ok(None)` if it is a line of an obstacle or of the
+    /// people, which is kept.
     fn snapshot(&mut self, text: &str) -> Result<Option<SnapshotLine>, serde_json::Error> {
         match serde_json::from_str::<SnapshotLine>(text) {
             Ok(snapshot) => Ok(Some(snapshot)),
@@ -110,7 +117,13 @@ impl<R: BufRead> Reader<R> {
                     ObstacleRecord::take(&mut self.obstacles, line);
                     Ok(None)
                 }
-                Err(_) => Err(e),
+                Err(_) => match serde_json::from_str::<PeopleLine>(text) {
+                    Ok(line) => {
+                        self.people.push(line);
+                        Ok(None)
+                    }
+                    Err(_) => Err(e),
+                },
             },
         }
     }
@@ -169,6 +182,9 @@ pub struct Recording {
     pub snapshots: Vec<SnapshotLine>,
     /// The obstacles and when they were there; empty without obstacles.
     pub obstacles: Vec<ObstacleRecord>,
+    /// Where the people were, in the order of the lines (see [`crate::people_at`]);
+    /// empty without people. Shared, as a renderer keeps it.
+    pub people: Arc<Vec<PeopleLine>>,
 }
 
 /// A snapshot of a recording made before V4 writes `Idle` for a charging robot, and the
@@ -192,10 +208,12 @@ pub fn read_recording<R: BufRead>(input: R) -> Result<Recording, ReadError> {
         with_charging_status(snapshot);
     }
     let obstacles = reader.obstacles;
+    let people = Arc::new(reader.people);
     Ok(Recording {
         layout,
         snapshots,
         obstacles,
+        people,
     })
 }
 
@@ -232,11 +250,13 @@ pub fn read_recording_partial<R: BufRead>(input: R) -> Result<(Recording, bool),
         }
     }
     let obstacles = reader.obstacles;
+    let people = Arc::new(reader.people);
     Ok((
         Recording {
             layout,
             snapshots,
             obstacles,
+            people,
         },
         cut,
     ))

@@ -2,13 +2,14 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use botsim_record::{
     AreaNodeRecord, AreaPolygonRecord, AreaRecord, DEFAULT_LABEL_SIZE, EdgePath, EdgeRecord,
-    GeometryKind, LayoutLine, ObstacleRecord, Outline, ReservationRecord, RobotRecord, ShapeRecord,
-    SnapshotLine, StaticShape, StatusRecord,
+    GeometryKind, LayoutLine, ObstacleRecord, Outline, PeopleLine, PersonRecord, ReservationRecord,
+    RobotRecord, ShapeRecord, SnapshotLine, StaticShape, StatusRecord, people_at,
 };
 use tiny_skia::{
     FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, PixmapPaint,
@@ -112,6 +113,8 @@ pub struct Renderer {
     show_corridors: bool,
     /// The obstacles of the recording (see [`Renderer::set_obstacles`]).
     obstacles: Vec<ObstacleRecord>,
+    /// The people of the recording (see [`Renderer::set_people`]).
+    people: Arc<Vec<PeopleLine>>,
     /// The radius of a zone's disc round a node, metres (see [`zone_radius`]).
     zone_radius_m: f64,
     ///Where the right edge of the name `botsim` is (pixels from the left): a few
@@ -194,6 +197,7 @@ impl Renderer {
             show_zones: false,
             show_corridors: false,
             obstacles: Vec::new(),
+            people: Arc::default(),
             zone_radius_m: zone_radius(layout),
             brand_right,
             clock_left,
@@ -347,6 +351,12 @@ impl Renderer {
     /// that were there at the snapshot's time, under the robots. None at first.
     pub fn set_obstacles(&mut self, obstacles: &[ObstacleRecord]) {
         self.obstacles = obstacles.to_vec();
+    }
+
+    /// The people of the recording: every [`Renderer::frame`] shows those of this floor
+    /// where they were at the snapshot's time, over the robots. None at first.
+    pub fn set_people(&mut self, people: Arc<Vec<PeopleLine>>) {
+        self.people = people;
     }
 
     /// How the roads (the nodes and edges of the track graph) are drawn, see [`Roads`]:
@@ -516,6 +526,12 @@ impl Renderer {
         }
         for robot in snapshot.robots.iter().filter(|r| on_floor(r)) {
             draw_robot(&mut pixmap, &self.view, robot, self.depth);
+        }
+        // over the robots: nobody sees anybody yet, and a person may walk through one
+        for p in people_at(&self.people, snapshot.time) {
+            if p.map == self.map {
+                draw_person(&mut pixmap, &self.view, &p);
+            }
         }
         // the lists of the snapshot refer to robots by position; one that is not
         // on this floor (or does not exist) is left out
@@ -1193,6 +1209,18 @@ fn draw_obstacle(pixmap: &mut Pixmap, view: &View, o: &ObstacleRecord) {
     }
     if let Some(path) = PathBuilder::from_circle(x, y, radius * 0.75) {
         fill(pixmap, &path, palette::OBSTACLE);
+    }
+}
+
+/// A person: a disc of their size with a rim, never too small to see.
+fn draw_person(pixmap: &mut Pixmap, view: &View, p: &PersonRecord) {
+    let (x, y) = view.to_px(p.x, p.y);
+    let radius = view.px(p.radius).max(4.0);
+    if let Some(path) = PathBuilder::from_circle(x, y, radius) {
+        fill(pixmap, &path, palette::PERSON_RIM);
+    }
+    if let Some(path) = PathBuilder::from_circle(x, y, radius * 0.75) {
+        fill(pixmap, &path, palette::PERSON);
     }
 }
 

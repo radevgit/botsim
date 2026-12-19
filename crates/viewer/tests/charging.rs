@@ -79,6 +79,7 @@ fn a_charging_robot_is_counted_as_charging_and_not_as_idle() {
             ],
         )],
         obstacles: vec![],
+        people: Default::default(),
     };
     let series = status_series(&recording);
     let counts = series[0].counts;
@@ -102,6 +103,7 @@ fn an_idle_robot_that_is_not_charging_is_not_counted_as_charging() {
         },
         snapshots: vec![snapshot(0.0, vec![robot("ACME/R-0", StatusRecord::Idle)])],
         obstacles: vec![],
+        people: Default::default(),
     };
     let counts = status_series(&recording)[0].counts;
     assert_eq!(counts[index(StatusRecord::Charging)], 0);

@@ -57,6 +57,10 @@ pub const CORRIDOR_ALPHA: u8 = 60;
 pub const OBSTACLE: Rgb = [0x92, 0x40, 0x0E];
 pub const OBSTACLE_RIM: Rgb = [0x1F, 0x29, 0x37];
 
+/// A person: a pink disc with a white rim, unlike any robot status.
+pub const PERSON: Rgb = [0xDB, 0x27, 0x77];
+pub const PERSON_RIM: Rgb = [0xFF, 0xFF, 0xFF];
+
 /// The fill colour of a robot in a status. A charging robot has the fill of an idle one
 /// (grey) and the [`CHARGING_BORDER`] instead of the darker edge of its fill.
 pub fn status(s: StatusRecord) -> Rgb {

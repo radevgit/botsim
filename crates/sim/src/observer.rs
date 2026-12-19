@@ -20,6 +20,7 @@ use crate::door::DoorStatus;
 use crate::drive::Pose;
 use crate::lift::LiftStatus;
 use crate::obstacle::ObstacleStatus;
+use crate::people::PersonStatus;
 use crate::waiting::Wait;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::reservation::Reservation;
@@ -89,6 +90,8 @@ pub struct Snapshot {
     pub doors: Vec<DoorStatus>,
     /// The obstacles that are there now (see [`crate::obstacle`]).
     pub obstacles: Vec<ObstacleStatus>,
+    /// The people who are there now (see [`crate::people`]).
+    pub people: Vec<PersonStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

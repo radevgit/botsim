@@ -46,6 +46,7 @@ use crate::jobs::Rng;
 use crate::lift::{DoorState, Lift, LiftError, LiftSpec, LiftStatus};
 use crate::observer::{Blocking, Observer, RobotSnapshot, RobotStatus, Snapshot};
 use crate::obstacle::{Obstacle, ObstacleReport, ObstacleSpec, ObstacleStatus};
+use crate::people::{MAX_PER_HOUR, Walk, WalkSpec};
 use crate::robot::{Reception, Robot, START_NODE_TOLERANCE, Unread};
 use crate::waiting::{Place, Wait, WaitTotal};
 use crate::zone_requests::ZoneRequestTiming;
@@ -113,6 +114,10 @@ pub enum WorldError {
     BadObstacle(String),
     /// Two obstacles with one id.
     DuplicateObstacle(String),
+    /// A walk with a wrong number or line (see [`World::add_walk`]).
+    BadWalk(String),
+    /// Two walks with one id.
+    DuplicateWalk(String),
     /// A lift is wrong, or a call to it.
     Lift(LiftError),
     DuplicateLift(String),
@@ -182,6 +187,13 @@ impl fmt::Display for WorldError {
                  of 0 or more and, if given, an `until` after `from` (seconds)"
             ),
             WorldError::DuplicateObstacle(id) => write!(f, "obstacle \"{id}\" exists already"),
+            WorldError::BadWalk(id) => write!(
+                f,
+                "walk \"{id}\" needs at least two finite `points`, no two in a row the same, a \
+                 `per_hour` above 0 and at most {MAX_PER_HOUR}, a `speed` and a `diameter` above \
+                 0 and a `stand` of 0 or more (seconds)"
+            ),
+            WorldError::DuplicateWalk(id) => write!(f, "walk \"{id}\" exists already"),
             WorldError::BadBreakdown { at, repair_after } => write!(
                 f,
                 "a breakdown needs a time `at` of 0 or more and, if given, a `repair_after` above 0 \
@@ -246,6 +258,8 @@ pub struct World {
     safety_stops: usize,
     /// The things on the floors that are not robots ([`World::add_obstacle`]).
     obstacles: Vec<Obstacle>,
+    /// The walks of the people ([`World::add_walk`]).
+    walks: Vec<Walk>,
     /// What they did so far ([`World::obstacle_report`]).
     obstacle_stops: usize,
     obstacle_stop_ticks: u64,
@@ -355,6 +369,7 @@ impl World {
             stops_started: 0,
             safety_stops: 0,
             obstacles: Vec::new(),
+            walks: Vec::new(),
             obstacle_stops: 0,
             obstacle_stop_ticks: 0,
             obstacle_contacts: 0,
@@ -612,6 +627,23 @@ impl World {
         Ok(())
     }
 
+    /// Let people walk a route on a floor (see [`crate::people`]). The first one
+    /// arrives after a random gap from now; `seed` fixes the arrival times.
+    pub fn add_walk(&mut self, seed: u64, spec: WalkSpec) -> Result<(), WorldError> {
+        if self.walks.iter().any(|w| w.id() == spec.id) {
+            return Err(WorldError::DuplicateWalk(spec.id));
+        }
+        let Some(map) = self.graph.map_idx(&spec.map) else {
+            return Err(WorldError::UnknownMap(spec.map));
+        };
+        let now = self.tick as f64 * self.dt;
+        let Some(walk) = Walk::new(seed, &spec, map, now) else {
+            return Err(WorldError::BadWalk(spec.id));
+        };
+        self.walks.push(walk);
+        Ok(())
+    }
+
     /// What the obstacles did; `None` if the world has none.
     pub fn obstacle_report(&self) -> Option<ObstacleReport> {
         (!self.obstacles.is_empty()).then_some(ObstacleReport {
@@ -801,6 +833,9 @@ impl World {
         }
         self.update_rides();
         self.tick += 1;
+        for w in &mut self.walks {
+            w.step(self.tick as f64 * self.dt, self.dt);
+        }
         self.check_collisions();
         self.check_deadlocks();
         self.notify_observer();
@@ -1587,6 +1622,7 @@ impl World {
                 .filter(|o| o.present)
                 .map(|o| o.status.clone())
                 .collect(),
+            people: self.walks.iter().flat_map(Walk::people).collect(),
         }
     }
 

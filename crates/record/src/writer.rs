@@ -10,7 +10,10 @@ use botsim_sim::observer::{Observer, Snapshot};
 use botsim_sim::obstacle::ObstacleStatus;
 use serde::Serialize;
 
-use crate::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, ObstacleLine, SnapshotLine};
+use crate::{
+    AreaRecord, GeometryFile, LayoutLine, LayoutRobot, ObstacleLine, PeopleLine, PersonRecord,
+    SnapshotLine,
+};
 
 struct Shared<W: Write> {
     out: BufWriter<W>,
@@ -45,6 +48,8 @@ pub struct Recorder<W: Write> {
     start_unix_ms: Option<i64>,
     /// The obstacles of the last snapshot, to write what changes.
     obstacles: Vec<ObstacleStatus>,
+    /// Were there people in the last snapshot?
+    people: bool,
 }
 
 /// Stays with the caller while the [`Recorder`] is inside the world.
@@ -78,6 +83,7 @@ impl<W: Write> Recorder<W> {
                 areas: Vec::new(),
                 start_unix_ms: None,
                 obstacles: Vec::new(),
+                people: false,
             },
             RecordHandle { shared },
         )
@@ -168,6 +174,24 @@ impl<W: Write> Observer for Recorder<W> {
                 }
             }
             self.obstacles.clone_from(&snapshot.obstacles);
+        }
+        // everyone who is there, and one empty line when the last one has gone
+        if self.people || !snapshot.people.is_empty() {
+            shared.write_line(&PeopleLine {
+                time: snapshot.time,
+                people: snapshot
+                    .people
+                    .iter()
+                    .map(|p| PersonRecord {
+                        id: p.id.clone(),
+                        map: p.map,
+                        x: p.x,
+                        y: p.y,
+                        radius: p.radius,
+                    })
+                    .collect(),
+            });
+            self.people = !snapshot.people.is_empty();
         }
         shared.write_line(&SnapshotLine::from(snapshot));
     }
