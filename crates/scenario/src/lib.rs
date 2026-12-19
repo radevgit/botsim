@@ -129,9 +129,11 @@
 //! ```
 //!
 //! A robot stops for an obstacle in its protective field (with `safety_stop` on) and
-//! goes on when it is removed; it does not drive around it, and the controller does
-//! not know of it. An obstacle that is due appears only when no robot is on its spot
-//! or too close to stop. On a curve the straight field can miss an obstacle.
+//! goes on when it is removed. Where the order gives a corridor that fits, it asks
+//! the controller (VDA 5050 `edgeRequest`) and drives round instead. The controller
+//! does not know of obstacles otherwise. An obstacle that is due appears only when
+//! no robot is on its spot or too close to stop. On a curve the straight field can
+//! miss an obstacle.
 //!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is

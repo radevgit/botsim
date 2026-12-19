@@ -663,10 +663,15 @@ impl World {
         if self.obstacles.iter().all(|o| !o.present) {
             return false;
         }
+        // (not the one it is driving round: see `Robot::passing`)
+        let passing = self.robots[i].robot.passing();
         self.reach(i).is_some_and(|r| {
-            self.obstacles
-                .iter()
-                .any(|o| o.present && o.status.map == *map && overlap(&r, &o.body()))
+            self.obstacles.iter().any(|o| {
+                o.present
+                    && o.status.map == *map
+                    && passing != Some(object_of(o))
+                    && overlap(&r, &o.body())
+            })
         })
     }
 
@@ -1815,11 +1820,7 @@ impl World {
                         .obstacles
                         .iter()
                         .filter(|o| o.present && o.status.map == map)
-                        .map(|o| Object {
-                            x: o.status.x,
-                            y: o.status.y,
-                            radius: o.status.radius,
-                        })
+                        .map(object_of)
                         .collect();
                     e.robot.see(&objects);
                 }
@@ -2025,6 +2026,15 @@ impl World {
             .ok()
             .filter(|&i| i < self.robots.len() && no.generation() == 0)
             .ok_or(WorldError::UnknownRobotNo(no))
+    }
+}
+
+/// An obstacle as the robots see it.
+fn object_of(o: &Obstacle) -> Object {
+    Object {
+        x: o.status.x,
+        y: o.status.y,
+        radius: o.status.radius,
     }
 }
 

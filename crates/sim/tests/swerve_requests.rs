@@ -5,6 +5,7 @@
 use botsim_link::message::{Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::response::{Grant, Response};
 use botsim_link::state::{RequestStatus, State};
+use botsim_model::collision::{Body, gap, place};
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
@@ -13,6 +14,7 @@ use botsim_sim::observer::RobotStatus;
 use botsim_sim::obstacle::ObstacleSpec;
 use botsim_sim::robot::Reception;
 use botsim_sim::world::World;
+use togo::prelude::{Circle, point};
 use vda5050::factsheet::Factsheet;
 use vda5050::instant_actions::InstantActions;
 use vda5050::order::Order;
@@ -39,6 +41,10 @@ fn spec(speed: f64) -> RobotSpec {
 /// A robot on A of A(0,0) – B(10,0), sent to B with this corridor, and a chair at
 /// x = 5 until second 60.
 fn world(speed: f64, left: f64, release_required: bool) -> World {
+    world_with_chair(5.0, speed, left, release_required)
+}
+
+fn world_with_chair(chair: f64, speed: f64, left: f64, release_required: bool) -> World {
     let lif: Lif = serde_json::from_str(include_str!("data/three_nodes.lif.json")).unwrap();
     let g = Graph::from_lif(&lif).unwrap();
     let a = g.node_idx("A").unwrap();
@@ -50,7 +56,7 @@ fn world(speed: f64, left: f64, release_required: bool) -> World {
     w.add_obstacle(ObstacleSpec {
         id: "chair".into(),
         map,
-        x: 5.0,
+        x: chair,
         y: 0.0,
         diameter: 0.5,
         from: 0.0,
@@ -141,23 +147,95 @@ fn a_robot_stands_where_the_way_round_begins_and_asks() {
     assert!(stops.stopped_seconds > 5.0, "{stops:?}");
 }
 
+fn cancel(w: &mut World) {
+    let cancel: InstantActions = serde_json::from_str(
+        r#"{"headerId":1,"timestamp":"2026-11-21T10:00:00.000Z","version":"3.0.1",
+        "manufacturer":"ACME","serialNumber":"R-1","actions":[
+        {"actionId":"x","actionType":"cancelOrder","blockingType":"NONE"}]}"#,
+    )
+    .unwrap();
+    w.send_instant_actions(&cancel).unwrap();
+}
+
+/// The gap (m) from the robot's body, taken as its rectangle, to the chair.
+fn gap_to_chair(w: &World) -> f64 {
+    let p = w.pose(&id()).unwrap();
+    let shape = spec(0.5).shape;
+    let chair = Body::Circle(Circle::new(point(5.0, 0.0), 0.25));
+    gap(&place(&shape, p.x, p.y, p.heading), &chair)
+}
+
 #[test]
-fn granted_it_stays_until_the_thing_is_gone() {
+fn granted_it_drives_round_and_returns_to_its_line() {
     let mut w = world(0.5, 2.0, true);
     run(&mut w, 20.0);
     let at = x(&w);
     answer(&mut w, Grant::Queued);
+    run(&mut w, 1.0);
     assert_eq!(statuses(&mut w), [RequestStatus::Queued]);
-    answer(&mut w, Grant::Granted);
-    run(&mut w, 20.0);
-    // it does not drive round yet
-    assert_eq!(statuses(&mut w), [RequestStatus::Granted]);
     assert_eq!(x(&w), at);
-    run(&mut w, 40.0);
-    assert_eq!(statuses(&mut w), []);
+    answer(&mut w, Grant::Granted);
+
+    let (mut nearest, mut aside, mut off_the_line) = (f64::MAX, 0.0_f64, 0);
+    for _ in 0..(30.0 / DT) as u64 {
+        w.step();
+        let p = w.pose(&id()).unwrap();
+        nearest = nearest.min(gap_to_chair(&w));
+        aside = aside.max(p.y);
+        if p.y.abs() > 0.05 {
+            off_the_line += 1;
+            assert_eq!(statuses(&mut w), [RequestStatus::Granted], "at x = {}", p.x);
+            assert_eq!(w.snapshot().robots[0].status, RobotStatus::Driving);
+            // the path begins where the robot is
+            let path = report(&mut w).intermediate_path.unwrap();
+            assert!((path[0].x - p.x).hypot(path[0].y - p.y) < 0.11);
+        }
+    }
+    assert!(off_the_line > 20, "{off_the_line} steps beside the line");
+    assert!(aside > 0.6 && aside < 1.0, "{aside} m to the left");
+    assert!(nearest > 0.08, "{nearest} m from the chair");
+    // back on the line, past the chair that is still there, and arrived
+    let p = w.pose(&id()).unwrap();
+    assert!((p.x - 10.0).abs() < 0.01 && p.y.abs() < 1e-6, "{p:?}");
+    assert!(p.heading.abs() < 1e-6, "{p:?}");
     let state = report(&mut w);
     assert_eq!((state.edge_requests, state.intermediate_path), (None, None));
-    assert!((x(&w) - 10.0).abs() < 0.01, "arrived, x = {}", x(&w));
+    assert!(state.route.ahead().is_empty(), "{:?}", state.route);
+    assert_eq!(w.obstacle_report().unwrap().contacts, 0);
+}
+
+/// Here the way is back on the line only just before the node: the robot still
+/// arrives heading along the line.
+#[test]
+fn a_way_round_that_ends_at_the_node_leaves_the_heading_straight() {
+    let mut w = world_with_chair(8.1, 0.5, 2.0, true);
+    run(&mut w, 30.0);
+    answer(&mut w, Grant::Granted);
+    run(&mut w, 30.0);
+    let p = w.pose(&id()).unwrap();
+    assert!((p.x - 10.0).abs() < 0.01 && p.y.abs() < 1e-6, "{p:?}");
+    assert!(p.heading.abs() < 1e-6, "{p:?}");
+}
+
+/// Off the line it finishes the way round, holding its floor, whatever happens.
+#[test]
+fn cancelled_beside_the_line_it_keeps_its_request_until_it_is_back() {
+    let mut w = world(0.5, 2.0, true);
+    run(&mut w, 20.0);
+    answer(&mut w, Grant::Granted);
+    let mut steps = 0;
+    while w.pose(&id()).unwrap().y < 0.5 {
+        w.step();
+        steps += 1;
+        assert!(steps < 1000, "never left the line");
+    }
+    cancel(&mut w);
+    run(&mut w, 0.2);
+    assert_eq!(statuses(&mut w), [RequestStatus::Granted]);
+    run(&mut w, 40.0);
+    assert_eq!(statuses(&mut w), []);
+    let p = w.pose(&id()).unwrap();
+    assert!((p.x - 10.0).abs() < 0.01 && p.y.abs() < 1e-6, "{p:?}");
 }
 
 #[test]
@@ -177,13 +255,7 @@ fn refused_it_asks_no_more_and_stays() {
 fn a_cancelled_order_takes_its_requests_along() {
     let mut w = world(0.5, 2.0, true);
     run(&mut w, 20.0);
-    let cancel: InstantActions = serde_json::from_str(
-        r#"{"headerId":1,"timestamp":"2026-11-21T10:00:00.000Z","version":"3.0.1",
-        "manufacturer":"ACME","serialNumber":"R-1","actions":[
-        {"actionId":"x","actionType":"cancelOrder","blockingType":"NONE"}]}"#,
-    )
-    .unwrap();
-    w.send_instant_actions(&cancel).unwrap();
+    cancel(&mut w);
     assert_eq!(statuses(&mut w), []);
 }
 

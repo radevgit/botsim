@@ -1,6 +1,6 @@
 //! Simulated robots and the controller together: R-1 meets a chair on the road
 //! A → M → B, stands where the way round begins and asks, is granted, and R-2 on the
-//! road beside it is kept off that floor until the chair is gone.
+//! road beside it is kept off that floor until R-1 has left it.
 
 use botsim_link::state::{RequestStatus, State};
 use botsim_model::graph::Graph;
@@ -156,19 +156,25 @@ impl Site {
     }
 }
 
-/// With `middle` metres to the node M, R-1 asks for the edges of `asked`.
-fn run(middle: f64, asked: &[&str]) {
-    let mut site = Site::new(middle);
+/// The edges R-1 asks for.
+fn asked(site: &mut Site) -> Vec<String> {
+    let requests = site.state().edge_requests.unwrap_or_default();
+    requests
+        .iter()
+        .map(|q| site.world.graph().edges[q.edge].id.clone())
+        .collect()
+}
+
+/// A way over a node is granted but not driven yet: R-1 stands until the chair is gone.
+#[test]
+fn a_way_round_over_a_node_is_asked_for_edge_by_edge() {
+    let mut site = Site::new(5.0);
     site.run_to(0.1, Some(("A", "B")));
     site.run_to(20.0, None);
     let at = site.x(0);
     assert!(at > 2.5 && at < 4.8, "R-1 stands at x = {at}");
+    assert_eq!(asked(&mut site), ["A-M", "M-B"]);
     let requests = site.state().edge_requests.unwrap();
-    let edges: Vec<&str> = requests
-        .iter()
-        .map(|q| site.world.graph().edges[q.edge].id.as_str())
-        .collect();
-    assert_eq!(edges, asked);
     assert!(
         requests.iter().all(|q| q.status == RequestStatus::Granted),
         "{requests:?}"
@@ -187,13 +193,36 @@ fn run(middle: f64, asked: &[&str]) {
     assert_eq!(site.world.collisions().len(), 0);
 }
 
+/// The robot drives through M, asks on the second edge and drives round; R-2 is
+/// kept off the floor until R-1 is back on its line.
 #[test]
-fn a_way_round_over_a_node_is_asked_for_edge_by_edge() {
-    run(5.0, &["A-M", "M-B"]);
-}
-
-/// The robot drives through M and stands on the second edge.
-#[test]
-fn a_way_round_that_begins_on_the_next_edge_asks_for_that_one() {
-    run(2.0, &["M-B"]);
+fn granted_a_way_on_one_edge_it_drives_round() {
+    let mut site = Site::new(2.0);
+    site.run_to(0.1, Some(("A", "B")));
+    let mut seconds = 0.1;
+    while asked(&mut site).is_empty() {
+        seconds += DT;
+        assert!(seconds < 30.0, "R-1 never asked");
+        site.run_to(seconds, None);
+    }
+    assert_eq!(asked(&mut site), ["M-B"]);
+    // R-2 gets a job on the road beside while R-1 goes round
+    seconds += DT;
+    site.run_to(seconds, Some(("C", "D")));
+    let mut aside = 0.0_f64;
+    while !asked(&mut site).is_empty() {
+        seconds += DT;
+        assert!(seconds < 50.0, "R-1 keeps its request");
+        site.run_to(seconds, None);
+        aside = aside.max(site.world.pose(&site.ids[0]).unwrap().y);
+        assert!(site.x(1) < 1.0, "R-2 at x = {}", site.x(1));
+    }
+    assert!(aside > 0.6, "R-1 went {aside} m aside");
+    assert!(site.x(0) > 6.0, "R-1 at {}", site.x(0));
+    // both arrive while the chair is still there
+    site.run_to(58.0, None);
+    assert!((site.x(0) - 12.0).abs() < 0.01, "R-1 at {}", site.x(0));
+    assert!((site.x(1) - 12.0).abs() < 0.01, "R-2 at {}", site.x(1));
+    assert_eq!(site.world.obstacle_report().unwrap().contacts, 0);
+    assert_eq!(site.world.collisions().len(), 0);
 }

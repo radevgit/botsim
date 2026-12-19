@@ -217,6 +217,10 @@ struct StopAt {
 /// Room (m) added to the braking distance, for the time steps.
 const STOP_MARGIN: f64 = 0.05;
 
+/// Points of a way round this close (m) to an end of its edge are left out: on the
+/// line there they add nothing, and a tiny piece would have its own direction.
+const JOIN: f64 = 0.05;
+
 /// Snapshot of what the state report carries, taken from the driver.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
@@ -829,6 +833,59 @@ impl Driver {
                 .is_some_and(|s| self.along.s >= s - 1e-9)
     }
 
+    /// Drive the edge with `sequence_id` on another path: its line up to `aside`,
+    /// then `aside`, which starts and ends on the line, has arcs of at least
+    /// `radius` and is back on it `back_at` m along the edge, then the line again.
+    /// The heading follows the path. Returns how far along the new path (m) the
+    /// robot is back on the line; `None` if the edge is not ahead or the robot
+    /// cannot drive such arcs.
+    pub(crate) fn drive_round(
+        &mut self,
+        sequence_id: u32,
+        aside: &Path,
+        back_at: f64,
+        radius: f64,
+    ) -> Option<f64> {
+        let edges = &self.plan.as_ref()?.edges;
+        let i = edges.iter().position(|e| e.sequence_id == sequence_id)?;
+        let curve_speed = self.limits.max_angular_speed * radius;
+        if self.spec.kinematics == Kinematics::ThreeWheel && curve_speed < self.spec.min_speed {
+            return None;
+        }
+        let segment = self.segments.get_mut(i)?;
+        let (&start, &end) = (
+            segment.path.points().first()?,
+            segment.path.points().last()?,
+        );
+        let clear = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1) > JOIN;
+        let mut points = vec![start];
+        points.extend(
+            aside
+                .points()
+                .iter()
+                .copied()
+                .filter(|&p| clear(p, start) && clear(p, end)),
+        );
+        points.push(end);
+        let path = Path::polyline(&points)?;
+        let back = path.length() - (segment.length - back_at);
+        segment.length = path.length();
+        segment.path = Arc::new(path);
+        segment.follow = Some(0.0);
+        segment.curve_speed = Some(curve_speed);
+        Some(back)
+    }
+
+    /// Has the robot gone `s` m along the edge with `sequence_id`, or left it?
+    pub(crate) fn is_past(&self, sequence_id: u32, s: f64) -> bool {
+        self.plan
+            .as_ref()
+            .and_then(|p| p.edges.get(self.current))
+            .is_none_or(|e| {
+                e.sequence_id > sequence_id || (e.sequence_id == sequence_id && self.along.s >= s)
+            })
+    }
+
     /// The straight released line ahead with its corridors; `None` if the robot
     /// is not driving forwards along such a line.
     pub(crate) fn way_ahead(&self) -> Option<WayAhead> {
@@ -1342,6 +1399,11 @@ impl Driver {
                     self.pose.heading = normalize_angle(seg.path.tangent_at(along.s) + offset);
                 }
                 if arrived && stop.is_none() {
+                    // (a way round may end so near the node that the last piece of
+                    // the path is a little off the direction of the edge)
+                    if let Some(heading) = seg.follow.and_then(|_| seg.end_heading()) {
+                        self.pose.heading = heading;
+                    }
                     let actions = std::mem::take(&mut self.arrive_actions[self.current]);
                     let node = self.segments[self.current].end;
                     self.queue

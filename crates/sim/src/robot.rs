@@ -554,6 +554,12 @@ impl Robot {
         self.swerves.is_waiting(&self.driver)
     }
 
+    /// The thing the robot is driving round: its protective field does not look at
+    /// it, the shape of the way keeps the body clear of it.
+    pub fn passing(&self) -> Option<Object> {
+        self.swerves.passing()
+    }
+
     /// Receive responses: the controller's answers to zone and corridor requests.
     /// Answers to requests the robot does not have are ignored.
     pub fn take_responses(&mut self, responses: &[Response]) {

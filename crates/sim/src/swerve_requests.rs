@@ -5,9 +5,14 @@
 //! released line ahead, the robot works out the way round
 //! ([`botsim_model::swerve`]). If there is one, it stands where that way begins,
 //! states a request for each edge the way runs along, and with them the way as its
-//! `intermediatePath`. It stays there until the thing is gone, then removes the
-//! requests and drives on: **it does not drive round yet**. Refused, it removes
-//! the requests, does not ask again for that thing, and stays.
+//! `intermediatePath`. Refused, it removes the requests, does not ask again for
+//! that thing, and stays.
+//!
+//! All granted and the way on **one edge**, it drives round: it keeps the requests
+//! until it is back on the line, also if the thing goes, the order is cancelled or
+//! it breaks down meanwhile. A way over a node is **not driven yet** (a node is
+//! traversed only within its `allowedDeviationXY`): the robot stands until the
+//! thing is gone, then removes the requests and drives on.
 //!
 //! If there is no way round, or none it could still stop for, the robot does
 //! nothing here: its protective field stops it short of the thing.
@@ -16,16 +21,17 @@ use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::message::Millis;
 use botsim_link::response::Grant;
 use botsim_link::state::{EdgeRequest, RequestStatus, Waypoint};
+use botsim_model::path::Path;
 use botsim_model::safety::LATERAL_MARGIN;
 use botsim_model::spec::{RobotSpec, Shape};
 use botsim_model::swerve::{Object, swerve};
 
-use crate::drive::{Driver, WayAhead};
+use crate::drive::{Driver, Pose, WayAhead};
 
 /// How far ahead of its front (m) the robot sees a thing on its line (assumed).
 pub const LOOK_AHEAD: f64 = 2.0;
 
-/// The way round a robot is stopping for, or standing at.
+/// The way round a robot is stopping for, standing at or driving.
 #[derive(Debug, Clone)]
 struct Open {
     object: Object,
@@ -33,7 +39,15 @@ struct Open {
     /// The edges the way runs along, with their `sequenceId`s.
     edges: Vec<(usize, u32)>,
     /// The way off the line, from where the robot stands.
-    way: Vec<(f64, f64)>,
+    way: Path,
+    /// The radius (m) of its arcs.
+    radius: f64,
+    /// Of a way on one edge: its `sequenceId` and where on it (m) the way is back
+    /// on the line. `None`: the way runs over a node.
+    one_edge: Option<(u32, f64)>,
+    /// Set while the robot drives round: the edge's `sequenceId` and where on its
+    /// new path (m) the robot is back on the line.
+    round: Option<(u32, f64)>,
     /// Stated once the robot stands.
     requests: Vec<EdgeRequest>,
     path: Vec<Waypoint>,
@@ -68,14 +82,27 @@ impl SwerveRequester {
     ) {
         let order_id = driver.order().map(|(id, _)| OrderId::new(id));
         if let Some(open) = &mut self.open {
+            // once off the line it finishes the way, whatever happens
+            if let Some((sequence_id, back)) = open.round {
+                if driver.is_past(sequence_id, back) {
+                    self.open = None;
+                } else {
+                    open.path_from(driver.pose(), now);
+                }
+                return;
+            }
             let over = driver.is_canceled()
                 || open.order_id != order_id
                 || !objects.contains(&open.object);
             if over {
                 self.open = None;
                 driver.set_stop_at(None);
-            } else if open.requests.is_empty() && !open.refused && driver.stands_at_stop() {
-                open.state_requests(&mut self.last_id, spec, now);
+            } else if driver.stands_at_stop() {
+                if open.requests.is_empty() && !open.refused {
+                    open.state_requests(&mut self.last_id, spec, now);
+                } else if open.is_granted() {
+                    open.start(driver);
+                }
             }
             return;
         }
@@ -108,6 +135,7 @@ impl SwerveRequester {
         let mut start = 0.0;
         let mut stop = None;
         let mut edges = Vec::new();
+        let mut back = None;
         for (piece, &(edge, sequence_id)) in way.pieces.iter().zip(&way.edges) {
             let end = start + piece.path.length();
             if stop.is_none() && found.leaves_at < end {
@@ -115,6 +143,7 @@ impl SwerveRequester {
             }
             if end > found.leaves_at + 1e-9 && start < found.back_at - 1e-9 {
                 edges.push((edge, sequence_id));
+                back = Some((sequence_id, found.back_at - start));
             }
             start = end;
         }
@@ -122,8 +151,11 @@ impl SwerveRequester {
         self.open = stop.map(|_| Open {
             object,
             order_id,
+            one_edge: back.filter(|_| edges.len() == 1),
             edges,
-            way: found.aside.points().to_vec(),
+            way: found.aside,
+            radius: found.radius,
+            round: None,
             requests: Vec::new(),
             path: Vec::new(),
             refused: false,
@@ -132,7 +164,8 @@ impl SwerveRequester {
 
     /// The controller's answer to a request.
     pub(crate) fn respond(&mut self, request_id: &str, grant: Grant) {
-        let Some(open) = &mut self.open else {
+        // (a grant is not taken back once the robot drives: no `releaseLossBehavior` yet)
+        let Some(open) = self.open.as_mut().filter(|open| open.round.is_none()) else {
             return;
         };
         let Some(i) = open
@@ -154,9 +187,16 @@ impl SwerveRequester {
         }
     }
 
-    /// Drop everything: the order is cancelled or replaced.
+    /// Drop what is asked for: the order is cancelled or replaced. A robot that
+    /// drives round keeps its requests: it is off the line.
     pub(crate) fn clear(&mut self) {
-        self.open = None;
+        self.open = self.open.take().filter(|open| open.round.is_some());
+    }
+
+    /// The thing the robot is driving round.
+    pub(crate) fn passing(&self) -> Option<Object> {
+        let open = self.open.as_ref()?;
+        open.round.map(|_| open.object)
     }
 
     /// The `edgeRequests` and `intermediatePath` the robot states; `None` while
@@ -177,6 +217,41 @@ impl SwerveRequester {
 }
 
 impl Open {
+    fn is_granted(&self) -> bool {
+        !self.requests.is_empty()
+            && self
+                .requests
+                .iter()
+                .all(|r| r.status == RequestStatus::Granted)
+    }
+
+    /// Leave the line, if the way is one the robot drives.
+    fn start(&mut self, driver: &mut Driver) {
+        let Some((sequence_id, back_at)) = self.one_edge else {
+            return;
+        };
+        if let Some(back) = driver.drive_round(sequence_id, &self.way, back_at, self.radius) {
+            driver.set_stop_at(None);
+            self.round = Some((sequence_id, back));
+        }
+    }
+
+    /// The `intermediatePath` begins where the robot is: drop what is behind it.
+    fn path_from(&mut self, pose: Pose, now: Millis) {
+        let (sin, cos) = pose.heading.sin_cos();
+        self.path
+            .retain(|w| (w.x - pose.x) * cos + (w.y - pose.y) * sin > 1e-3);
+        self.path.insert(
+            0,
+            Waypoint {
+                x: pose.x,
+                y: pose.y,
+                theta: None,
+                eta: now,
+            },
+        );
+    }
+
     fn state_requests(&mut self, last_id: &mut u32, spec: &RobotSpec, now: Millis) {
         for &(edge, sequence_id) in &self.edges {
             *last_id = last_id.wrapping_add(1);
@@ -190,7 +265,7 @@ impl Open {
         // the times are those of a robot that drives it at its top speed (assumed)
         let mut distance = 0.0;
         let mut before: Option<(f64, f64)> = None;
-        for &(x, y) in &self.way {
+        for &(x, y) in self.way.points() {
             if let Some((a, b)) = before {
                 distance += (x - a).hypot(y - b);
             }

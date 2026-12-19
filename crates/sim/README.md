@@ -68,9 +68,8 @@ simulator and the server do not depend on each other.
 
 - It does not decide anything: no routes, no job assignment, no traffic rules.
 - Collisions and deadlocks are reported, not prevented or resolved.
-- No walls, and no people that move. Robots do not drive around an obstacle. A
-  robot standing at a node has no protective field; one turning there sees only
-  obstacles.
+- No walls, and no people that move. A robot standing at a node has no protective
+  field; one turning there sees only obstacles.
 - Zone types other than RELEASE are loaded and checked, but robots do not react
   to them. One zone set, for one map.
 - No edge actions, pause, operating modes, `factsheetRequest` or breakdowns.

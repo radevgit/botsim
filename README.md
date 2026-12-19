@@ -69,32 +69,32 @@ flowchart LR
 
 ## Workspace
 
-```text
+<pre>
 botsim/
 ├── crates/
-│   ├── model/         layout graph, robot types, path and safety geometry
-│   ├── link/          compact messages: fleet server, robots, doors, lifts
-│   ├── vda/           translation between link and VDA 5050 messages
+│   ├── <a href="crates/model">model/</a>         layout graph, robot types, path and safety geometry
+│   ├── <a href="crates/link">link/</a>          compact messages: fleet server, robots, doors, lifts
+│   ├── <a href="crates/vda">vda/</a>           translation between link and VDA 5050 messages
 │   ├── mqtt/          those messages over an MQTT broker
-│   ├── sim/           simulator: world, robots, orders, collisions, jobs
-│   ├── scenario/      scenario file (TOML): loading, building the world
-│   ├── router/        route search on the layout graph
-│   ├── dispatcher/    jobs to robots, charging and parking trips
-│   ├── server/        fleet server: control loop, slot for the traffic rules,
+│   ├── <a href="crates/sim">sim/</a>           simulator: world, robots, orders, collisions, jobs
+│   ├── <a href="crates/scenario">scenario/</a>      scenario file (TOML): loading, building the world
+│   ├── <a href="crates/router">router/</a>        route search on the layout graph
+│   ├── <a href="crates/dispatcher">dispatcher/</a>    jobs to robots, charging and parking trips
+│   ├── <a href="crates/server">server/</a>        fleet server: control loop, slot for the traffic rules,
 │   │                  traffic adapter
-│   ├── baseline/      first come, first served traffic rules, kept as reference
-│   ├── traffic/       passing order at shared spots (policy = "traffic")
-│   ├── space/         swept robot outlines and the conflict map
-│   ├── runner/        command line, JSON summary; connects the server and the
+│   ├── <a href="crates/baseline">baseline/</a>      first come, first served traffic rules, kept as reference
+│   ├── <a href="crates/traffic">traffic/</a>       passing order at shared spots (policy = "traffic")
+│   ├── <a href="crates/space">space/</a>         swept robot outlines and the conflict map
+│   ├── <a href="crates/runner">runner/</a>        command line, JSON summary; connects the server and the
 │   │                  simulator (package botsim)
-│   ├── check/         static layout checker (checks: see its README)
-│   ├── record/        recording of a run (JSON Lines)
-│   ├── replay/        recording of the fleet server's inputs, and replay
-│   ├── export/        PNG frames for videos, layout generators
-│   └── viewer/        replay window, check overlay, usage heat map
-└── scenarios/         example scenarios and layouts, one folder per layout
+│   ├── <a href="crates/check">check/</a>         static layout checker (checks: see its README)
+│   ├── <a href="crates/record">record/</a>        recording of a run (JSON Lines)
+│   ├── <a href="crates/replay">replay/</a>        recording of the fleet server's inputs, and replay
+│   ├── <a href="crates/export">export/</a>        PNG frames for videos, layout generators
+│   └── <a href="crates/viewer">viewer/</a>        replay window, check overlay, usage heat map
+└── <a href="scenarios">scenarios/</a>         example scenarios and layouts, one folder per layout
                        (the robots' factsheets in robots/)
-```
+</pre>
 
 Each crate's package is `botsim-<folder>`, except the runner, which is `botsim`.
 

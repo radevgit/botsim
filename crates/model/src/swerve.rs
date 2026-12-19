@@ -1,9 +1,9 @@
 //! The shape of a way round an object, inside the corridor (level 2).
 //!
-//! Geometry only: robots do not drive it yet. The robot leaves the line it drives on
-//! in an S-bend of two arcs, passes the object beside the line, and comes back in the
-//! same way. It may do this over several edges, if they continue in one straight
-//! line. Its whole body is checked against the object and the corridor, also while it
+//! Geometry only. The robot leaves the line it drives on in an S-bend of two arcs,
+//! passes the object beside the line, and comes back in the same way. It may do this
+//! over several edges, if they continue in one straight line (the simulated robot
+//! drives only a way on one edge so far). Its whole body is checked against the object and the corridor, also while it
 //! is turned away from the line; a body over two edges must stay inside both
 //! corridors. Where it drives on the line, the corridor is not looked at.
 
