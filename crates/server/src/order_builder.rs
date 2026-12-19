@@ -27,13 +27,19 @@
 //! carries the LIF's orientation for the type. Not yet: `maximumSpeed`.
 //!
 //! **Corridor** ([`build_order_with`]): each edge carries the LIF's corridor for the
-//! type, with `releaseRequired`: the robot must ask before it leaves the edge.
+//! type, with `releaseRequired`: the robot must ask before it leaves the edge. A node
+//! where the plan goes straight on between two such edges carries an
+//! `allowedDeviationXY` across the line, so that a way round may pass beside it.
+
+use std::f64::consts::FRAC_PI_2;
 
 use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::message::{Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::order::{
-    Action, Blocking, Leg, NodeAction, Order, OrderCorridor, OrientationType,
+    Action, Blocking, Deviation, Leg, NodeAction, NodeDeviation, Order, OrderCorridor,
+    OrientationType,
 };
+use botsim_model::angle::{angle_diff, normalize_angle};
 use botsim_model::graph::{EdgeIdx, EdgeOrientation, Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::robot::RobotNo;
@@ -41,6 +47,13 @@ use botsim_router::route::shortest_path;
 
 /// How many nodes ahead of the robot are released.
 pub const RELEASE_WINDOW: usize = 2;
+
+/// How far along the line (m) the deviation at a node passed on a way round
+/// reaches (assumed).
+const DEVIATION_ALONG: f64 = 0.1;
+/// Two edges go on in one straight line if their directions differ by no more
+/// (rad): what a robot asks of a line it goes round on.
+const SAME_DIRECTION: f64 = 1e-6;
 
 /// Action type at the pickup node.
 pub const PICK: &str = "pick";
@@ -203,6 +216,47 @@ pub fn build_order(
     build_order_with(graph, h, plan, from, released_through, None, None)
 }
 
+/// The deviation allowed at plan node `i` to the type `(manufacturer, series)`, so
+/// that a way round may pass beside the node: an ellipse across the line, as wide as
+/// a swerve can use. `None` unless the plan goes straight on there, on two edges with
+/// a corridor, and has nothing to do at the node.
+///
+/// It is worked out from the plan, not from what is released, so that the node is
+/// sent the same in every update.
+fn straight_on(
+    graph: &Graph,
+    plan: &Plan,
+    i: usize,
+    (manufacturer, series): (&str, &str),
+) -> Option<Deviation> {
+    if i >= plan.last() || !plan.actions.get(i)?.is_empty() {
+        return None;
+    }
+    let edge = |idx: usize| {
+        let id = *plan.edges.get(idx)?;
+        let edge = graph.edges.get(id)?;
+        let corridor = edge.props_for(manufacturer, series)?.corridor?;
+        let path = graph.edge_path(id, manufacturer, series);
+        (!edge.map_transition && path.is_straight()).then(|| (path.end_directions(), corridor))
+    };
+    let ((_, arriving), before) = edge(i.checked_sub(1)?)?;
+    let ((leaving, _), after) = edge(i)?;
+    if angle_diff(arriving, leaving).abs() > SAME_DIRECTION {
+        return None;
+    }
+    // (a swerve over the node stays inside both corridors, on one side of the line)
+    let across = before
+        .left
+        .min(after.left)
+        .max(before.right.min(after.right));
+    // (the standard's `a` is the larger axis)
+    (across > DEVIATION_ALONG).then(|| Deviation {
+        a: across,
+        b: DEVIATION_ALONG,
+        theta: normalize_angle(leaving + FRAC_PI_2),
+    })
+}
+
 /// Like [`build_order`]; with `orient` (manufacturer and series of the robot) every
 /// edge carries the orientation the LIF gives that type on it (`orientationType`,
 /// `orientation`), so that an omnidirectional robot faces as the layout says (along
@@ -282,6 +336,18 @@ pub fn build_order_with(
         actions,
     )
     .ok()?;
+    let deviations = match corridor_of {
+        Some(robot_type) => (from..=plan.last())
+            .filter_map(|i| {
+                Some(NodeDeviation {
+                    node: u32::try_from(i - from).ok()?,
+                    deviation: straight_on(graph, plan, i, robot_type)?,
+                })
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    let order = order.with_deviations(deviations).ok()?;
 
     Some(ToRobot {
         header: Header {

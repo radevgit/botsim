@@ -2,7 +2,7 @@
 //! A → M → B, stands where the way round begins and asks, is granted, and R-2 on the
 //! road beside it is kept off that floor until R-1 has left it.
 
-use botsim_link::state::{RequestStatus, State};
+use botsim_link::state::State;
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
@@ -108,6 +108,8 @@ impl Site {
                 .unwrap();
         }
         world.set_safety_stop(true);
+        // (as a scenario does unless told otherwise)
+        world.set_pass_through(true);
         world
             .add_obstacle(ObstacleSpec {
                 id: "chair".into(),
@@ -165,28 +167,33 @@ fn asked(site: &mut Site) -> Vec<String> {
         .collect()
 }
 
-/// A way over a node is granted but not driven yet: R-1 stands until the chair is gone.
+/// The controller's order lets the robot pass beside M: R-1 asks for both edges, is
+/// granted and drives round; R-2 is kept off the floor until R-1 is back on its line.
 #[test]
-fn a_way_round_over_a_node_is_asked_for_edge_by_edge() {
+fn a_way_round_over_a_node_is_asked_for_edge_by_edge_and_driven() {
     let mut site = Site::new(5.0);
     site.run_to(0.1, Some(("A", "B")));
-    site.run_to(20.0, None);
-    let at = site.x(0);
-    assert!(at > 2.5 && at < 4.8, "R-1 stands at x = {at}");
+    let mut seconds = 0.1;
+    while asked(&mut site).is_empty() {
+        seconds += DT;
+        assert!(seconds < 30.0, "R-1 never asked");
+        site.run_to(seconds, None);
+    }
     assert_eq!(asked(&mut site), ["A-M", "M-B"]);
-    let requests = site.state().edge_requests.unwrap();
-    assert!(
-        requests.iter().all(|q| q.status == RequestStatus::Granted),
-        "{requests:?}"
-    );
-    // R-2 gets a job on the road beside: it may not pass the floor of the way round
-    site.run_to(20.1, Some(("C", "D")));
-    site.run_to(55.0, None);
-    assert!(site.x(1) < 1.0, "R-2 at x = {}", site.x(1));
-    assert_eq!(site.x(0), at);
-    // the chair is gone: the request with it, and both arrive
-    site.run_to(120.0, None);
-    assert_eq!(site.state().edge_requests, None);
+    seconds += DT;
+    site.run_to(seconds, Some(("C", "D")));
+    let mut aside = 0.0_f64;
+    while !asked(&mut site).is_empty() {
+        seconds += DT;
+        assert!(seconds < 50.0, "R-1 keeps its requests");
+        site.run_to(seconds, None);
+        aside = aside.max(site.world.pose(&site.ids[0]).unwrap().y);
+        assert!(site.x(1) < 1.0, "R-2 at x = {}", site.x(1));
+    }
+    assert!(aside > 0.6, "R-1 went {aside} m aside");
+    assert!(site.x(0) > 6.0, "R-1 at {}", site.x(0));
+    // both arrive while the chair is still there
+    site.run_to(58.0, None);
     assert!((site.x(0) - 12.0).abs() < 0.01, "R-1 at {}", site.x(0));
     assert!((site.x(1) - 12.0).abs() < 0.01, "R-2 at {}", site.x(1));
     assert_eq!(site.world.obstacle_report().unwrap().contacts, 0);

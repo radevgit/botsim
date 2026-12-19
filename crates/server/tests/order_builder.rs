@@ -9,7 +9,7 @@ use botsim_model::time::unix_ms_from_utc;
 use botsim_router::route::shortest_path;
 use botsim_server::cycle::robot_no;
 use botsim_server::order_builder::{
-    OrderHeader, Plan, RELEASE_WINDOW, build_order as try_build_order, build_order_with,
+    OrderHeader, Plan, PlanAction, RELEASE_WINDOW, build_order as try_build_order, build_order_with,
 };
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::robot::Reception::Accepted;
@@ -205,6 +205,77 @@ fn the_edges_carry_the_corridor_of_the_robots_type() {
         assert!(o.edges[0].corridor.is_none());
     }
     assert!(with_one > 0);
+}
+
+/// A node between two edges in one straight line with corridors lets a way round
+/// pass beside it; a bend, the ends of the route, a node with an action and a type
+/// without a corridor do not.
+#[test]
+fn a_straight_node_carries_a_deviation_across_the_line() {
+    let ty = r#""mobileRobotTypes":[{"manufacturer":"ACME","seriesName":"X1"}]"#;
+    let nodes: Vec<String> = [("A", 0, 0), ("B", 3, 0), ("C", 6, 0), ("D", 6, 3)]
+        .iter()
+        .map(|(id, x, y)| {
+            format!(
+                r#"{{"nodeId":"{id}","mapId":"M","nodePosition":{{"x":{x},"y":{y}}},
+                "mobileRobotTypeNodeProperties":[{{{ty}}}]}}"#
+            )
+        })
+        .collect();
+    // (to the left and right: A-B 2.0 and 0.5, B-C 0.8 and 0.9)
+    let edges: Vec<String> = [
+        ("A", "B", 2.0, 0.5),
+        ("B", "C", 0.8, 0.9),
+        ("C", "D", 2.0, 2.0),
+    ]
+    .iter()
+    .map(|(a, b, left, right)| {
+        format!(
+            r#"{{"edgeId":"{a}-{b}","startNodeId":"{a}","endNodeId":"{b}",
+                "mobileRobotTypeEdgeProperties":[{{{ty},"corridor":{{
+                "maximumLeftWidth":{left},"maximumRightWidth":{right},
+                "corridorReferencePoint":"CONTOUR"}}}}]}}"#
+        )
+    })
+    .collect();
+    let lif = serde_json::from_str(&format!(
+        r#"{{"metaInformation":{{"lifId":"t","creator":"t","exportTimestamp":"2026-11-20T10:00:00.000Z","lifVersion":"2.0.0"}},
+        "origins":[{{"originId":"O","layouts":[{{"layoutId":"L","layoutVersion":"1",
+        "nodes":[{}],"edges":[{}]}}]}}]}}"#,
+        nodes.join(","),
+        edges.join(",")
+    ))
+    .unwrap();
+    let g = Graph::from_lif(&lif).unwrap();
+    let p = plan(&g, "A", "D");
+    let x1 = Some(("ACME", "X1"));
+    let deviations = |p: &Plan, from: usize, corridor_of| {
+        let message = build_order_with(&g, &header(0), p, from, p.last(), None, corridor_of);
+        let order = translate::vda_order(&g, &robot(), &message.unwrap());
+        order
+            .nodes
+            .into_iter()
+            .filter_map(|n| {
+                let ellipse = n.node_position?.allowed_deviation_xy?;
+                Some((n.node_id, ellipse.a, ellipse.b, ellipse.theta))
+            })
+            .collect::<Vec<_>>()
+    };
+    let b = vec![("B".to_string(), 0.8, 0.1, std::f64::consts::FRAC_PI_2)];
+    assert_eq!(deviations(&p, 0, x1), b);
+    // an update that starts at B sends it again
+    assert_eq!(deviations(&p, 1, x1), b);
+    assert_eq!(deviations(&p, 0, None), []);
+    // something to do at B
+    let mut stops = p.clone();
+    stops.actions[1].push(PlanAction {
+        kind: "pick".into(),
+        job: None,
+    });
+    assert_eq!(deviations(&stops, 0, x1), []);
+    // B is the end of the route
+    let short = Plan::new(&g, p.nodes[0], vec![p.edges[0]]);
+    assert_eq!(deviations(&short, 0, x1), []);
 }
 
 #[test]

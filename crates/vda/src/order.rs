@@ -9,7 +9,8 @@
 use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::message::{Header, ToRobot, ToRobotBody};
 use botsim_link::order::{
-    Action, Blocking, CorridorReference, Leg, NodeAction, Order, OrderCorridor, OrientationType,
+    Action, Blocking, CorridorReference, Deviation, Leg, NodeAction, NodeDeviation, Order,
+    OrderCorridor, OrientationType,
 };
 use botsim_model::errors::ErrorType;
 use vda5050::order as vda;
@@ -95,12 +96,28 @@ impl Translator {
                 .map(|a| action_to_vda(&a.action))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(invalid)?;
+            // (a position is sent only where it carries a deviation: our robots know
+            // where the nodes are)
+            let node_position = order
+                .deviation_at(at)
+                .map(|d| {
+                    let (x, y, map) = self.node_place(number).map_err(unreachable)?;
+                    Ok::<_, Refusal>(vda::NodePosition {
+                        x,
+                        y,
+                        theta: None,
+                        allowed_deviation_xy: Some(deviation_to_vda(d).map_err(invalid)?),
+                        allowed_deviation_theta: None,
+                        map_id: map.to_string(),
+                    })
+                })
+                .transpose()?;
             Ok(vda::Node {
                 node_id: self.node_name(number).map_err(unreachable)?.to_string(),
                 sequence_id: first + 2 * at,
                 node_descriptor: None,
                 released: i <= released,
-                node_position: None,
+                node_position,
                 actions,
             })
         };
@@ -231,6 +248,19 @@ impl Translator {
         // (the release rules give: an edge is released if and only if the node it
         // ends at is, and those are the first ones)
         let released = edges.iter().take_while(|e| e.released).count() as u32;
+        let mut deviations = Vec::new();
+        for (i, n) in nodes.iter().enumerate() {
+            let ellipse = n
+                .node_position
+                .as_ref()
+                .and_then(|p| p.allowed_deviation_xy.as_ref());
+            if let Some(ellipse) = ellipse {
+                deviations.push(NodeDeviation {
+                    node: i as u32,
+                    deviation: deviation_from_vda(ellipse).map_err(invalid)?,
+                });
+            }
+        }
         Order::new(
             OrderId::new(message.order_id.as_str()),
             message.order_update_id,
@@ -240,6 +270,7 @@ impl Translator {
             released,
             actions,
         )
+        .and_then(|order| order.with_deviations(deviations))
         .map_err(|e| invalid(Problem::Shape(e)))
     }
 }
@@ -328,6 +359,22 @@ fn corridor_from_vda(c: &vda::Corridor) -> Result<OrderCorridor, Problem> {
             _ => CorridorReference::KinematicCenter,
         },
         release_required: c.release_required.unwrap_or(false),
+    })
+}
+
+fn deviation_to_vda(d: Deviation) -> Result<vda::AllowedDeviationXy, Problem> {
+    Ok(vda::AllowedDeviationXy {
+        a: width(d.a, "nodes[].nodePosition.allowedDeviationXY.a")?,
+        b: width(d.b, "nodes[].nodePosition.allowedDeviationXY.b")?,
+        theta: finite(d.theta, "nodes[].nodePosition.allowedDeviationXY.theta")?,
+    })
+}
+
+fn deviation_from_vda(d: &vda::AllowedDeviationXy) -> Result<Deviation, Problem> {
+    Ok(Deviation {
+        a: width(d.a, "nodes[].nodePosition.allowedDeviationXY.a")?,
+        b: width(d.b, "nodes[].nodePosition.allowedDeviationXY.b")?,
+        theta: finite(d.theta, "nodes[].nodePosition.allowedDeviationXY.theta")?,
     })
 }
 

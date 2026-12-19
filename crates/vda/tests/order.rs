@@ -8,7 +8,7 @@ mod common;
 
 use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::message::{Millis, ToRobot, ToRobotBody};
-use botsim_link::order::{Leg, NodeAction, Order, OrientationType};
+use botsim_link::order::{Deviation, Leg, NodeAction, NodeDeviation, Order, OrientationType};
 use botsim_model::errors::ErrorType;
 use botsim_model::robot::RobotNo;
 use botsim_vda::report::{Issue, Item, Problem};
@@ -356,6 +356,43 @@ fn numbers_outside_the_layout_are_not_sent() {
         assert_eq!(issue.error, Some(ErrorType::NoRouteToTarget));
         assert_eq!(issue.references, references(&[("orderId", "o1")]));
     }
+}
+
+/// A node with a deviation is sent with its position and read back; one without is
+/// sent without a position.
+#[test]
+fn a_deviation_at_a_node_goes_there_and_back() {
+    let deviation = Deviation {
+        a: 0.9,
+        b: 0.1,
+        theta: 1.5,
+    };
+    let order = built("o1", 0, vec![leg(0, 1), leg(1, 2)], vec![])
+        .with_deviations(vec![NodeDeviation { node: 1, deviation }])
+        .unwrap();
+    let sent = outgoing(order.clone()).unwrap();
+    assert_eq!(sent.nodes[0].node_position, None);
+    assert_eq!(sent.nodes[2].node_position, None);
+    let position = sent.nodes[1].node_position.as_ref().unwrap();
+    assert_eq!(position.theta, None);
+    let given = position.allowed_deviation_xy.as_ref().unwrap();
+    assert_eq!((given.a, given.b, given.theta), (0.9, 0.1, 1.5));
+    let back = accepted(&sent);
+    assert_eq!(back.deviation_at(1), Some(deviation));
+    assert_eq!((back.deviation_at(0), back.deviation_at(2)), (None, None));
+
+    let mut negative = sent;
+    if let Some(p) = negative.nodes[1].node_position.as_mut()
+        && let Some(ellipse) = p.allowed_deviation_xy.as_mut()
+    {
+        ellipse.b = -0.1;
+    }
+    invalid(
+        &negative,
+        Problem::OutOfRange {
+            field: "nodes[].nodePosition.allowedDeviationXY.b",
+        },
+    );
 }
 
 #[test]

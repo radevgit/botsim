@@ -169,6 +169,15 @@ impl Translator {
             })
     }
 
+    /// Where the node is: x, y (m) and the name of its map.
+    pub(crate) fn node_place(&self, node: NodeIdx) -> Result<(f64, f64, &str), Problem> {
+        let n = self.graph.nodes.get(node).ok_or(Problem::OutsideLayout {
+            item: Item::Node,
+            number: node,
+        })?;
+        Ok((n.x, n.y, self.map_name(n.map)?))
+    }
+
     pub(crate) fn edge_name(&self, edge: EdgeIdx) -> Result<&str, Problem> {
         self.graph
             .edges

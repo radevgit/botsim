@@ -18,7 +18,7 @@
 use std::fmt;
 
 use botsim_link::ids::OrderId;
-use botsim_link::order::{Order, OrderCorridor};
+use botsim_link::order::{Deviation, Order, OrderCorridor};
 
 use crate::actions::ActionSpec;
 use crate::drive::RouteEdge;
@@ -55,6 +55,9 @@ pub struct PlanNode {
     pub node: NodeIdx,
     pub sequence_id: u32,
     pub released: bool,
+    /// The order's `allowedDeviationXY` at the node: how far beside it the robot
+    /// may pass on a way round.
+    pub deviation: Option<Deviation>,
 }
 
 /// An edge of the order as the state report carries it.
@@ -128,6 +131,7 @@ pub fn route_from_order(graph: &Graph, order: &Order) -> Result<OrderRoute, Orde
         node: start,
         sequence_id: first,
         released: true,
+        deviation: order.deviation_at(0),
     });
     let mut at = start;
     for (i, leg) in (0u32..).zip(order.legs()) {
@@ -159,6 +163,8 @@ pub fn route_from_order(graph: &Graph, order: &Order) -> Result<OrderRoute, Orde
             node: end,
             sequence_id: first + 2 * i + 2,
             released: is_released,
+            // (`Order::new` has checked that the numbers of the order's nodes fit)
+            deviation: order.deviation_at(i + 1),
         });
         at = end;
     }

@@ -9,6 +9,8 @@ pub enum ShapeError {
     TooManyReleased { released: u32, there: usize },
     /// An action is at node `node`, but the last node of the order is `last`.
     ActionBeyondRoute { node: u32, last: u32 },
+    /// A deviation is given for node `node`, but the last node of the order is `last`.
+    DeviationBeyondRoute { node: u32, last: u32 },
     /// A state report has steps ahead but no last node to count them from.
     AheadWithoutLastNode,
     /// A `sequenceId` would not fit in 32 bits.
@@ -23,6 +25,9 @@ impl fmt::Display for ShapeError {
             }
             ShapeError::ActionBeyondRoute { node, last } => {
                 write!(f, "an action at node {node}, but the last node is {last}")
+            }
+            ShapeError::DeviationBeyondRoute { node, last } => {
+                write!(f, "a deviation at node {node}, but the last node is {last}")
             }
             ShapeError::AheadWithoutLastNode => {
                 write!(f, "steps ahead without a last node")

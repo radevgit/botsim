@@ -293,8 +293,13 @@ each lift and door by its number.
   - **Corridor:** every edge of an order carries the layout's `corridor` for the
     robot's type: the two widths, `corridorReferencePoint` as the layout says
     (`KINEMATIC_CENTER` if it says nothing) and `releaseRequired` true (the robot
-    must ask before it leaves the edge). Robots do not leave the edge yet, so the
-    conflicts and the release are as without it.
+    must ask before it leaves the edge). A node where the route goes straight on
+    between two such edges, with no action there, carries an `allowedDeviationXY`
+    across the line (0.1 m along it, assumed). A simulated robot with a thing on its
+    line asks to go round it and, once granted, drives round, also beside such
+    nodes; over a node only if it drives through nodes (`drive_through_nodes`). A
+    cancelled order does not stop it beside a node: it finishes the way. Until a
+    robot asks, the conflicts and the release are as without the corridor.
   - **Three-wheel (car-like) robots (S70).** The factsheet has no field for a turning
     radius, so these limits are the simulator's own choice:
     - It **cannot turn on the spot**. An edge must start in the direction the robot

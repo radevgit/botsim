@@ -220,6 +220,8 @@ const STOP_MARGIN: f64 = 0.05;
 /// Points of a way round this close (m) to an end of its edge are left out: on the
 /// line there they add nothing, and a tiny piece would have its own direction.
 const JOIN: f64 = 0.05;
+/// Points of a way round nearer to each other along the line than this (m) are one.
+const SAME_PLACE: f64 = 1e-6;
 
 /// Snapshot of what the state report carries, taken from the driver.
 #[derive(Debug, Clone, PartialEq)]
@@ -304,6 +306,9 @@ struct Segment {
     /// The rotation the layout allows at the end node of this edge (`None` for a
     /// lift ride), to be combined with the next edge's start node rule.
     end_rotation: Option<Rotation>,
+    /// On a way round over a node: the path goes on into the next segment, and
+    /// the robot passes beside the node between them.
+    joined: bool,
 }
 
 impl Driver {
@@ -385,6 +390,7 @@ fn build_segments(
                 curve_speed: None,
                 turn_ccw: None,
                 end_rotation: None,
+                joined: false,
                 ride: Some(RideEnd {
                     edge: re.edge,
                     map: b.map,
@@ -489,6 +495,7 @@ fn build_segments(
             curve_speed,
             turn_ccw,
             end_rotation: Some(end_rotation),
+            joined: false,
         });
         at = e.end;
     }
@@ -760,7 +767,7 @@ impl Driver {
     /// Then the speed is the lowest of the two edges' limits, and low enough to
     /// stop at the end of the next edge.
     fn speed_at_end(&self) -> f64 {
-        if !self.pass_through || self.canceled || self.is_stopping() {
+        if !self.pass_through || self.is_stopping() {
             return 0.0;
         }
         let (Some(cur), Some(next)) = (
@@ -769,6 +776,11 @@ impl Driver {
         ) else {
             return 0.0;
         };
+        // (beside a node on a way round the robot is off the line: it goes on,
+        // also if the order was cancelled)
+        if !cur.joined && self.canceled {
+            return 0.0;
+        }
         let next_seq = self
             .plan
             .as_ref()
@@ -780,13 +792,15 @@ impl Driver {
             || next.ride.is_some()
             || barred
             || !self.arrive_actions[self.current].is_empty()
-            // the curves join smoothly: the path ends in the direction the next one starts in
-            || angle_diff(cur.end_dir, next.start_dir).abs() > 1e-6
+            // the curves join smoothly: the path ends in the direction the next one starts in,
             // and the heading the robot ends this edge with is the one the next needs
-            || next.heading.is_some_and(|h| {
-                let ends_with = cur.end_heading().unwrap_or(self.pose.heading);
-                angle_diff(ends_with, h).abs() > 1e-9
-            })
+            // (the parts of a way round are one path: nothing to compare)
+            || (!cur.joined
+                && (angle_diff(cur.end_dir, next.start_dir).abs() > 1e-6
+                    || next.heading.is_some_and(|h| {
+                        let ends_with = cur.end_heading().unwrap_or(self.pose.heading);
+                        angle_diff(ends_with, h).abs() > 1e-9
+                    })))
         {
             return 0.0;
         }
@@ -833,47 +847,118 @@ impl Driver {
                 .is_some_and(|s| self.along.s >= s - 1e-9)
     }
 
-    /// Drive the edge with `sequence_id` on another path: its line up to `aside`,
+    /// The paths of the edges `sequence_ids`, which follow each other in one
+    /// straight line, with the way round `aside` on them: a part of it for each
+    /// edge, cut where it crosses a node. `None` if the edges are not there, or
+    /// the robot may not pass beside one of the nodes: it does not drive through
+    /// nodes ([`Driver::set_pass_through`]), it has an action there, or the
+    /// order's deviation does not reach the place where the way crosses.
+    pub(crate) fn way_round(&self, sequence_ids: &[u32], aside: &Path) -> Option<Vec<Path>> {
+        if sequence_ids.len() > 1 && !self.pass_through {
+            return None;
+        }
+        let plan = self.plan.as_ref()?;
+        let first = plan
+            .edges
+            .iter()
+            .position(|e| Some(&e.sequence_id) == sequence_ids.first())?;
+        let (sin, cos) = self.segments.get(first)?.start_dir.sin_cos();
+        let &origin = aside.points().first()?;
+        // how far along the line a point is
+        let along = |p: (f64, f64)| (p.0 - origin.0) * cos + (p.1 - origin.1) * sin;
+        let crossing = |s: f64| {
+            aside.points().windows(2).find_map(|w| {
+                let (&p, &q) = (w.first()?, w.last()?);
+                let (a, b) = (along(p), along(q));
+                (a < s && s <= b).then(|| {
+                    let t = (s - a) / (b - a);
+                    (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1))
+                })
+            })
+        };
+        let clear = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1) > JOIN;
+        let mut paths = Vec::with_capacity(sequence_ids.len());
+        // where the part begins: along the line, and the point beside the node
+        let mut before: Option<(f64, (f64, f64))> = None;
+        for (k, &sequence_id) in sequence_ids.iter().enumerate() {
+            let i = first + k;
+            if plan.edges.get(i)?.sequence_id != sequence_id {
+                return None;
+            }
+            let path = &self.segments.get(i)?.path;
+            let (&start, &end) = (path.points().first()?, path.points().last()?);
+            let cut = if k + 1 == sequence_ids.len() {
+                None
+            } else {
+                let point = crossing(along(end))?;
+                let reached = plan
+                    .nodes
+                    .get(i + 1)?
+                    .deviation
+                    .is_some_and(|d| d.contains(point.0 - end.0, point.1 - end.1));
+                if !reached || !self.arrive_actions.get(i)?.is_empty() {
+                    return None;
+                }
+                Some((along(end), point))
+            };
+            let mut points = vec![before.map_or(start, |(_, point)| point)];
+            points.extend(aside.points().iter().copied().filter(|&p| {
+                before.map_or_else(|| clear(p, start), |(s, _)| along(p) > s + SAME_PLACE)
+                    && cut.map_or_else(|| clear(p, end), |(s, _)| along(p) < s - SAME_PLACE)
+            }));
+            points.push(cut.map_or(end, |(_, point)| point));
+            paths.push(Path::polyline(&points)?);
+            before = cut;
+        }
+        Some(paths)
+    }
+
+    /// Drive the edges `sequence_ids` on other paths: their line up to `aside`,
     /// then `aside`, which starts and ends on the line, has arcs of at least
-    /// `radius` and is back on it `back_at` m along the edge, then the line again.
-    /// The heading follows the path. Returns how far along the new path (m) the
-    /// robot is back on the line; `None` if the edge is not ahead or the robot
-    /// cannot drive such arcs.
+    /// `radius` and is back on it `back_at` m along the last edge, then the line
+    /// again. The robot passes beside the nodes between them ([`Driver::way_round`])
+    /// without stopping. The heading follows the path. Returns how far along the
+    /// last new path (m) the robot is back on the line; `None` if it cannot drive
+    /// the way.
     pub(crate) fn drive_round(
         &mut self,
-        sequence_id: u32,
+        sequence_ids: &[u32],
         aside: &Path,
         back_at: f64,
         radius: f64,
     ) -> Option<f64> {
-        let edges = &self.plan.as_ref()?.edges;
-        let i = edges.iter().position(|e| e.sequence_id == sequence_id)?;
+        let paths = self.way_round(sequence_ids, aside)?;
         let curve_speed = self.limits.max_angular_speed * radius;
         if self.spec.kinematics == Kinematics::ThreeWheel && curve_speed < self.spec.min_speed {
             return None;
         }
-        let segment = self.segments.get_mut(i)?;
-        let (&start, &end) = (
-            segment.path.points().first()?,
-            segment.path.points().last()?,
-        );
-        let clear = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1) > JOIN;
-        let mut points = vec![start];
-        points.extend(
-            aside
-                .points()
-                .iter()
-                .copied()
-                .filter(|&p| clear(p, start) && clear(p, end)),
-        );
-        points.push(end);
-        let path = Path::polyline(&points)?;
-        let back = path.length() - (segment.length - back_at);
-        segment.length = path.length();
-        segment.path = Arc::new(path);
-        segment.follow = Some(0.0);
-        segment.curve_speed = Some(curve_speed);
-        Some(back)
+        let edges = &self.plan.as_ref()?.edges;
+        let first = edges
+            .iter()
+            .position(|e| Some(&e.sequence_id) == sequence_ids.first())?;
+        let count = paths.len();
+        let mut back = None;
+        for (k, path) in paths.into_iter().enumerate() {
+            let segment = self.segments.get_mut(first + k)?;
+            let last = k + 1 == count;
+            if last {
+                back = Some(path.length() - (segment.length - back_at));
+            }
+            segment.length = path.length();
+            segment.path = Arc::new(path);
+            segment.follow = Some(0.0);
+            segment.curve_speed = Some(curve_speed);
+            segment.joined = !last;
+        }
+        back
+    }
+
+    /// Is the robot past a node it went by on a way round, on the edge after it?
+    fn beside_node(&self) -> bool {
+        self.current
+            .checked_sub(1)
+            .and_then(|i| self.segments.get(i))
+            .is_some_and(|s| s.joined)
     }
 
     /// Has the robot gone `s` m along the edge with `sequence_id`, or left it?
@@ -1067,12 +1152,17 @@ impl Driver {
 
         // keep the segment being driven (to its end node), or none if standing at a
         // node; a robot in the cabin cannot stop there and finishes the ride
-        let on_the_way = matches!(self.phase, Phase::Driving | Phase::Riding);
-        let keep = if on_the_way {
+        // Beside a node on a way round it is on the way too, and it finishes that
+        // way: the node is no place to stop at.
+        let on_the_way = matches!(self.phase, Phase::Driving | Phase::Riding) || self.beside_node();
+        let mut keep = if on_the_way {
             self.current + 1
         } else {
             self.current
         };
+        while on_the_way && self.segments.get(keep - 1).is_some_and(|s| s.joined) {
+            keep += 1;
+        }
         self.segments.truncate(keep);
         self.arrive_actions.truncate(keep);
         if let Some(plan) = &mut self.plan {
@@ -1136,8 +1226,13 @@ impl Driver {
             // decision point (index = segments so far), the update replaces the rest
             let at = self.segments.len();
             plan.order_update_id = route.order_update_id;
+            // (the decision point is released: its deviation stays as first sent)
+            let kept = plan.nodes.get(at).map(|n| n.deviation);
             plan.nodes.truncate(at);
             plan.nodes.extend(route.plan_nodes.iter().cloned());
+            if let (Some(deviation), Some(node)) = (kept, plan.nodes.get_mut(at)) {
+                node.deviation = deviation;
+            }
             plan.edges.truncate(at);
             plan.edges.extend(route.plan_edges.iter().cloned());
         }
@@ -1303,6 +1398,8 @@ impl Driver {
         {
             self.pose.heading = h;
         }
+        // beside a node on a way round the heading follows the path: no turn
+        let beside = self.beside_node();
         self.phase = if !self.queue.driving_allowed() {
             Phase::Acting
         } else {
@@ -1310,9 +1407,10 @@ impl Driver {
                 Some(seg) if seg.ride.is_some() => Phase::WaitingForLift,
                 // no heading wanted, or already the heading wanted: drive
                 Some(seg)
-                    if seg
-                        .heading
-                        .is_none_or(|h| angle_diff(self.pose.heading, h).abs() <= tolerance) =>
+                    if beside
+                        || seg.heading.is_none_or(|h| {
+                            angle_diff(self.pose.heading, h).abs() <= tolerance
+                        }) =>
                 {
                     Phase::Driving
                 }
@@ -1401,7 +1499,11 @@ impl Driver {
                 if arrived && stop.is_none() {
                     // (a way round may end so near the node that the last piece of
                     // the path is a little off the direction of the edge)
-                    if let Some(heading) = seg.follow.and_then(|_| seg.end_heading()) {
+                    if let Some(heading) = seg
+                        .follow
+                        .filter(|_| !seg.joined)
+                        .and_then(|_| seg.end_heading())
+                    {
                         self.pose.heading = heading;
                     }
                     let actions = std::mem::take(&mut self.arrive_actions[self.current]);

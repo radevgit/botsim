@@ -41,6 +41,44 @@ pub struct Order {
     legs: Vec<Leg>,
     released: u32,
     actions: Vec<NodeAction>,
+    deviations: Vec<NodeDeviation>,
+}
+
+/// VDA 5050 `allowedDeviationXY`: the ellipse around a node's position within which
+/// the robot's kinematic center counts the node as traversed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Deviation {
+    /// Semi-major and semi-minor axis (m).
+    pub a: f64,
+    pub b: f64,
+    /// The direction of the major axis (rad, in the map).
+    pub theta: f64,
+}
+
+impl Deviation {
+    /// Is the point at (`dx`, `dy`) from the node inside the ellipse?
+    pub fn contains(&self, dx: f64, dy: f64) -> bool {
+        let (sin, cos) = self.theta.sin_cos();
+        let (u, v) = (dx * cos + dy * sin, dy * cos - dx * sin);
+        self.a > 0.0 && self.b > 0.0 && (u / self.a).hypot(v / self.b) <= 1.0
+    }
+}
+
+/// The deviation allowed at a node of an order.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NodeDeviation {
+    /// The node's number in the order (0 is the start node).
+    pub node: u32,
+    pub deviation: Deviation,
+}
+
+impl Hash for NodeDeviation {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let NodeDeviation { node, deviation } = self;
+        node.hash(h);
+        let Deviation { a, b, theta } = deviation;
+        (a.to_bits(), b.to_bits(), theta.to_bits()).hash(h);
+    }
 }
 
 /// An edge to drive and the node it ends at.
@@ -158,7 +196,32 @@ impl Order {
             legs,
             released,
             actions,
+            deviations: Vec::new(),
         })
+    }
+
+    /// The order with the deviations allowed at its nodes (at most one per node;
+    /// they may come in any order). A node without one allows none.
+    pub fn with_deviations(
+        mut self,
+        mut deviations: Vec<NodeDeviation>,
+    ) -> Result<Order, ShapeError> {
+        let last = self.legs.len() as u32; // (`new` has checked that it fits)
+        if let Some(d) = deviations.iter().find(|d| d.node > last) {
+            return Err(ShapeError::DeviationBeyondRoute { node: d.node, last });
+        }
+        deviations.sort_by_key(|d| d.node);
+        self.deviations = deviations;
+        Ok(self)
+    }
+
+    /// The deviation allowed at node `node`, if the order gives one.
+    pub fn deviation_at(&self, node: u32) -> Option<Deviation> {
+        let i = self
+            .deviations
+            .binary_search_by_key(&node, |d| d.node)
+            .ok()?;
+        self.deviations.get(i).map(|d| d.deviation)
     }
 
     pub fn order_id(&self) -> &OrderId {
