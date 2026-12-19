@@ -34,6 +34,22 @@ pub fn protective_field(
     decel: f64,
     dt: f64,
 ) -> OrientedRect {
+    field_ahead(shape, (x, y, heading), dir, field_length(speed, decel, dt))
+}
+
+/// How far (m) the protective field reaches ahead of the body at `speed`.
+pub fn field_length(speed: f64, decel: f64, dt: f64) -> f64 {
+    speed * speed / (2.0 * decel) + speed * dt + FIELD_MARGIN
+}
+
+/// The protective field of the given `length` ahead of the body; the rest as
+/// [`protective_field`].
+pub fn field_ahead(
+    shape: &Shape,
+    (x, y, heading): (f64, f64, f64),
+    dir: (f64, f64),
+    length: f64,
+) -> OrientedRect {
     let (s, c) = heading.sin_cos();
     let (fwd, left) = ((c, s), (-s, c));
     let across = (-dir.1, dir.0);
@@ -57,7 +73,6 @@ pub fn protective_field(
         }
     };
 
-    let length = speed * speed / (2.0 * decel) + speed * dt + FIELD_MARGIN;
     let reach = ahead + length / 2.0;
     OrientedRect::new(
         point(bx + dir.0 * reach, by + dir.1 * reach),

@@ -298,8 +298,14 @@ each lift and door by its number.
     across the line (0.1 m along it, assumed). A simulated robot with a thing on its
     line asks to go round it and, once granted, drives round, also beside such
     nodes; over a node only if it drives through nodes (`drive_through_nodes`). A
-    cancelled order does not stop it beside a node: it finishes the way. Until a
-    robot asks, the conflicts and the release are as without the corridor.
+    cancelled order does not stop it beside a node: it finishes the way. Off the
+    line it goes at most 0.3 m/s (the scenario's `drive_round_speed`) and its
+    protective field stays on; the way is planned so that the field does not reach
+    the thing it passes. If the way round needs edges that are not released yet (the
+    order goes straight on there), the robot stands where that way would begin and
+    looks again when more is released, but not short of the last node in front of
+    the thing. Until a robot asks, the conflicts and the release are as without the
+    corridor.
   - **Three-wheel (car-like) robots (S70).** The factsheet has no field for a turning
     radius, so these limits are the simulator's own choice:
     - It **cannot turn on the spot**. An edge must start in the direction the robot

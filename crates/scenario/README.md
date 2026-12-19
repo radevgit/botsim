@@ -32,6 +32,7 @@ Examples are in [scenarios/](../../scenarios).
 | `deadlock_timeout` | 30 | seconds a ring of waiting robots must last |
 | `safety_stop` | true | robots brake for robots and obstacles ahead |
 | `drive_through_nodes` | true | no stop at a node where it is not needed |
+| `drive_round_speed` | 0.3 | m/s at most while a robot drives round a thing on its line |
 | `message_delay` | 0 | seconds a message takes, each way |
 | `stop_at_first_deadlock` | false | end the run at the first deadlock |
 | `charger_power_w` | none | makes stations of type `charger` chargers |

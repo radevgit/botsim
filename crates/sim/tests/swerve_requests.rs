@@ -131,6 +131,11 @@ fn answer(w: &mut World, grant: Grant) {
 /// allows `across` m to each side of the line at M (`None`: nothing). `through`:
 /// the robot drives through nodes.
 fn world_over_a_node(middle: f64, across: Option<f64>, through: bool) -> World {
+    two_edges(middle, across, through, true)
+}
+
+/// As [`world_over_a_node`]; `all`: M – B is released too, else only A – M.
+fn two_edges(middle: f64, across: Option<f64>, through: bool, all: bool) -> World {
     let ty = r#""mobileRobotTypes":[{"manufacturer":"ACME","seriesName":"X1"}]"#;
     let node = |id: &str, x: f64| {
         format!(
@@ -185,13 +190,83 @@ fn world_over_a_node(middle: f64, across: Option<f64>, through: bool) -> World {
         "manufacturer":"ACME","serialNumber":"R-1","orderId":"o1","orderUpdateId":0,
         "nodes":[{{"nodeId":"A","sequenceId":0,"released":true,"actions":[]}},
                  {{"nodeId":"M","sequenceId":2,"released":true,{position}"actions":[]}},
-                 {{"nodeId":"B","sequenceId":4,"released":true,"actions":[]}}],
+                 {{"nodeId":"B","sequenceId":4,"released":{all},"actions":[]}}],
         "edges":[{{"edgeId":"A-M","sequenceId":1,"released":true,"actions":[],{corridor}}},
-                 {{"edgeId":"M-B","sequenceId":3,"released":true,"actions":[],{corridor}}}]}}"#
+                 {{"edgeId":"M-B","sequenceId":3,"released":{all},"actions":[],{corridor}}}]}}"#
     );
     let order: Order = serde_json::from_str(&json).unwrap();
     assert_eq!(w.send_order(&order), Ok(Reception::Accepted));
     w
+}
+
+/// The order update that releases M – B.
+fn release_the_rest(w: &mut World) {
+    let corridor = r#""corridor":{"leftWidth":2.0,"rightWidth":0.5,
+        "corridorReferencePoint":"CONTOUR","releaseRequired":true}"#;
+    let json = format!(
+        r#"{{"headerId":2,"timestamp":"2026-11-21T10:00:01.000Z","version":"3.0.1",
+        "manufacturer":"ACME","serialNumber":"R-1","orderId":"o1","orderUpdateId":1,
+        "nodes":[{{"nodeId":"M","sequenceId":2,"released":true,"actions":[]}},
+                 {{"nodeId":"B","sequenceId":4,"released":true,"actions":[]}}],
+        "edges":[{{"edgeId":"M-B","sequenceId":3,"released":true,"actions":[],{corridor}}}]}}"#
+    );
+    let order: Order = serde_json::from_str(&json).unwrap();
+    assert_eq!(w.send_order(&order), Ok(Reception::Accepted));
+}
+
+/// The chair is on M and M – B is not released: the robot stands where the way
+/// round would begin, and asks once the edge is released.
+#[test]
+fn it_waits_where_the_way_begins_for_the_next_edge() {
+    let mut all = world_over_a_node(5.0, Some(1.0), true);
+    run(&mut all, 20.0);
+    let begins = x(&all);
+
+    for released_after in [20.0, 3.0] {
+        // (after 3 s the robot is still on its way to the place)
+        let mut w = two_edges(5.0, Some(1.0), true, false);
+        run(&mut w, released_after);
+        if released_after > 10.0 {
+            assert!((x(&w) - begins).abs() < 0.1, "{} not {begins}", x(&w));
+            assert!(!report(&mut w).driving);
+            assert_eq!(w.snapshot().robots[0].status, RobotStatus::Obstructed);
+        }
+        assert_eq!(statuses(&mut w), []);
+        release_the_rest(&mut w);
+        run(&mut w, 20.0);
+        assert!((x(&w) - begins).abs() < 0.1, "{} not {begins}", x(&w));
+        assert_eq!(statuses(&mut w), [RequestStatus::Requested; 2]);
+        answer(&mut w, Grant::Granted);
+        run(&mut w, 30.0);
+        assert!((x(&w) - 10.0).abs() < 0.01, "arrived, x = {}", x(&w));
+        assert_eq!(w.obstacle_report().unwrap().contacts, 0);
+    }
+}
+
+/// Nothing more is released: it stays there, and drives on once the chair is gone.
+#[test]
+fn waiting_for_an_edge_it_drives_on_when_the_thing_goes() {
+    let mut w = two_edges(5.0, Some(1.0), true, false);
+    run(&mut w, 20.0);
+    let at = x(&w);
+    run(&mut w, 35.0);
+    assert_eq!(x(&w), at);
+    run(&mut w, 25.0);
+    assert!(
+        (x(&w) - 5.0).abs() < 0.01,
+        "at the end of the base: {}",
+        x(&w)
+    );
+}
+
+/// A node close in front of the chair: the robot does not stand short of it, the
+/// controller may release more only once it is there.
+#[test]
+fn it_does_not_wait_short_of_the_node_before_the_thing() {
+    let mut w = two_edges(4.0, Some(1.0), true, false);
+    run(&mut w, 20.0);
+    assert!(x(&w) > 3.5, "x = {}", x(&w));
+    assert_eq!(statuses(&mut w), []);
 }
 
 /// M in the bend of the way round, and beside the chair: the robot passes beside it
@@ -353,14 +428,53 @@ fn granted_it_drives_round_and_returns_to_its_line() {
     assert_eq!(w.obstacle_report().unwrap().contacts, 0);
 }
 
+/// Off the line it keeps to the speed for driving round, the run's if it gives one,
+/// and its field, which stays on, never meets the chair.
+#[test]
+fn it_drives_round_slowly_and_its_field_stays_clear() {
+    for set in [None, Some(0.2)] {
+        let mut w = world(0.5, 2.0, true);
+        if let Some(speed) = set {
+            w.set_drive_round_speed(speed);
+        }
+        run(&mut w, 20.0);
+        answer(&mut w, Grant::Granted);
+        let (mut before, mut fastest) = (w.pose(&id()).unwrap(), 0.0_f64);
+        for _ in 0..(60.0 / DT) as u64 {
+            w.step();
+            let p = w.pose(&id()).unwrap();
+            if p.y > 0.05 {
+                fastest = fastest.max((p.x - before.x).hypot(p.y - before.y) / DT);
+            }
+            before = p;
+        }
+        let limit = set.unwrap_or(0.3);
+        assert!((fastest - limit).abs() < 0.01, "{set:?}: {fastest} m/s");
+        // only the stop before it went round
+        assert_eq!(w.obstacle_report().unwrap().stops, 1, "{set:?}");
+        assert!((x(&w) - 10.0).abs() < 0.01, "{set:?}: x = {}", x(&w));
+    }
+}
+
 /// Here the way is back on the line only just before the node: the robot still
 /// arrives heading along the line.
 #[test]
 fn a_way_round_that_ends_at_the_node_leaves_the_heading_straight() {
-    let mut w = world_with_chair(8.1, 0.5, 2.0, true);
+    let mut w = world_with_chair(7.9, 0.5, 2.0, true);
     run(&mut w, 30.0);
     answer(&mut w, Grant::Granted);
-    run(&mut w, 30.0);
+    let mut off_line_until = 0.0;
+    for _ in 0..(30.0 / DT) as u64 {
+        w.step();
+        let p = w.pose(&id()).unwrap();
+        if p.y > 1e-4 {
+            off_line_until = p.x;
+        }
+    }
+    assert!(
+        off_line_until > 9.9,
+        "off the line until x = {off_line_until}"
+    );
     let p = w.pose(&id()).unwrap();
     assert!((p.x - 10.0).abs() < 0.01 && p.y.abs() < 1e-6, "{p:?}");
     assert!(p.heading.abs() < 1e-6, "{p:?}");

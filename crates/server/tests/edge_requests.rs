@@ -90,7 +90,7 @@ fn way_round() -> Vec<Waypoint> {
         y: 0.0,
         radius: 0.25,
     };
-    let aside = swerve(&[road], &SHAPE, chair, 0.0).unwrap().aside;
+    let aside = swerve(&[road], &SHAPE, chair, 0.0, 0.375).unwrap().aside;
     points(aside.points())
 }
 

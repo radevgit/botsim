@@ -543,21 +543,20 @@ impl Robot {
 
     /// The things on the robot's floor that are not robots, as they are now: it
     /// may stand to ask for a way round one (see [`crate::swerve_requests`]).
-    pub fn see(&mut self, objects: &[Object]) {
+    pub fn see(&mut self, objects: &[Object], dt: f64) {
         let now = Millis(self.now_ms);
         self.swerves
-            .look(&mut self.driver, &self.spec, objects, now);
+            .look(&mut self.driver, &self.spec, objects, now, dt);
+    }
+
+    /// Drive round things at most this fast (m/s).
+    pub fn set_drive_round_speed(&mut self, speed: f64) {
+        self.swerves.set_speed(speed);
     }
 
     /// Does the robot stand where a way round something begins?
     pub fn waits_to_swerve(&self) -> bool {
         self.swerves.is_waiting(&self.driver)
-    }
-
-    /// The thing the robot is driving round: its protective field does not look at
-    /// it, the shape of the way keeps the body clear of it.
-    pub fn passing(&self) -> Option<Object> {
-        self.swerves.passing()
     }
 
     /// Receive responses: the controller's answers to zone and corridor requests.

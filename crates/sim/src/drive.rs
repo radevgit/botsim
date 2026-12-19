@@ -191,15 +191,17 @@ struct Plan {
     edges: Vec<PlanEdge>,
 }
 
-/// The straight released line ahead of a robot, on which it may go round
-/// something: its edges from the one it drives on, each with a corridor it has to
-/// ask for.
+/// The straight line ahead of a robot, on which it may go round something: its
+/// edges from the one it drives on, each with a corridor it has to ask for. The
+/// released ones come first, then those of the horizon.
 #[derive(Debug, Clone)]
 pub(crate) struct WayAhead {
     /// The edges as pieces of one straight line, in driving order.
     pub pieces: Vec<Piece>,
     /// The edge of each piece and its `sequenceId`.
     pub edges: Vec<(EdgeIdx, u32)>,
+    /// How many of the pieces, from the first, are released (at least one).
+    pub released: usize,
     /// Where the robot is on the line: metres from the start of the first piece.
     pub at: f64,
     /// The first place on the line where it can still come to a stand (m).
@@ -212,6 +214,15 @@ pub(crate) struct WayAhead {
 struct StopAt {
     sequence_id: u32,
     s: f64,
+}
+
+/// The way round the robot is driving: it goes at most `speed` (m/s) until it is
+/// `back` m along the edge with `sequence_id`, on the line again.
+#[derive(Debug, Clone, Copy)]
+struct GoingRound {
+    sequence_id: u32,
+    back: f64,
+    speed: f64,
 }
 
 /// Room (m) added to the braking distance, for the time steps.
@@ -512,6 +523,8 @@ pub struct Driver {
     queue: ActionQueue,
     /// The whole order, for the state report; `None` when built from a bare route.
     plan: Option<Plan>,
+    /// The paths of the plan's unreleased edges, from the first, up to a lift ride.
+    horizon: Vec<Path>,
     /// Node where the released base ends (the decision point).
     base_end: NodeIdx,
     /// The order goes on beyond the base: wait at its end for an update.
@@ -545,6 +558,8 @@ pub struct Driver {
     stop_before: HashSet<u32>,
     /// A place along an edge to stand at (see [`Driver::set_stop_at`]).
     stop_at: Option<StopAt>,
+    /// Set while the robot drives a way round (see [`Driver::drive_round`]).
+    going_round: Option<GoingRound>,
 }
 
 impl Driver {
@@ -614,6 +629,7 @@ impl Driver {
             nodes: route.plan_nodes.clone(),
             edges: route.plan_edges.clone(),
         });
+        d.look_at_horizon(graph);
         Ok(d)
     }
 
@@ -646,6 +662,7 @@ impl Driver {
             times,
             queue,
             plan: None,
+            horizon: Vec::new(),
             base_end,
             has_horizon,
             canceled: false,
@@ -668,6 +685,7 @@ impl Driver {
             pass_through: false,
             stop_before: HashSet::new(),
             stop_at: None,
+            going_round: None,
         };
         d.at_node();
         Ok(d)
@@ -745,6 +763,26 @@ impl Driver {
     /// Off by default: it stops at every node.
     pub fn set_pass_through(&mut self, on: bool) {
         self.pass_through = on;
+    }
+
+    /// Does the robot drive through nodes ([`Driver::set_pass_through`])?
+    pub(crate) fn passes_through(&self) -> bool {
+        self.pass_through
+    }
+
+    /// Take the shape of the plan's unreleased edges from the layout.
+    fn look_at_horizon(&mut self, graph: &Graph) {
+        let edges = self.plan.as_ref().map_or(&[][..], |p| &p.edges);
+        self.horizon = edges
+            .iter()
+            .skip(self.segments.len())
+            .map_while(|e| {
+                let ride = graph.edges.get(e.edge)?.map_transition;
+                (!ride).then(|| {
+                    graph.edge_path(e.edge, &self.spec.manufacturer, &self.spec.series_name)
+                })
+            })
+            .collect();
     }
 
     /// The edges (by `sequenceId`) the robot must stop before even if they could
@@ -917,15 +955,16 @@ impl Driver {
     /// then `aside`, which starts and ends on the line, has arcs of at least
     /// `radius` and is back on it `back_at` m along the last edge, then the line
     /// again. The robot passes beside the nodes between them ([`Driver::way_round`])
-    /// without stopping. The heading follows the path. Returns how far along the
-    /// last new path (m) the robot is back on the line; `None` if it cannot drive
-    /// the way.
+    /// without stopping. The heading follows the path, and until the robot is back on
+    /// the line it goes at most `speed` (m/s). Returns how far along the last new
+    /// path (m) the robot is back on the line; `None` if it cannot drive the way.
     pub(crate) fn drive_round(
         &mut self,
         sequence_ids: &[u32],
         aside: &Path,
         back_at: f64,
         radius: f64,
+        speed: f64,
     ) -> Option<f64> {
         let paths = self.way_round(sequence_ids, aside)?;
         let curve_speed = self.limits.max_angular_speed * radius;
@@ -950,6 +989,13 @@ impl Driver {
             segment.curve_speed = Some(curve_speed);
             segment.joined = !last;
         }
+        self.going_round = back
+            .zip(sequence_ids.last())
+            .map(|(back, &sequence_id)| GoingRound {
+                sequence_id,
+                back,
+                speed,
+            });
         back
     }
 
@@ -971,8 +1017,8 @@ impl Driver {
             })
     }
 
-    /// The straight released line ahead with its corridors; `None` if the robot
-    /// is not driving forwards along such a line.
+    /// The straight line ahead with its corridors; `None` if the robot is not
+    /// driving forwards along a released one.
     pub(crate) fn way_ahead(&self) -> Option<WayAhead> {
         if self.phase != Phase::Driving || self.canceled {
             return None;
@@ -982,6 +1028,7 @@ impl Driver {
         let mut way = WayAhead {
             pieces: Vec::new(),
             edges: Vec::new(),
+            released: 0,
             at: self.along.s,
             can_stop: self.along.s
                 + self.along.v * self.along.v / (2.0 * self.limits.max_deceleration)
@@ -1014,9 +1061,36 @@ impl Driver {
             });
             way.edges.push((edge.edge, edge.sequence_id));
         }
+        way.released = way.pieces.len();
+        // the line goes on into the horizon if all that is released lies on it
+        if way.released + self.current == self.segments.len() {
+            for (path, edge) in self
+                .horizon
+                .iter()
+                .zip(edges.iter().skip(self.segments.len()))
+            {
+                let Some(corridor) = edge.corridor.filter(|c| c.release_required) else {
+                    break;
+                };
+                if !path.is_straight()
+                    || angle_diff(path.end_directions().0, direction).abs() > 1e-6
+                {
+                    break;
+                }
+                way.pieces.push(Piece {
+                    path: path.clone(),
+                    corridor: Corridor {
+                        left: corridor.left,
+                        right: corridor.right,
+                        reference: corridor.reference,
+                    },
+                });
+                way.edges.push((edge.edge, edge.sequence_id));
+            }
+        }
         // (an omnidirectional robot may keep another heading)
         let along = angle_diff(self.pose.heading, direction).abs() <= 1e-6;
-        (along && !way.pieces.is_empty()).then_some(way)
+        (along && way.released > 0).then_some(way)
     }
 
     /// The fastest the robot may drive on a segment: the lowest of its own maximum
@@ -1034,6 +1108,9 @@ impl Driver {
         }
         if let Some(c) = s.curve_speed {
             v = v.min(c);
+        }
+        if let Some(round) = self.going_round {
+            v = v.min(round.speed);
         }
         v
     }
@@ -1242,6 +1319,7 @@ impl Driver {
             .extend(route.node_actions[1..].iter().cloned());
         self.base_end = base_end;
         self.has_horizon = route.has_horizon;
+        self.look_at_horizon(graph);
         if matches!(self.phase, Phase::Waiting | Phase::Finished | Phase::Acting) {
             self.at_node(); // `current` is the first new segment, or there is none
         }
@@ -1522,6 +1600,12 @@ impl Driver {
                     }
                 }
             }
+        }
+        if self
+            .going_round
+            .is_some_and(|r| self.is_past(r.sequence_id, r.back))
+        {
+            self.going_round = None;
         }
     }
 }

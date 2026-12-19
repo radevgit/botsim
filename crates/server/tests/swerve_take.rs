@@ -89,7 +89,7 @@ fn way_round() -> Path {
         y: 0.0,
         radius: 0.25,
     };
-    swerve(&[road], &SHAPE, chair, 0.0).unwrap().aside
+    swerve(&[road], &SHAPE, chair, 0.0, 0.375).unwrap().aside
 }
 
 /// The road A → B, a second road C → D `beside` metres to the left of it, and a

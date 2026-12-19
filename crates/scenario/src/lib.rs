@@ -11,6 +11,7 @@
 //! deadlock_timeout = 30.0        # optional; seconds, default 30
 //! safety_stop = true             # optional, default true: robots brake for robots ahead
 //! drive_through_nodes = true     # optional, default true: no stop at nodes straight on
+//! drive_round_speed = 0.3        # optional: m/s at most while driving round a thing
 //! message_delay = 0.0            # optional: seconds a message takes, each way (default 0)
 //! stop_at_first_deadlock = false # optional debug: end the run when a deadlock is reported
 //! zone_set = "zones.json"        # optional VDA 5050 zone set; robots react to RELEASE zones only
@@ -130,7 +131,8 @@
 //!
 //! A robot stops for an obstacle in its protective field (with `safety_stop` on) and
 //! goes on when it is removed. Where the order gives a corridor that fits, it asks
-//! the controller (VDA 5050 `edgeRequest`) and drives round instead. The controller
+//! the controller (VDA 5050 `edgeRequest`) and drives round instead, slowly
+//! (`drive_round_speed`) and with its field on. The controller
 //! does not know of obstacles otherwise. An obstacle that is due appears only when
 //! no robot is on its spot or too close to stop. On a curve the straight field can
 //! miss an obstacle.
@@ -275,6 +277,11 @@ pub struct Scenario {
     /// every node (slower, as before S66).
     #[serde(default = "yes")]
     pub drive_through_nodes: bool,
+    /// The fastest (m/s) a robot drives round a thing. Default 0.3
+    /// ([`botsim_sim::swerve_requests::DRIVE_ROUND_SPEED`]); a slower robot keeps
+    /// its own speed.
+    #[serde(default)]
+    pub drive_round_speed: Option<f64>,
     /// Route with load: metres added to the cost of an edge for each other robot
     /// that holds it or the node it ends at, as the traffic rules say, when a route
     /// is planned, so that an empty parallel lane is preferred to a busy one.
@@ -1196,6 +1203,9 @@ impl Scenario {
     fn check(&self) -> Result<(), ScenarioError> {
         positive("duration", self.duration)?;
         positive("time_step", self.time_step)?;
+        if let Some(v) = self.drive_round_speed {
+            positive("drive_round_speed", v)?;
+        }
         if !(self.charge_low.is_finite() && (0.0..=100.0).contains(&self.charge_low)) {
             return invalid(format!(
                 "charge_low must be 0 to 100 percent, got {}",
@@ -1735,6 +1745,9 @@ impl Scenario {
         world.set_route_areas(self.route_areas(world.graph())?);
         world.set_safety_stop(self.safety_stop);
         world.set_pass_through(self.drive_through_nodes);
+        if let Some(speed) = self.drive_round_speed {
+            world.set_drive_round_speed(speed);
+        }
         if let Some(d) = self.message_delay {
             world.set_message_delay((d / self.time_step).round() as u64);
         }

@@ -304,6 +304,8 @@ pub struct World {
     safety_stop: bool,
     /// The robots drive through nodes where they can (S66).
     pass_through: bool,
+    /// How fast robots drive round a thing, if the run says (m/s).
+    drive_round_speed: Option<f64>,
     /// `zones` were given to the robots already enabled (`set_zones`), not only
     /// set for the site (`set_site_zones`, S62).
     zones_on_robots: bool,
@@ -377,6 +379,7 @@ impl World {
             broad: AABB::new(),
             safety_stop: false,
             pass_through: false,
+            drive_round_speed: None,
             charger_power_w: None,
             charger_nodes: Vec::new(),
             inbox: VecDeque::new(),
@@ -543,6 +546,9 @@ impl World {
         robot.set_door_widths(self.door_widths.clone());
         robot.set_door_edges(self.door_edges());
         robot.set_pass_through(self.pass_through);
+        if let Some(speed) = self.drive_round_speed {
+            robot.set_drive_round_speed(speed);
+        }
         if let (Some(zones), true) = (&self.zones, self.zones_on_robots) {
             robot.set_zones(zones.clone(), ZoneRequestTiming::default());
         }
@@ -663,15 +669,10 @@ impl World {
         if self.obstacles.iter().all(|o| !o.present) {
             return false;
         }
-        // (not the one it is driving round: see `Robot::passing`)
-        let passing = self.robots[i].robot.passing();
         self.reach(i).is_some_and(|r| {
-            self.obstacles.iter().any(|o| {
-                o.present
-                    && o.status.map == *map
-                    && passing != Some(object_of(o))
-                    && overlap(&r, &o.body())
-            })
+            self.obstacles
+                .iter()
+                .any(|o| o.present && o.status.map == *map && overlap(&r, &o.body()))
         })
     }
 
@@ -900,6 +901,16 @@ impl World {
         self.pass_through = on;
         for e in &mut self.robots {
             e.robot.set_pass_through(on);
+        }
+    }
+
+    /// Robots drive round a thing at most this fast (m/s), instead of
+    /// [`crate::swerve_requests::DRIVE_ROUND_SPEED`]. For all robots, now and added
+    /// later.
+    pub fn set_drive_round_speed(&mut self, speed: f64) {
+        self.drive_round_speed = Some(speed);
+        for e in &mut self.robots {
+            e.robot.set_drive_round_speed(speed);
         }
     }
 
@@ -1822,7 +1833,7 @@ impl World {
                         .filter(|o| o.present && o.status.map == map)
                         .map(object_of)
                         .collect();
-                    e.robot.see(&objects);
+                    e.robot.see(&objects, self.dt);
                 }
             }
             let mut for_obstacle = vec![false; self.robots.len()];
