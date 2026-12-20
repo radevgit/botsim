@@ -79,7 +79,7 @@ botsim/
 │   ├── <a href="crates/vda">vda/</a>           translation between link and VDA 5050 messages
 │   ├── <a href="crates/mqtt">mqtt/</a>          those messages over an MQTT broker
 │   ├── <a href="crates/sim">sim/</a>           simulator: world, robots, orders, collisions, jobs
-│   ├── <a href="crates/scenario">scenario/</a>      scenario file (TOML): loading, building the world
+│   ├── <a href="crates/scenario">scenario/</a>      scenario file (TOML): types, checks, its files
 │   ├── <a href="crates/router">router/</a>        route search on the layout graph
 │   ├── <a href="crates/dispatcher">dispatcher/</a>    jobs to robots, charging and parking trips
 │   ├── <a href="crates/server">server/</a>        fleet server: control loop, slot for the traffic rules,

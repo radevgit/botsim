@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 
 fn data() -> PathBuf {
@@ -9,12 +10,19 @@ fn data() -> PathBuf {
 fn scenario(extra: &str) -> String {
     format!(
         r#"
+version = 1
+
+[run]
 name = "safety"
 seed = 1
 duration = 10.0
-time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
+
+[site]
 lif = "ring.lif.json"
+
+[sim]
+time_step = 0.05
 {extra}
 
 [[robot]]

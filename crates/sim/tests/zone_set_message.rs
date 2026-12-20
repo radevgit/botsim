@@ -311,3 +311,63 @@ fn with_a_message_delay_the_zone_set_arrives_late() {
     }
     assert_eq!(sets(&state(&mut w)).len(), 1);
 }
+
+/// R-1 on N1 of the ground level of a layout with two maps; no zones.
+fn two_levels_world() -> World {
+    let lif: Lif = serde_json::from_str(include_str!("data/two_levels.lif.json")).unwrap();
+    let g = Graph::from_lif(&lif).unwrap();
+    let n1 = g.node_idx("N1").unwrap();
+    let f: Factsheet =
+        serde_json::from_str(include_str!("data/diff_robot.factsheet.json")).unwrap();
+    let mut w = World::new(g, DT, 0).unwrap();
+    w.add_robot(
+        id(),
+        RobotSpec::from_factsheet(&f).unwrap(),
+        ActionTimes::new(1.0),
+        n1,
+        0.0,
+    )
+    .unwrap();
+    w
+}
+
+#[test]
+fn each_map_has_its_own_enabled_zone_set() {
+    use EnabledStatus::{Disabled, Enabled};
+    const GROUND: &str = "Map_Z-Level_1";
+    const UPPER: &str = "Map_Z-Level_2";
+    let mut w = two_levels_world();
+    let turn_on = |w: &mut World, action_id: &str, set: &str| {
+        w.send_instant_actions(&on_zone_set("enableZoneSet", action_id, set))
+            .unwrap();
+        w.step();
+    };
+    let status = |w: &mut World| -> Vec<(String, EnabledStatus)> {
+        let mut list: Vec<_> = sets(&state(w)).into_iter().map(|s| (s.0, s.2)).collect();
+        list.sort_by(|a, b| a.0.cmp(&b.0));
+        list
+    };
+    let named = |list: &[(&str, EnabledStatus)]| -> Vec<(String, EnabledStatus)> {
+        list.iter().map(|&(n, s)| (n.to_string(), s)).collect()
+    };
+    w.send_zone_set(&zone_set("ground", GROUND, GATE)).unwrap();
+    w.send_zone_set(&zone_set("upper", UPPER, GATE)).unwrap();
+    turn_on(&mut w, "a1", "ground");
+    turn_on(&mut w, "a2", "upper");
+    assert_eq!(
+        status(&mut w),
+        named(&[("ground", Enabled), ("upper", Enabled)])
+    );
+    // another set of the ground level takes the place of the first there only
+    w.send_zone_set(&zone_set("ground-2", GROUND, GATE))
+        .unwrap();
+    turn_on(&mut w, "a3", "ground-2");
+    assert_eq!(
+        status(&mut w),
+        named(&[
+            ("ground", Disabled),
+            ("ground-2", Enabled),
+            ("upper", Enabled)
+        ])
+    );
+}

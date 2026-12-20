@@ -17,6 +17,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary;
 use botsim_model::graph::Graph;
@@ -144,14 +145,21 @@ fn main() {
     std::fs::write(dir.join("diff_robot.factsheet.json"), FACTSHEET).unwrap();
     let toml = format!(
         r#"
+version = 1
+
+[run]
 name = "scale"
 seed = 1
 duration = {seconds}
-time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
-lif = "grid.lif.json"
-drive_through_nodes = {drive_through}
 stop_at_first_deadlock = {stop_at_deadlock}
+
+[site]
+lif = "grid.lif.json"
+
+[sim]
+time_step = 0.05
+drive_through_nodes = {drive_through}
 
 [[robot]]
 manufacturer = "ACME"

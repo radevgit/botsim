@@ -27,13 +27,20 @@ fn scenario(file: &str, extra: &str) -> PathBuf {
     let factsheet = shared("robots/diff_robot.factsheet.json");
     let text = format!(
         r#"
+version = 1
+
+[run]
 name = "ring-mqtt"
 seed = 7
 duration = 300.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "{lif}"
-zone_set = "{zones}"
+zone_sets = ["{zones}"]
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
@@ -89,7 +96,9 @@ fn a_run_goes_through_the_broker() {
     });
 
     let mqtt = format!("[mqtt]\nport = {port}\ninterface = \"test\"\nspeed = 20.0\n");
-    let file = scenario("mqtt_run.toml", &format!("{JOBS}\n{mqtt}"));
+    // (with a server cycle of several steps)
+    let server = "[server]\ncycle = 0.2\n";
+    let file = scenario("mqtt_run.toml", &format!("{JOBS}\n{mqtt}\n{server}"));
     let output = botsim(&[file.to_str().unwrap()]);
     spy.disconnect().unwrap();
 

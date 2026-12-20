@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 
@@ -33,11 +34,7 @@ fn a_corridor_scenario_deadlocks_and_the_summary_says_who_and_for_how_long() {
 }
 
 fn with_stop(text: &str) -> String {
-    text.replacen(
-        "deadlock_timeout = 20.0",
-        "deadlock_timeout = 20.0\nstop_at_first_deadlock = true",
-        1,
-    )
+    text.replacen("[run]", "[run]\nstop_at_first_deadlock = true", 1)
 }
 
 #[test]

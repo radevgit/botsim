@@ -12,6 +12,7 @@
 //! Not yet: deadlocks, controller time per step.
 
 use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_replay::{Call, Dispatch, Recorder, Rules, Setup, apply};
@@ -24,10 +25,11 @@ use botsim_sim::world::World;
 use botsim_space::{MapOptions, TypeRef};
 use serde::Serialize;
 
+use crate::build::{BuildWorld, Built};
 use crate::connect::{self, Connected, Output};
 use crate::mqtt_route::Broker;
 use crate::periods::{PeriodSummary, Periods};
-use crate::scenario::{CHARGE_HIGH, FleetController, MqttSpec, Scenario, ScenarioError};
+use crate::scenario::{CHARGE_HIGH, FleetController, MqttSpec, Scenario, ScenarioError, SiteFiles};
 use crate::vda_route;
 use crate::vda_route::report::Untranslated;
 use crate::waiting_summary::{WaitingSummary, waiting_summary};
@@ -66,9 +68,13 @@ pub struct Summary {
     /// scenario.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleSummary>,
-    /// The loaded zone set; left out without `zone_set` in the scenario.
+    /// The first zone set of the site; left out without `zone_sets` in the scenario.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zone_set: Option<ZoneSetSummary>,
+    /// The sets of the other floors, in the scenario's order; left out with one set
+    /// at most.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_zone_sets: Vec<ZoneSetSummary>,
     /// The lifts as they stand at the end of the run; left out without lifts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lifts: Vec<LiftSummary>,
@@ -371,35 +377,43 @@ pub fn ticks_for(duration: f64, time_step: f64) -> u64 {
 /// Step `world` for the scenario's duration and describe the robots. With `[jobs]`
 /// the controller has the baseline's rules: the scenario's `policy` is not read
 /// here (the `botsim` command goes by it; [`run_with_policy`] takes other rules).
-pub fn run(scenario: &Scenario, world: World) -> Result<Summary, ScenarioError> {
+///
+/// `world` is what [`BuildWorld::build_world`] gives, or any [`World`].
+pub fn run(scenario: &Scenario, world: impl Into<Built>) -> Result<Summary, ScenarioError> {
     run_with(scenario, world, false)
 }
 
 /// Like [`run`]; with `measure_time` the real time of every controller step is
 /// measured and reported in `timing` (S39).
 ///
-/// Unless the scenario says `conflict_reservation = false`, a scenario read from a
-/// file also gets swept-area reservation: the conflict map of `botsim-space` (made
-/// from the layout and the factsheets) goes to the controller.
+/// Unless the scenario says `conflict_reservation = false`, a world with its files
+/// ([`Built`]) also gets swept-area reservation: the conflict map of `botsim-space`
+/// (made from the layout and the factsheets) goes to the controller.
 ///
 /// The rules are the baseline's, whatever the scenario's `policy` says.
 pub fn run_with(
     scenario: &Scenario,
-    world: World,
+    world: impl Into<Built>,
     measure_time: bool,
 ) -> Result<Summary, ScenarioError> {
-    let make = |w: &World| set_up(scenario, w, connect::controller(w));
+    let Built { world, files } = world.into();
+    let make = |w: &World| set_up(scenario, files.as_ref(), w, connect::controller(w));
     run_controller(scenario, world, measure_time, make, on_the_spot, None)
         .map(|(summary, _)| summary)
 }
 
-/// One cycle with the controller and the world connected directly.
+/// One step of a run with the controller and the world connected directly: a
+/// cycle of the controller with the new jobs, or with `None` (a step between two
+/// cycles) only what the world says is taken into the inbox.
 fn on_the_spot<P: TrafficPolicy>(
     connected: &mut Connected<P>,
     world: &mut World,
-    new_jobs: Vec<Job>,
+    new_jobs: Option<Vec<Job>>,
 ) -> Result<(), ScenarioError> {
-    connect::step(connected, world, new_jobs);
+    match new_jobs {
+        Some(jobs) => connect::step(connected, world, jobs),
+        None => connect::collect(connected, world),
+    }
     Ok(())
 }
 
@@ -439,13 +453,14 @@ impl std::fmt::Display for Stopped {
 /// figures of the summary are 0.
 pub fn run_over_mqtt(
     scenario: &Scenario,
-    world: World,
+    world: impl Into<Built>,
     policy: Option<Box<dyn TrafficPolicy>>,
 ) -> Result<(Summary, Vec<String>), String> {
+    let world = world.into();
     if let Some(spec) = &scenario.mqtt
         && spec.fleet == FleetController::External
     {
-        return robots_over_mqtt(scenario, spec, world);
+        return robots_over_mqtt(scenario, spec, world.world);
     }
     match policy {
         Some(policy) => over_mqtt(scenario, world, |config| {
@@ -459,9 +474,10 @@ pub fn run_over_mqtt(
 
 fn over_mqtt<P: TrafficPolicy>(
     scenario: &Scenario,
-    world: World,
+    world: Built,
     make: impl FnOnce(Config) -> Controller<P>,
 ) -> Result<(Summary, Vec<String>), String> {
+    let Built { world, files } = world;
     let spec = scenario.mqtt.as_ref().ok_or("the scenario has no [mqtt]")?;
     if scenario.jobs.is_none() {
         return Err("[mqtt] needs a scenario with [jobs]".into());
@@ -472,7 +488,10 @@ fn over_mqtt<P: TrafficPolicy>(
         scenario,
         world,
         false,
-        |w| set_up(scenario, w, vda_route::with_controller(w, make)),
+        |w| {
+            let connected = vda_route::with_controller(w, make);
+            set_up(scenario, files.as_ref(), w, connected)
+        },
         |c, w, new| broker.step(c, w, new).map_err(Stopped::Broker),
         None,
     )
@@ -537,10 +556,11 @@ fn untranslated_note(untranslated: &Untranslated) -> Option<String> {
 /// as for [`run`]. The scenario's `policy` is not read: the rules are those given.
 pub fn run_with_policy(
     scenario: &Scenario,
-    world: World,
+    world: impl Into<Built>,
     policy: Box<dyn TrafficPolicy>,
 ) -> Result<Summary, ScenarioError> {
-    let make = |w: &World| set_up(scenario, w, connect::with_policy(w, policy));
+    let Built { world, files } = world.into();
+    let make = |w: &World| set_up(scenario, files.as_ref(), w, connect::with_policy(w, policy));
     run_controller(scenario, world, false, make, on_the_spot, None).map(|(summary, _)| summary)
 }
 
@@ -567,16 +587,17 @@ pub struct InputRecording {
 /// (no controller runs), or if the recording cannot be started.
 pub fn run_recorded(
     scenario: &Scenario,
-    world: World,
+    world: impl Into<Built>,
     measure_time: bool,
     recording: InputRecording,
 ) -> Result<(Summary, Result<(), botsim_replay::Error>), String> {
+    let Built { world, files } = world.into();
     if scenario.jobs.is_none() {
         return Err("a scenario without [jobs] has no controller to record".into());
     }
     let InputRecording { lif, rules, output } = recording;
     let config = connect::config(&world);
-    let calls = set_up_calls(scenario, &config);
+    let calls = set_up_calls(scenario, files.as_ref(), &config);
     let setup = Setup {
         lif,
         config,
@@ -604,23 +625,24 @@ pub fn run_recorded(
     Ok((summary, written))
 }
 
-/// The set-up calls the scenario makes on its controller, in their order.
-fn set_up_calls(scenario: &Scenario, config: &Config) -> Vec<Call> {
+/// The set-up calls the scenario makes on its controller, in their order. Without
+/// `files` the rules made from them are left out.
+fn set_up_calls(scenario: &Scenario, files: Option<&SiteFiles>, config: &Config) -> Vec<Call> {
     let mut calls = vec![
-        Call::LoadWeight(scenario.route_load_weight),
-        Call::WaitWeight(scenario.route_wait_weight),
+        Call::LoadWeight(scenario.server.route_load_weight),
+        Call::WaitWeight(scenario.server.route_wait_weight),
     ];
     if let Some(seconds) = scenario.mqtt.as_ref().and_then(|m| m.resend_after) {
         calls.push(Call::ResendAfter(seconds));
     }
     // robots with a low battery go to a charger (only with chargers in the world)
-    if scenario.charger_power_w.is_some() {
+    if scenario.site.charger_power_w.is_some() {
         calls.push(Call::Charging(ChargePolicy {
-            low: scenario.charge_low,
-            high: CHARGE_HIGH.max(scenario.charge_low),
+            low: scenario.server.charge_low,
+            high: CHARGE_HIGH.max(scenario.server.charge_low),
             critical: 10.0,
         }));
-        calls.extend(energy_call(scenario));
+        calls.extend(files.and_then(|files| energy_call(scenario, files)));
         // (checked when the scenario was read)
         if let Ok(Some((from_ms, to_ms, below))) = scenario.charge_break() {
             calls.push(Call::ChargeBreak(ChargeBreak {
@@ -630,11 +652,11 @@ fn set_up_calls(scenario: &Scenario, config: &Config) -> Vec<Call> {
             }));
         }
     }
-    calls.extend(trays_call(scenario));
-    if scenario.conflict_reservation
-        && let Some(path) = &scenario.source
+    calls.extend(files.and_then(|files| trays_call(scenario, files)));
+    if scenario.server.conflict_reservation
+        && let Some(files) = files
     {
-        let (edges, nodes, node_nodes) = conflict_input(scenario, path, config);
+        let (edges, nodes, node_nodes) = conflict_input(scenario, files, config);
         calls.push(Call::Conflicts(edges));
         calls.push(Call::NodeConflicts(nodes));
         calls.push(Call::NodeNodeConflicts(node_nodes));
@@ -643,10 +665,10 @@ fn set_up_calls(scenario: &Scenario, config: &Config) -> Vec<Call> {
 }
 
 /// The set-up call for robots that carry several totes: `None` if no robot group has
-/// more than one tray, and as [`energy_call`] if the factsheets cannot be read.
-fn trays_call(scenario: &Scenario) -> Option<Call> {
-    let base = scenario.source.as_deref()?.parent()?;
-    let types = scenario.tray_types(base).ok()?;
+/// more than one tray.
+fn trays_call(scenario: &Scenario, files: &SiteFiles) -> Option<Call> {
+    // (two groups that differ are refused when the world is built)
+    let types = scenario.tray_types(&files.factsheets).ok()?;
     (!types.is_empty()).then(|| Call::Trays {
         window: scenario.jobs.as_ref().and_then(|j| j.trip_window),
         types,
@@ -654,18 +676,14 @@ fn trays_call(scenario: &Scenario) -> Option<Call> {
 }
 
 /// The energy rule's set-up call (I1b): the batteries of the robot types, read from the
-/// factsheets next to the scenario file. `None` (the old rules apply) if there are no
-/// batteries, if the scenario has no file (a scenario from text), or if the factsheets
-/// cannot be read; the build of the world reads the same files, so the last is not
-/// expected after a successful build.
-fn energy_call(scenario: &Scenario) -> Option<Call> {
-    let base = scenario.source.as_deref()?.parent()?;
-    let types = scenario.energy_types(base).ok()?;
+/// factsheets. `None` (the old rules apply) if there are no batteries.
+fn energy_call(scenario: &Scenario, files: &SiteFiles) -> Option<Call> {
+    let types = scenario.energy_types(&files.factsheets).ok()?;
     if types.is_empty() {
         return None;
     }
     Some(Call::Energy {
-        reserve: scenario.charge_reserve,
+        reserve: scenario.server.charge_reserve,
         types: types
             .into_iter()
             .map(|t| {
@@ -685,10 +703,11 @@ fn energy_call(scenario: &Scenario) -> Option<Call> {
 /// controller.
 fn set_up<P: TrafficPolicy>(
     scenario: &Scenario,
+    files: Option<&SiteFiles>,
     world: &World,
     mut connected: Connected<P>,
 ) -> Connected<P> {
-    let calls = set_up_calls(scenario, &connect::config(world));
+    let calls = set_up_calls(scenario, files, &connect::config(world));
     apply(&mut connected.controller, &calls);
     connected
 }
@@ -705,11 +724,12 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     mut world: World,
     measure_time: bool,
     make: impl FnOnce(&World) -> Connected<P>,
-    // one cycle between the controller and the world
-    mut cycle: impl FnMut(&mut Connected<P>, &mut World, Vec<Job>) -> Result<(), E>,
+    // between the controller and the world, once before each step: a cycle with
+    // the new jobs, or `None` in a step without a cycle
+    mut cycle: impl FnMut(&mut Connected<P>, &mut World, Option<Vec<Job>>) -> Result<(), E>,
     mut outside: Option<Outside<'_, E>>,
 ) -> Result<(Summary, Option<Connected<P>>), E> {
-    let ticks = ticks_for(scenario.duration, scenario.time_step);
+    let ticks = ticks_for(scenario.run.duration, scenario.sim.time_step);
     let mut generator = scenario.job_generator(world.graph())?;
     // (a controller only with jobs)
     let mut controller = (outside.is_none() && generator.is_some()).then(|| make(&world));
@@ -718,27 +738,37 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     let mut stopped_at_first_deadlock = false;
     let mut periods = Periods::new(scenario);
     let start = Millis(world.now_ms());
+    // the controller has a cycle in every `every`th step of the world
+    let every = scenario.cycle_steps();
+    // the jobs that came since its last cycle
+    let mut new: Vec<Job> = Vec::new();
 
     while world.tick() < ticks {
-        // one cycle: new jobs → controller → the world moves
+        // one step: new jobs → on a cycle, the controller → the world moves
         if let (Some(g), Some(c)) = (generator.as_mut(), controller.as_mut()) {
-            let new: Vec<Job> = g.step(Millis(world.now_ms())).into_iter().collect();
-            created += new.len();
+            let waiting = new.len();
+            new.extend(g.step(Millis(world.now_ms())));
+            created += new.len() - waiting;
             if let Some(p) = periods.as_mut() {
-                p.arrived(world.tick(), &new);
+                p.arrived(world.tick(), &new[waiting..]);
             }
-            let mut done = Ok(());
-            clock.time(measure_time, || done = cycle(c, &mut world, new));
-            done?;
+            if world.tick().is_multiple_of(every) {
+                let jobs = std::mem::take(&mut new);
+                let mut done = Ok(());
+                clock.time(measure_time, || done = cycle(c, &mut world, Some(jobs)));
+                done?;
+            } else {
+                cycle(c, &mut world, None)?;
+            }
         }
         if let Some(robots) = outside.as_mut() {
             robots(&mut world)?;
         }
         world.step();
         if let (Some(p), Some(c)) = (periods.as_mut(), controller.as_ref()) {
-            p.stepped(world.tick(), || c.pending().count());
+            p.stepped(world.tick(), || c.pending().count() + new.len());
         }
-        if scenario.stop_at_first_deadlock && !world.deadlocks().is_empty() {
+        if scenario.run.stop_at_first_deadlock && !world.deadlocks().is_empty() {
             stopped_at_first_deadlock = true;
             break;
         }
@@ -746,7 +776,7 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     if let Some(c) = controller.as_mut() {
         // see jobs that finished in the last step
         let mut done = Ok(());
-        clock.time(measure_time, || done = cycle(c, &mut world, Vec::new()));
+        clock.time(measure_time, || done = cycle(c, &mut world, Some(new)));
         done?;
     }
     if let Some(robots) = outside.as_mut() {
@@ -861,7 +891,7 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
     };
     let summary = Summary {
         timing: measure_time.then(|| clock.report()),
-        scenario: scenario.name.clone(),
+        scenario: scenario.run.name.clone(),
         deadlock_count: deadlocks.len(),
         deadlocks,
         standstill_count: world.standstill_count(),
@@ -929,32 +959,42 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
                 state: door_name(d.state).to_string(),
             })
             .collect(),
-        zone_set: world.zones().map(|z| ZoneSetSummary {
-            zone_set_id: z.id.as_str().to_string(),
-            map_id: world.graph().maps[z.map].clone(),
-            zones: z
-                .zones
-                .iter()
-                .map(|zone| ZoneEntry {
-                    zone_id: zone.id.as_str().to_string(),
-                    zone_type: zone.kind.name().to_string(),
-                })
-                .collect(),
-        }),
+        zone_set: world.zones().first().map(|z| zone_set_summary(&world, z)),
+        other_zone_sets: world
+            .zones()
+            .iter()
+            .skip(1)
+            .map(|z| zone_set_summary(&world, z))
+            .collect(),
         collision_count: collisions.len(),
         collisions,
         jobs,
         metrics,
         periods,
         waiting_for_others: controller.as_ref().map(|_| waiting_summary(&world)),
-        seed: scenario.seed,
-        duration: scenario.duration,
-        time_step: scenario.time_step,
+        seed: scenario.run.seed,
+        duration: scenario.run.duration,
+        time_step: scenario.sim.time_step,
         ticks: world.tick(),
         stopped_at_first_deadlock,
         robots,
     };
     Ok((summary, controller))
+}
+
+fn zone_set_summary(world: &World, z: &ZoneSet) -> ZoneSetSummary {
+    ZoneSetSummary {
+        zone_set_id: z.id.as_str().to_string(),
+        map_id: world.graph().maps[z.map].clone(),
+        zones: z
+            .zones
+            .iter()
+            .map(|zone| ZoneEntry {
+                zone_id: zone.id.as_str().to_string(),
+                zone_type: zone.kind.name().to_string(),
+            })
+            .collect(),
+    }
 }
 
 /// What the baseline reads of the conflict map: edge pairs, node-edge pairs and
@@ -969,29 +1009,13 @@ type ConflictLists = (
 /// swept outlines overlap or come nearer than the scenario's `conflict_clearance`
 /// and that have no node in common (the node reservation covers the others), nodes
 /// against edges, and all pairs of nodes too close for a robot on each, all by the
-/// numbers of the controller made from `config`. Empty if the scenario's files
-/// cannot be read again or the layout is not a graph.
-fn conflict_input(
-    scenario: &Scenario,
-    scenario_file: &std::path::Path,
-    config: &Config,
-) -> ConflictLists {
+/// numbers of the controller made from `config`. Empty if a factsheet gives no
+/// robot type or the layout is not a graph.
+fn conflict_input(scenario: &Scenario, files: &SiteFiles, config: &Config) -> ConflictLists {
     let none = (Vec::new(), Vec::new(), Vec::new());
-    let base = scenario_file.parent().unwrap_or(std::path::Path::new("."));
-    let read = |path: &std::path::Path| std::fs::read_to_string(path).ok();
-    let Some(lif) = read(&base.join(&scenario.lif))
-        .and_then(|t| serde_json::from_str::<vdma_lif::Lif>(&t).ok())
-    else {
-        return none;
-    };
     let mut types: Vec<TypeRef> = Vec::new();
-    for g in &scenario.robots {
-        let Some(factsheet) = read(&base.join(&g.factsheet))
-            .and_then(|t| serde_json::from_str::<vda5050::factsheet::Factsheet>(&t).ok())
-        else {
-            return none;
-        };
-        let Ok(t) = TypeRef::from_factsheet(&factsheet) else {
+    for factsheet in &files.factsheets {
+        let Ok(t) = TypeRef::from_factsheet(factsheet) else {
             return none;
         };
         if !types.iter().any(|x| x.name == t.name) {
@@ -999,10 +1023,10 @@ fn conflict_input(
         }
     }
     let options = MapOptions {
-        clearance: scenario.conflict_clearance,
+        clearance: scenario.server.conflict_clearance,
         ..MapOptions::default()
     };
-    let Some(map) = botsim_space::compute(&lif, &types, &options) else {
+    let Some(map) = botsim_space::compute(&files.lif, &types, &options) else {
         return none;
     };
     // from the map's names to the controller's numbers; what names a type that is

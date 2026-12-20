@@ -6,12 +6,21 @@
 # A one-way ring P0 .. P5 (20 m sides) with the cross aisle P1 -> P4 in the middle.
 # Run it from the repository root:
 #   cargo run --release -p botsim -- scenarios/mixed/mixed_fleet.toml
+version = 1
+
+[run]
 name = "mixed-fleet"
 seed = 5
 duration = 3600.0
-time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
+
+[site]
 lif = "mixed.lif.json"
+
+[sim]
+time_step = 0.05
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 

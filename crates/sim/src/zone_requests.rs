@@ -23,10 +23,11 @@
 //!   and reaches its inside or border ([`RobotZones::release_zones_entered_path`]).
 //!   For a straight edge that is the chord between its two nodes; a curved edge
 //!   enters a zone by its curve, not by its chord.
-//! - The requests are for the zones of the one zone set the robot has **enabled**.
-//!   A zone set sent to the robot is stored disabled until the `enableZoneSet`
-//!   instant action; [`Robot::set_zones`](crate::robot::Robot::set_zones) gives
-//!   it one that is enabled already.
+//! - The requests are for the zones of the zone sets the robot has **enabled**, at
+//!   most one per map; a [`ZoneRequester`] is for one such set. A zone set sent to
+//!   the robot is stored disabled until the `enableZoneSet` instant action;
+//!   [`Robot::set_zones`](crate::robot::Robot::set_zones) gives it one that is
+//!   enabled already.
 //!
 //! - **Answers** ([`ZoneRequester::respond`]): GRANTED → status GRANTED and the
 //!   robot may enter; QUEUED → status QUEUED, still waiting; REJECTED → the
@@ -65,7 +66,7 @@ use crate::errors::RobotError;
 use crate::order_route::PlanEdge;
 use crate::robot_zones::RobotZones;
 use botsim_model::errors::ErrorType;
-use botsim_model::graph::{EdgeIdx, Graph};
+use botsim_model::graph::{EdgeIdx, Graph, MapIdx};
 use botsim_model::spec::RobotSpec;
 use botsim_model::zones::{AreaKind, LossBehavior};
 
@@ -97,7 +98,9 @@ pub struct ZoneRequester {
     /// (edge sequenceId, zone) pairs the robot has already entered.
     entered: HashSet<(u32, usize)>,
     requests: Vec<Request>,
-    next_id: u32,
+    /// The number of the next request. The robot keeps it over its requesters, so
+    /// that no two have the same id.
+    pub(crate) next_id: u32,
     /// Zones the robot was inside at the last update.
     inside: Vec<usize>,
     /// Did the order have edges ahead at the last update?
@@ -116,6 +119,11 @@ impl ZoneRequester {
             inside: Vec::new(),
             has_ahead: false,
         }
+    }
+
+    /// The map its zones are on.
+    pub(crate) fn map(&self) -> MapIdx {
+        self.zones.map
     }
 
     pub fn set_timing(&mut self, timing: ZoneRequestTiming) {

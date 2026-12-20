@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary;
 use botsim_server::conflicts::NodeNodeConflictInput;
@@ -80,12 +81,21 @@ fn layout() -> String {
 /// The node-node lists a policy is given for a run on the layout in `dir`.
 fn heard(dir: &Path, conflict_reservation: bool) -> Vec<NodeNodeConflictInput> {
     let text = format!(
-        r#"name = "node-node"
+        r#"version = 1
+
+[run]
+name = "node-node"
 seed = 1
 duration = 1.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "layout.lif.json"
+
+[sim]
+time_step = 0.05
+
+[server]
 conflict_reservation = {conflict_reservation}
 
 [[robot]]

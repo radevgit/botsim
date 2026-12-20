@@ -7,13 +7,22 @@
 #   ffmpeg -framerate 30 -i data/rush_frames/frame_%06d.png -c:v libx264 -preset slow -crf 18 \
 #     -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -colorspace bt709 \
 #     -movflags +faststart data/rush.mp4
+version = 1
+
+[run]
 name = "warehouse-rush"
 seed = 3
 duration = 900.0
-time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
+
+[site]
 lif = "warehouse.lif.json"
+
+[sim]
+time_step = 0.05
 deadlock_timeout = 20.0
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 

@@ -1,9 +1,16 @@
+version = 1
+
+[run]
 name = "overlap"
 seed = 1
 duration = 1.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "three_nodes.lif.json"
+
+[sim]
+time_step = 0.05
 
 # both robots start on node A, so they overlap from the first step
 [[robot]]

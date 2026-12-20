@@ -307,7 +307,8 @@ pub struct World {
     observer: Option<Box<dyn Observer>>,
     /// The observer gets a snapshot every this many steps.
     observer_every: u64,
-    zones: Option<Arc<ZoneSet>>,
+    /// The site's zone sets, at most one per map.
+    zones: Vec<Arc<ZoneSet>>,
     /// The areas that routes avoid for trips that do not need them (A1, see
     /// [`World::set_route_areas`]); the controller reads them, the robots do not.
     route_areas: Vec<Area>,
@@ -400,7 +401,7 @@ impl World {
             reservations: Vec::new(),
             observer: None,
             observer_every: 1,
-            zones: None,
+            zones: Vec::new(),
             route_areas: Vec::new(),
             lifts: Vec::new(),
             rides: HashSet::new(),
@@ -580,8 +581,10 @@ impl World {
         if let Some(speed) = self.drive_round_speed {
             robot.set_drive_round_speed(speed);
         }
-        if let (Some(zones), true) = (&self.zones, self.zones_on_robots) {
-            robot.set_zones(zones, ZoneRequestTiming::default());
+        if self.zones_on_robots {
+            for zones in &self.zones {
+                robot.set_zones(zones, ZoneRequestTiming::default());
+            }
         }
         if let Some((seed, variation)) = self.duration_variation {
             robot.set_duration_noise(
@@ -1421,28 +1424,35 @@ impl World {
         Ok(&self.graph.maps[*map])
     }
 
-    /// Set the zones of the run (already checked against the layout) **and give
+    /// Add a zone set of the run (already checked against the layout) **and give
     /// every robot, now and added later, that zone set already enabled**, as if
     /// the controller had sent and enabled it (a shortcut for tests and set-up;
     /// S62 added the real messages, see [`World::set_site_zones`]). The robots
     /// state RELEASE zone requests (S41); `set_zone_request_timing` changes when,
-    /// per robot.
+    /// per robot. It takes the place of a set of the same map.
     pub fn set_zones(&mut self, zones: Arc<ZoneSet>) {
         for e in &mut self.robots {
             e.robot.set_zones(&zones, ZoneRequestTiming::default());
         }
-        self.zones = Some(zones);
+        self.add_zones(zones);
         self.zones_on_robots = true;
     }
 
-    /// Set the zone set of the site (already checked against the layout) **without**
+    /// Add a zone set of the site (already checked against the layout) **without**
     /// giving it to the robots (S62): the controller reads it (`zones()`), and
     /// must send it to each robot in a zone set message and enable it with the
     /// `enableZoneSet` instant action. Until then the robots have no zones and
-    /// state no requests.
+    /// state no requests. It takes the place of a set of the same map.
     pub fn set_site_zones(&mut self, zones: Arc<ZoneSet>) {
-        self.zones = Some(zones);
+        self.add_zones(zones);
         self.zones_on_robots = false;
+    }
+
+    fn add_zones(&mut self, zones: Arc<ZoneSet>) {
+        match self.zones.iter_mut().find(|z| z.map == zones.map) {
+            Some(same_map) => *same_map = zones,
+            None => self.zones.push(zones),
+        }
     }
 
     /// When this robot requests a RELEASE zone (S41). Needs the zones to be set.
@@ -1546,8 +1556,9 @@ impl World {
         Ok(self.robots[self.find(id)?].robot.zone_requests())
     }
 
-    pub fn zones(&self) -> Option<&Arc<ZoneSet>> {
-        self.zones.as_ref()
+    /// The site's zone sets, at most one per map, in the order they were added.
+    pub fn zones(&self) -> &[Arc<ZoneSet>] {
+        &self.zones
     }
 
     /// The areas that routes avoid for trips that do not need them (A1): the edges that

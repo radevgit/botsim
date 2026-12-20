@@ -1,25 +1,41 @@
 //! A run is described by one TOML scenario file. Unknown keys are errors, so a
 //! misspelled key does not silently fall back to a default.
 //!
+//! Settings stand in the section of the part that reads them: `[run]`, `[site]`,
+//! `[sim]` and `[server]` (the fleet server; it may be left out).
+//!
 //! ```toml
+//! version = 1                    # the layout of the file, see `VERSION`
+//!
+//! [run]
 //! name = "two-robots"
 //! seed = 1                       # fixes the random values; goes into the summary
 //! duration = 600.0               # seconds of simulated time
-//! time_step = 0.05               # seconds; there is deliberately no default
 //! start_time = 2026-11-20T10:00:00Z   # tick 0 in message timestamps (UTC)
+//! stop_at_first_deadlock = false # optional debug: end the run when a deadlock is reported
+//!
+//! [site]
 //! lif = "layout.lif.json"        # paths are relative to this file
+//! zone_sets = ["zones.json"]     # optional VDA 5050 zone sets, at most one for each map;
+//!                                # robots react to RELEASE zones only
+//! # charger_power_w = 500.0      # optional: the stations of type `charger` charge
+//!
+//! [sim]
+//! time_step = 0.05               # seconds; there is deliberately no default
 //! deadlock_timeout = 30.0        # optional; seconds, default 30
 //! safety_stop = true             # optional, default true: robots brake for robots ahead
 //! drive_through_nodes = true     # optional, default true: no stop at nodes straight on
 //! drive_round_speed = 0.3        # optional: m/s at most while driving round a thing
 //! message_delay = 0.0            # optional: seconds a message takes, each way (default 0)
-//! stop_at_first_deadlock = false # optional debug: end the run when a deadlock is reported
-//! zone_set = "zones.json"        # optional VDA 5050 zone set; robots react to RELEASE zones only
-//! policy = "baseline"            # optional: who decides which robot may go, "baseline"
+//!
+//! [server]                       # optional, and each of its keys
+//! # cycle = 0.1                  # seconds between two cycles, a whole multiple of
+//! #                              # time_step; default: every step
+//! policy = "baseline"            # who decides which robot may go, "baseline"
 //!                                # (default) or "traffic" (the traffic module)
-//! claim_horizon = 5              # optional, traffic rules: nodes a route is taken ahead
+//! claim_horizon = 5              # traffic rules: nodes a route is taken ahead
 //!                                # of what is released (at least 1); default: no limit
-//! claim_whole_stretches = false  # optional, with a horizon: no taken part ends inside
+//! claim_whole_stretches = false  # with a horizon: no taken part ends inside
 //!                                # a two-way single-lane stretch (default false)
 //!
 //! [[door]]                       # optional, any number: a door on layout edges
@@ -70,7 +86,7 @@
 //! ```
 //!
 //! ```toml
-//! [charge_break]                 # optional, needs charger_power_w: in these hours a
+//! [server.charge_break]          # optional, needs charger_power_w: in these hours a
 //! from = "12:00"                 # free robot below `below` percent goes to a free
 //! to = "14:00"                   # charger also when jobs are waiting
 //! below = 70.0                   # (above charge_low, at most 80)
@@ -190,34 +206,28 @@
 //! With `[mqtt]` a run is not repeatable: when a message arrives depends on the
 //! broker and the computer. With `fleet = "botsim"` there must be a `[jobs]` section;
 //! with `fleet = "external"` there is no `[jobs]` section, no door or lift (VDA 5050
-//! has no way to command them), and no `zone_set`: the robots have only the zones the
+//! has no way to command them), and no `zone_sets`: the robots have only the zones the
 //! other controller sends.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use botsim_model::area::{Area, AreaPolygon};
+use botsim_model::battery::BatterySpec;
+use botsim_model::disturbance::{StopSpec, check_duration_variation, check_speed_variation};
 use botsim_model::graph::{Graph, NodeIdx};
-use botsim_model::robot::RobotId;
-use botsim_model::spec::RobotSpec;
 use botsim_model::time::unix_ms_from_utc;
 use botsim_model::zones::{check_zone, contains_point};
-use botsim_sim::actions::{ActionTimes, ShelfLift};
-use botsim_sim::battery::{Battery, BatterySpec};
-use botsim_sim::disturbances::{Disturbances, StopSpec, check_duration_variation};
-use botsim_sim::door::DoorSpec;
-use botsim_sim::jobs::{JobGenerator, JobKind, KindRoute, Rng};
-use botsim_sim::lift::{LiftSpec, LiftStop};
-use botsim_sim::world::World;
-use botsim_sim::zone_requests::ZoneRequestTiming;
-use botsim_vda::zone_set_of_setup;
 use serde::Deserialize;
 use vda5050::factsheet::Factsheet;
-use vda5050::zone_set::ZoneSet;
-use vdma_lif::Lif;
+
+mod files;
+pub use files::SiteFiles;
+
+/// The version of the scenario file's layout that this build reads.
+pub const VERSION: u32 = 1;
 
 /// How long `pick` and `drop` take if `[robot.action_times]` does not list them
 /// (user decision S30).
@@ -242,18 +252,13 @@ pub enum Policy {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
-    pub name: String,
-    pub seed: u64,
-    /// Simulated seconds.
-    pub duration: f64,
-    pub time_step: f64,
-    pub start_time: toml::value::Datetime,
-    pub lif: PathBuf,
-    /// Optional VDA 5050 zone set (a JSON file with the `zoneSet` object, or a
-    /// whole `zoneSet` message). It is loaded and checked; the robots react to its
-    /// RELEASE zones only.
+    /// The layout of the file: [`VERSION`].
+    pub version: u32,
+    pub run: RunSpec,
+    pub site: SiteSpec,
+    pub sim: SimSpec,
     #[serde(default)]
-    pub zone_set: Option<PathBuf>,
+    pub server: ServerSpec,
     #[serde(rename = "robot")]
     pub robots: Vec<RobotGroup>,
     /// Without this section no jobs are created and no controller runs.
@@ -269,95 +274,6 @@ pub struct Scenario {
     /// rule). None: no such rule; the kept-clear areas are the only ones.
     #[serde(default)]
     pub waiting: Option<WaitingSpec>,
-    /// Seconds a cycle of robots waiting for each other must last to count as a
-    /// deadlock; default 30 (S35).
-    #[serde(default)]
-    pub deadlock_timeout: Option<f64>,
-    /// How long a message takes between the controller and a robot, in each
-    /// direction, in seconds (S58): orders and answers arrive at the robot that
-    /// long after they were sent, and the controller reads states that are that
-    /// old. Rounded to whole time steps. Default 0 (instant).
-    #[serde(default)]
-    pub message_delay: Option<f64>,
-    /// Debug option (S59): end the run at the step when the first deadlock is
-    /// reported (after `deadlock_timeout`), so that the situation can be looked
-    /// at. The result says so (`stopped_at_first_deadlock`) and `ticks` is the
-    /// number of steps actually run. Default `false`.
-    #[serde(default)]
-    pub stop_at_first_deadlock: bool,
-    /// The robots' onboard safety stop (S54): a robot brakes when another robot
-    /// is in its protective field. Default `true`; `false` lets robots drive
-    /// into each other (to test collision detection).
-    #[serde(default = "yes")]
-    pub safety_stop: bool,
-    /// Robots drive through nodes without stopping where they can (S66): straight
-    /// on, nothing to do at the node, the next edge released and free, not in
-    /// front of a door or a lift. Default `true`; `false` makes every robot stop at
-    /// every node (slower, as before S66).
-    #[serde(default = "yes")]
-    pub drive_through_nodes: bool,
-    /// The fastest (m/s) a robot drives round a thing. Default 0.3
-    /// ([`botsim_sim::swerve_requests::DRIVE_ROUND_SPEED`]); a slower robot keeps
-    /// its own speed.
-    #[serde(default)]
-    pub drive_round_speed: Option<f64>,
-    /// Route with load: metres added to the cost of an edge for each other robot
-    /// that holds it or the node it ends at, as the traffic rules say, when a route
-    /// is planned, so that an empty parallel lane is preferred to a busy one.
-    /// Default 0 (the plain shortest route).
-    #[serde(default)]
-    pub route_load_weight: f64,
-    /// Route with load, second part: metres added to the cost of an edge for each
-    /// robot that has recently waited on the node it ends at (a moving average over
-    /// 60 s). Default 0.
-    #[serde(default)]
-    pub route_wait_weight: f64,
-    /// Swept-area reservation (baseline): a robot is released onto an edge only if
-    /// no other robot holds an edge whose swept outline overlaps it or comes nearer
-    /// than `conflict_clearance` (the conflict map of `botsim-space`, per pair of
-    /// robot types). Default `true`; `false` reserves nodes and edges only. It needs
-    /// the scenario file (the layout and factsheets are read again), so a scenario
-    /// from text has none.
-    #[serde(default = "yes")]
-    pub conflict_reservation: bool,
-    /// Charging power (W) of the stations of the layout whose `stationType` is
-    /// `charger`; without it there are no chargers. A robot with a battery standing on
-    /// the interaction node of such a station charges after `startCharging`.
-    #[serde(default)]
-    pub charger_power_w: Option<f64>,
-    /// Baseline: a free robot whose charge is below this (percent) drives to a free
-    /// charger and charges there. Default 25. Used only with `charger_power_w`.
-    #[serde(default = "default_charge_low")]
-    pub charge_low: f64,
-    /// Energy rule (I1b): a robot takes a job only if its charge (percent) covers the
-    /// trip to the pickup, pickup to drop, drop to the nearest charger, the work of the
-    /// job and this reserve. Default 10. Used only with `charger_power_w` and robots
-    /// that have a battery (`battery_wh`).
-    #[serde(default = "default_charge_reserve")]
-    pub charge_reserve: f64,
-    /// The `[charge_break]` section: a daily charging break, see [`ChargeBreakSpec`].
-    /// None (default): no break.
-    #[serde(default)]
-    pub charge_break: Option<ChargeBreakSpec>,
-    /// Swept-area reservation: two bodies nearer than this (m), overlap included,
-    /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
-    #[serde(default = "default_conflict_clearance")]
-    pub conflict_clearance: f64,
-    /// Who decides which robot may go. Default: the baseline rules. The `botsim`
-    /// command goes by it; the run functions of its library do not read it, there
-    /// the caller gives the rules (`botsim::summary`).
-    #[serde(default)]
-    pub policy: Policy,
-    /// Traffic rules (`policy = "traffic"`) only: the claim horizon, how many nodes
-    /// beyond the last released one a robot's route is taken into the passing order,
-    /// at least 1. Default: no limit.
-    #[serde(default)]
-    pub claim_horizon: Option<NonZeroUsize>,
-    /// Traffic rules only, with a claim horizon: no taken part ends inside a two-way
-    /// single-lane stretch of the layout (it goes on to the way out, or ends before
-    /// the way in). Default `false`; without a horizon the traffic rules refuse it.
-    #[serde(default)]
-    pub claim_whole_stretches: bool,
     /// The file the scenario was read from (set by [`Scenario::load`]).
     #[serde(skip)]
     pub source: Option<PathBuf>,
@@ -387,9 +303,202 @@ pub struct Scenario {
     pub mqtt: Option<MqttSpec>,
 }
 
+/// The `[run]` section: what the run is and how long it lasts.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunSpec {
+    pub name: String,
+    pub seed: u64,
+    /// Simulated seconds.
+    pub duration: f64,
+    pub start_time: toml::value::Datetime,
+    /// Debug option (S59): end the run at the step when the first deadlock is
+    /// reported (after `deadlock_timeout`), so that the situation can be looked
+    /// at. The result says so (`stopped_at_first_deadlock`) and `ticks` is the
+    /// number of steps actually run. Default `false`.
+    #[serde(default)]
+    pub stop_at_first_deadlock: bool,
+}
+
+/// The `[site]` section: what the place is.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteSpec {
+    pub lif: PathBuf,
+    /// VDA 5050 zone sets, at most one for each map of the layout (each a JSON file
+    /// with the `zoneSet` object, or a whole `zoneSet` message). They are loaded and
+    /// checked; the robots react to their RELEASE zones only.
+    #[serde(default)]
+    pub zone_sets: Vec<PathBuf>,
+    /// Charging power (W) of the stations of the layout whose `stationType` is
+    /// `charger`; without it there are no chargers. A robot with a battery standing on
+    /// the interaction node of such a station charges after `startCharging`.
+    #[serde(default)]
+    pub charger_power_w: Option<f64>,
+}
+
+/// The `[sim]` section: the simulated world.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SimSpec {
+    /// Seconds; there is deliberately no default.
+    pub time_step: f64,
+    /// Seconds a cycle of robots waiting for each other must last to count as a
+    /// deadlock; default 30 (S35).
+    #[serde(default)]
+    pub deadlock_timeout: Option<f64>,
+    /// How long a message takes between the controller and a robot, in each
+    /// direction, in seconds (S58): orders and answers arrive at the robot that
+    /// long after they were sent, and the controller reads states that are that
+    /// old. Rounded to whole time steps. Default 0 (instant).
+    #[serde(default)]
+    pub message_delay: Option<f64>,
+    /// The robots' onboard safety stop (S54): a robot brakes when another robot
+    /// is in its protective field. Default `true`; `false` lets robots drive
+    /// into each other (to test collision detection).
+    #[serde(default = "yes")]
+    pub safety_stop: bool,
+    /// Robots drive through nodes without stopping where they can (S66): straight
+    /// on, nothing to do at the node, the next edge released and free, not in
+    /// front of a door or a lift. Default `true`; `false` makes every robot stop at
+    /// every node (slower, as before S66).
+    #[serde(default = "yes")]
+    pub drive_through_nodes: bool,
+    /// The fastest (m/s) a robot drives round a thing. Default 0.3
+    /// ([`botsim_sim::swerve_requests::DRIVE_ROUND_SPEED`]); a slower robot keeps
+    /// its own speed.
+    #[serde(default)]
+    pub drive_round_speed: Option<f64>,
+}
+
+/// The `[server]` section: the fleet server. Every key has a default, so the
+/// section may be left out.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ServerSpec {
+    /// Seconds between two cycles of the server, a whole multiple of the time step.
+    /// Default: a cycle in every step.
+    pub cycle: Option<f64>,
+    /// Who decides which robot may go. Default: the baseline rules. The `botsim`
+    /// command goes by it; the run functions of its library do not read it, there
+    /// the caller gives the rules (`botsim::summary`).
+    pub policy: Policy,
+    /// Traffic rules (`policy = "traffic"`) only: the claim horizon, how many nodes
+    /// beyond the last released one a robot's route is taken into the passing order,
+    /// at least 1. Default: no limit.
+    pub claim_horizon: Option<NonZeroUsize>,
+    /// Traffic rules only, with a claim horizon: no taken part ends inside a two-way
+    /// single-lane stretch of the layout (it goes on to the way out, or ends before
+    /// the way in). Default `false`; without a horizon the traffic rules refuse it.
+    pub claim_whole_stretches: bool,
+    /// Swept-area reservation (baseline): a robot is released onto an edge only if
+    /// no other robot holds an edge whose swept outline overlaps it or comes nearer
+    /// than `conflict_clearance` (the conflict map of `botsim-space`, per pair of
+    /// robot types). Default `true`; `false` reserves nodes and edges only. The map
+    /// is made from the layout and the factsheets ([`Scenario::load_files`]).
+    pub conflict_reservation: bool,
+    /// Swept-area reservation: two bodies nearer than this (m), overlap included,
+    /// conflict. Default 0.10; 0 keeps only overlaps of 5 cm or more.
+    pub conflict_clearance: f64,
+    /// Route with load: metres added to the cost of an edge for each other robot
+    /// that holds it or the node it ends at, as the traffic rules say, when a route
+    /// is planned, so that an empty parallel lane is preferred to a busy one.
+    /// Default 0 (the plain shortest route).
+    pub route_load_weight: f64,
+    /// Route with load, second part: metres added to the cost of an edge for each
+    /// robot that has recently waited on the node it ends at (a moving average over
+    /// 60 s). Default 0.
+    pub route_wait_weight: f64,
+    /// Baseline: a free robot whose charge is below this (percent) drives to a free
+    /// charger and charges there. Default 25. Used only with `charger_power_w`.
+    pub charge_low: f64,
+    /// Energy rule (I1b): a robot takes a job only if its charge (percent) covers the
+    /// trip to the pickup, pickup to drop, drop to the nearest charger, the work of the
+    /// job and this reserve. Default 10. Used only with `charger_power_w` and robots
+    /// that have a battery (`battery_wh`).
+    pub charge_reserve: f64,
+    /// The `[server.charge_break]` section: a daily charging break, see
+    /// [`ChargeBreakSpec`]. None (default): no break.
+    pub charge_break: Option<ChargeBreakSpec>,
+}
+
+impl Default for ServerSpec {
+    fn default() -> ServerSpec {
+        ServerSpec {
+            cycle: None,
+            policy: Policy::default(),
+            claim_horizon: None,
+            claim_whole_stretches: false,
+            conflict_reservation: true,
+            conflict_clearance: default_conflict_clearance(),
+            route_load_weight: 0.0,
+            route_wait_weight: 0.0,
+            charge_low: default_charge_low(),
+            charge_reserve: default_charge_reserve(),
+            charge_break: None,
+        }
+    }
+}
+
+/// The keys of a scenario file without sections, with where each is now.
+const MOVED: &[(&str, &str)] = &[
+    ("name", "[run]"),
+    ("seed", "[run]"),
+    ("duration", "[run]"),
+    ("start_time", "[run]"),
+    ("stop_at_first_deadlock", "[run]"),
+    ("lif", "[site]"),
+    ("zone_set", "[site] zone_sets, a list"),
+    ("charger_power_w", "[site]"),
+    ("time_step", "[sim]"),
+    ("deadlock_timeout", "[sim]"),
+    ("message_delay", "[sim]"),
+    ("safety_stop", "[sim]"),
+    ("drive_through_nodes", "[sim]"),
+    ("drive_round_speed", "[sim]"),
+    ("policy", "[server]"),
+    ("claim_horizon", "[server]"),
+    ("claim_whole_stretches", "[server]"),
+    ("conflict_reservation", "[server]"),
+    ("conflict_clearance", "[server]"),
+    ("route_load_weight", "[server]"),
+    ("route_wait_weight", "[server]"),
+    ("charge_low", "[server]"),
+    ("charge_reserve", "[server]"),
+    ("charge_break", "[server.charge_break]"),
+];
+
+/// Is the file of the layout this build reads? Looked at before the keys, so that a
+/// file of another layout is not refused as a misspelled one.
+fn check_version(text: &str) -> Result<(), ScenarioError> {
+    let table: toml::Table =
+        toml::from_str(text).map_err(|e| ScenarioError::Parse(e.to_string()))?;
+    match table.get("version") {
+        Some(v) if v.as_integer() == Some(i64::from(VERSION)) => Ok(()),
+        Some(v) => invalid(format!(
+            "version = {v}: this build reads scenario files of version {VERSION}"
+        )),
+        None => {
+            let moved: Vec<String> = MOVED
+                .iter()
+                .filter(|(key, _)| table.contains_key(*key))
+                .map(|(key, section)| format!("{key} to {section}"))
+                .collect();
+            let mut text = format!(
+                "no `version` key: a scenario file starts with `version = {VERSION}` and \
+                 has its settings in sections"
+            );
+            if !moved.is_empty() {
+                text = format!("{text}. Move {}", moved.join(", "));
+            }
+            invalid(text)
+        }
+    }
+}
+
 /// The `[mqtt]` section: the MQTT broker the controller and the robots talk VDA 5050
 /// through. The `botsim` command goes by it; the run functions of its library do not
-/// read it (as [`Scenario::policy`]).
+/// read it (as [`ServerSpec::policy`]).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MqttSpec {
@@ -558,7 +667,7 @@ impl MqttSpec {
 /// if that is higher.
 pub const CHARGE_HIGH: f64 = 80.0;
 
-/// The `[charge_break]` section: in these hours of each day (the clock of
+/// The `[server.charge_break]` section: in these hours of each day (the clock of
 /// `start_time`) a free robot below `below` goes to a free charger, also when jobs are
 /// waiting. Needs `charger_power_w`.
 #[derive(Debug, Clone, Deserialize)]
@@ -1245,6 +1354,7 @@ fn non_negative(name: &str, v: f64) -> Result<(), ScenarioError> {
 impl Scenario {
     /// Parse and check the scenario text (no other file is read).
     pub fn from_toml(text: &str) -> Result<Scenario, ScenarioError> {
+        check_version(text)?;
         let s: Scenario = toml::from_str(text).map_err(|e| ScenarioError::Parse(e.to_string()))?;
         s.check()?;
         Ok(s)
@@ -1259,34 +1369,42 @@ impl Scenario {
     }
 
     fn check(&self) -> Result<(), ScenarioError> {
-        positive("duration", self.duration)?;
-        positive("time_step", self.time_step)?;
-        if let Some(v) = self.drive_round_speed {
+        positive("duration", self.run.duration)?;
+        positive("time_step", self.sim.time_step)?;
+        if let Some(v) = self.sim.drive_round_speed {
             positive("drive_round_speed", v)?;
         }
-        if !(self.charge_low.is_finite() && (0.0..=100.0).contains(&self.charge_low)) {
+        if let Some(c) = self.server.cycle {
+            positive("cycle", c)?;
+            let steps = c / self.sim.time_step;
+            if steps.round() < 1.0 || (steps - steps.round()).abs() > 1e-6 {
+                return invalid(format!(
+                    "cycle must be a whole multiple of time_step ({} s), got {c}",
+                    self.sim.time_step
+                ));
+            }
+        }
+        let low = self.server.charge_low;
+        if !(low.is_finite() && (0.0..=100.0).contains(&low)) {
+            return invalid(format!("charge_low must be 0 to 100 percent, got {low}"));
+        }
+        let reserve = self.server.charge_reserve;
+        if !(reserve.is_finite() && (0.0..=100.0).contains(&reserve)) {
             return invalid(format!(
-                "charge_low must be 0 to 100 percent, got {}",
-                self.charge_low
+                "charge_reserve must be 0 to 100 percent, got {reserve}"
             ));
         }
-        if !(self.charge_reserve.is_finite() && (0.0..=100.0).contains(&self.charge_reserve)) {
-            return invalid(format!(
-                "charge_reserve must be 0 to 100 percent, got {}",
-                self.charge_reserve
-            ));
-        }
-        if let Some(t) = self.deadlock_timeout {
+        if let Some(t) = self.sim.deadlock_timeout {
             positive("deadlock_timeout", t)?;
         }
-        if let Some(d) = self.message_delay
+        if let Some(d) = self.sim.message_delay
             && !(d.is_finite() && d >= 0.0)
         {
             return invalid(format!(
                 "message_delay must be a finite number >= 0, got {d}"
             ));
         }
-        self.disturbances()?; // checks the values
+        self.check_disturbances()?;
         self.charge_break()?; // checks the values
         if let Some(mqtt) = &self.mqtt {
             mqtt.check()?;
@@ -1295,7 +1413,7 @@ impl Scenario {
                     ("[jobs]", self.jobs.is_some()),
                     ("[[door]]", !self.doors.is_empty()),
                     ("[[lift]]", !self.lifts.is_empty()),
-                    ("zone_set", self.zone_set.is_some()),
+                    ("zone_sets", !self.site.zone_sets.is_empty()),
                 ];
                 if let Some((section, _)) = not.iter().find(|(_, present)| *present) {
                     return invalid(format!("[mqtt] fleet = \"external\" cannot have {section}"));
@@ -1431,67 +1549,9 @@ impl Scenario {
 
     /// Seconds the lift of a robot of group `g` takes up and down for the highest
     /// shelf; `None` for a group without a lift.
-    fn highest_lift_seconds(&self, g: &RobotGroup) -> Option<f64> {
+    pub fn highest_lift_seconds(&self, g: &RobotGroup) -> Option<f64> {
         let s = self.shelves.as_ref()?;
         Some(2.0 * (s.max_height - s.min_height) / g.lift_speed?)
-    }
-
-    /// The generator of the `[[jobs.kinds]]` of the `[jobs]` section: each kind with its
-    /// share, from its stations to its stations (or, without `from` and `to`, between
-    /// the stations of `stations`, or of all the layout, as the jobs without kinds).
-    fn job_kinds_generator(
-        &self,
-        graph: &Graph,
-        j: &JobsConfig,
-    ) -> Result<JobGenerator, ScenarioError> {
-        let places_of = |ids: &[String]| -> Result<Vec<Vec<_>>, ScenarioError> {
-            ids.iter()
-                .map(|id| {
-                    graph
-                        .station_idx(id)
-                        .map(|s| graph.stations[s].interaction_nodes.clone())
-                        .ok_or_else(|| {
-                            ScenarioError::Invalid(format!(
-                                "[jobs] station \"{id}\" is not in the layout"
-                            ))
-                        })
-                })
-                .collect()
-        };
-        let mut kinds = Vec::with_capacity(j.kinds.len());
-        for (i, k) in j.kinds.iter().enumerate() {
-            let route = match (&k.from, &k.to) {
-                (Some(from), Some(to)) => KindRoute::FromTo {
-                    pickups: places_of(from)?,
-                    drops: places_of(to)?,
-                },
-                (None, None) => {
-                    let places: Vec<Vec<_>> = if j.stations.is_empty() {
-                        graph
-                            .stations
-                            .iter()
-                            .map(|s| s.interaction_nodes.clone())
-                            .collect()
-                    } else {
-                        places_of(&j.stations)?
-                    };
-                    KindRoute::Between(places)
-                }
-                _ => {
-                    return Err(ScenarioError::Invalid(format!(
-                        "[jobs] kind {} needs both from and to, or neither",
-                        i + 1
-                    )));
-                }
-            };
-            kinds.push(JobKind {
-                share: k.share,
-                route,
-            });
-        }
-        let rate = j.rate_per_hour.unwrap_or(0.0);
-        JobGenerator::mixed(self.seed, &kinds, rate, self.time_step)
-            .map_err(|e| ScenarioError::Invalid(format!("[jobs] {e}")))
     }
 
     /// How many jobs come: a constant `rate_per_hour`, or `demand_per_hour` over the
@@ -1510,17 +1570,17 @@ impl Scenario {
                 }
                 let period = j.demand_period.unwrap_or(DEFAULT_DEMAND_PERIOD_SECONDS);
                 positive("[jobs] demand_period", period)?;
-                let steps = period / self.time_step;
+                let steps = period / self.sim.time_step;
                 if steps < 0.5 || (steps - steps.round()).abs() > 1e-6 {
                     return invalid(format!(
                         "[jobs] demand_period must be a whole number of time steps, got {period} s"
                     ));
                 }
                 let covered = period * rates.len() as f64;
-                if covered + 1e-6 < self.duration {
+                if covered + 1e-6 < self.run.duration {
                     return invalid(format!(
                         "[jobs] demand_per_hour covers {covered} s, the run lasts {} s",
-                        self.duration
+                        self.run.duration
                     ));
                 }
             }
@@ -1542,127 +1602,34 @@ impl Scenario {
             return None;
         }
         let period = j.demand_period.unwrap_or(DEFAULT_DEMAND_PERIOD_SECONDS);
-        let steps = NonZeroU64::new((period / self.time_step).round() as u64)?;
+        let steps = NonZeroU64::new((period / self.sim.time_step).round() as u64)?;
         Some((steps, &j.demand_per_hour))
     }
 
-    /// The job generator for this scenario's `[jobs]` section (seeded with the
-    /// scenario seed), or `None` without that section.
-    pub fn job_generator(&self, graph: &Graph) -> Result<Option<JobGenerator>, ScenarioError> {
-        let Some(generator) = self.generator_of_places(graph)? else {
-            return Ok(None);
-        };
-        let Some((period, rates)) = self.demand() else {
-            return Ok(Some(generator));
-        };
-        generator
-            .with_rates(rates, period, self.time_step)
-            .map(Some)
-            .map_err(|e| ScenarioError::Invalid(format!("[jobs] {e}")))
-    }
-
-    /// The generator with the places of `[jobs]`, at its `rate_per_hour` (0 with
-    /// `demand_per_hour`).
-    fn generator_of_places(&self, graph: &Graph) -> Result<Option<JobGenerator>, ScenarioError> {
-        let Some(j) = &self.jobs else {
-            return Ok(None);
-        };
-        let rate = j.rate_per_hour.unwrap_or(0.0);
-        let too_few = |e: botsim_sim::jobs::JobError| ScenarioError::Invalid(format!("[jobs] {e}"));
-        if !j.kinds.is_empty() {
-            return self.job_kinds_generator(graph, j).map(Some);
-        }
-        if !j.pickup_stations.is_empty() {
-            let places = |ids: &[String]| -> Result<Vec<Vec<_>>, ScenarioError> {
-                ids.iter()
-                    .map(|id| {
-                        graph
-                            .station_idx(id)
-                            .map(|s| graph.stations[s].interaction_nodes.clone())
-                            .ok_or_else(|| {
-                                ScenarioError::Invalid(format!(
-                                    "[jobs] station \"{id}\" is not in the layout"
-                                ))
-                            })
-                    })
-                    .collect()
-            };
-            return JobGenerator::between_groups(
-                self.seed,
-                &places(&j.pickup_stations)?,
-                &places(&j.drop_stations)?,
-                j.both_directions,
-                rate,
-                self.time_step,
-            )
-            .map(Some)
-            .map_err(too_few);
-        }
-        if j.nodes.is_empty() {
-            // between stations: the listed ones, or all of the layout
-            let stations: Vec<usize> = if j.stations.is_empty() {
-                (0..graph.stations.len()).collect()
-            } else {
-                j.stations
-                    .iter()
-                    .map(|id| {
-                        graph.station_idx(id).ok_or_else(|| {
-                            ScenarioError::Invalid(format!(
-                                "[jobs] station \"{id}\" is not in the layout"
-                            ))
-                        })
-                    })
-                    .collect::<Result<_, _>>()?
-            };
-            if stations.len() < 2 {
-                return invalid(
-                    "[jobs] needs `nodes`, or at least two stations (listed or in the layout)"
-                        .into(),
-                );
-            }
-            let places: Vec<Vec<_>> = stations
-                .iter()
-                .map(|&s| graph.stations[s].interaction_nodes.clone())
-                .collect();
-            return JobGenerator::between_places(self.seed, &places, rate, self.time_step)
-                .map(Some)
-                .map_err(too_few);
-        }
-        let mut nodes = Vec::new();
-        for id in &j.nodes {
-            match graph.node_idx(id) {
-                Some(n) => nodes.push(n),
-                None => return invalid(format!("[jobs] node \"{id}\" is not in the layout")),
-            }
-        }
-        JobGenerator::new(self.seed, &nodes, rate, self.time_step)
-            .map(Some)
-            .map_err(too_few)
-    }
-
-    /// The `[charge_break]` section, checked: its start and end in milliseconds after
+    /// The `[server.charge_break]` section, checked: its start and end in milliseconds after
     /// midnight, and its limit (percent).
     pub fn charge_break(&self) -> Result<Option<(i64, i64, f64)>, ScenarioError> {
-        let Some(b) = &self.charge_break else {
+        let Some(b) = &self.server.charge_break else {
             return Ok(None);
         };
-        if self.charger_power_w.is_none() {
-            return invalid("[charge_break] needs charger_power_w".into());
+        if self.site.charger_power_w.is_none() {
+            return invalid("[server.charge_break] needs charger_power_w".into());
         }
-        let from = time_of_day_ms("[charge_break] from", &b.from)?;
-        let to = time_of_day_ms("[charge_break] to", &b.to)?;
+        let from = time_of_day_ms("[server.charge_break] from", &b.from)?;
+        let to = time_of_day_ms("[server.charge_break] to", &b.to)?;
         if from >= to {
             return invalid(format!(
-                "[charge_break] from must be before to, got {} to {}",
+                "[server.charge_break] from must be before to, got {} to {}",
                 b.from, b.to
             ));
         }
-        let high = CHARGE_HIGH.max(self.charge_low);
-        if !(b.below > self.charge_low && b.below <= high) {
+        let low = self.server.charge_low;
+        let high = CHARGE_HIGH.max(low);
+        if !(b.below > low && b.below <= high) {
             return invalid(format!(
-                "[charge_break] below must be above charge_low ({}) and at most {high} \
-                 percent, got {}",
-                self.charge_low, b.below
+                "[server.charge_break] below must be above charge_low ({low}) and at most \
+                 {high} percent, got {}",
+                b.below
             ));
         }
         Ok(Some((from, to, b.below)))
@@ -1672,7 +1639,7 @@ impl Scenario {
     /// date and time (`...Z`): an offset or a missing part would be a guess.
     pub fn start_unix_ms(&self) -> Result<i64, ScenarioError> {
         use toml::value::Offset;
-        let t = &self.start_time;
+        let t = &self.run.start_time;
         match (t.date, t.time, t.offset) {
             (Some(d), Some(tm), Some(Offset::Z)) => Ok(unix_ms_from_utc(
                 d.year.into(),
@@ -1770,337 +1737,27 @@ impl Scenario {
         })
     }
 
-    /// Build the world: read the layout and the factsheets (paths relative to
-    /// `base_dir`, normally the scenario file's folder) and place all robots.
-    pub fn build_world(&self, base_dir: &Path) -> Result<World, ScenarioError> {
-        // (the controller reads the trays on its own; an error in them is found here)
-        self.tray_types(base_dir)?;
-        let lif_path = base_dir.join(&self.lif);
-        let lif: Lif = parse_json(&lif_path)?;
-        let graph = Graph::from_lif(&lif).map_err(|e| ScenarioError::Input {
-            path: lif_path.clone(),
-            message: e.to_string(),
-        })?;
-
-        let zones = match &self.zone_set {
-            Some(file) => {
-                let path = base_dir.join(file);
-                let set = load_zone_set(&path)?;
-                let set = zone_set_of_setup(&graph, &set).map_err(|e| ScenarioError::Input {
-                    path: path.clone(),
-                    message: e.to_string(),
-                })?;
-                Some(Arc::new(set))
-            }
-            None => None,
-        };
-
-        let mut world = World::new(graph, self.time_step, self.start_unix_ms()?)
-            .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        if let Some(z) = zones {
-            // the controller sends the zone set to the robots and enables it (S62)
-            world.set_site_zones(z);
+    /// The server's cycle in time steps (`[server] cycle`; 1 without it).
+    pub fn cycle_steps(&self) -> u64 {
+        match self.server.cycle {
+            Some(c) => (c / self.sim.time_step).round() as u64,
+            None => 1,
         }
-        world.set_route_areas(self.route_areas(world.graph())?);
-        world.set_safety_stop(self.safety_stop);
-        world.set_pass_through(self.drive_through_nodes);
-        if let Some(speed) = self.drive_round_speed {
-            world.set_drive_round_speed(speed);
-        }
-        if let Some(d) = self.message_delay {
-            world.set_message_delay((d / self.time_step).round() as u64);
-        }
-        if let Some(t) = self.deadlock_timeout {
-            world.set_deadlock_timeout(t);
-        }
-        for l in &self.lifts {
-            let map = |name: &str| {
-                world.graph().map_idx(name).ok_or_else(|| {
-                    ScenarioError::Invalid(format!(
-                        "lift \"{}\": the layout has no map \"{name}\"",
-                        l.id
-                    ))
-                })
-            };
-            let floors = l
-                .floors
-                .iter()
-                .map(|f| map(f))
-                .collect::<Result<Vec<_>, _>>()?;
-            let start_floor = match &l.start_floor {
-                None => 0,
-                Some(s) => {
-                    let m = map(s)?;
-                    floors.iter().position(|f| *f == m).ok_or_else(|| {
-                        ScenarioError::Invalid(format!(
-                            "lift \"{}\": start_floor \"{s}\" is not one of its floors",
-                            l.id
-                        ))
-                    })?
-                }
-            };
-            let bad = |what: String| ScenarioError::Invalid(format!("lift \"{}\": {what}", l.id));
-            let mut stops = Vec::new();
-            for s in &l.stops {
-                let node = world
-                    .graph()
-                    .node_idx(&s.node)
-                    .ok_or_else(|| bad(format!("the layout has no node \"{}\"", s.node)))?;
-                let map = world.graph().nodes[node].map;
-                let floor = floors.iter().position(|f| *f == map).ok_or_else(|| {
-                    bad(format!(
-                        "stop node \"{}\" is on a map that is not one of the lift's floors",
-                        s.node
-                    ))
-                })?;
-                let door = match &s.door {
-                    None => 0,
-                    Some(d) => l.doors.iter().position(|x| x == d).ok_or_else(|| {
-                        bad(format!("stop \"{}\": the lift has no door \"{d}\"", s.node))
-                    })?,
-                };
-                let waiting = match &s.waiting {
-                    None => None,
-                    Some(w) => Some(world.graph().node_idx(w).ok_or_else(|| {
-                        bad(format!(
-                            "stop \"{}\": the layout has no waiting node \"{w}\"",
-                            s.node
-                        ))
-                    })?),
-                };
-                stops.push(LiftStop {
-                    node,
-                    floor,
-                    door,
-                    waiting,
-                });
-            }
-            let spec = LiftSpec {
-                id: l.id.clone(),
-                floors,
-                doors: l.doors.clone(),
-                stops,
-                start_floor,
-                travel_seconds_per_floor: l.travel_seconds_per_floor,
-                door_open_seconds: l.door_open_seconds,
-                door_close_seconds: l.door_close_seconds,
-                door_hold_seconds: l.door_hold_seconds,
-            };
-            world
-                .add_lift(spec)
-                .map_err(|e| ScenarioError::Invalid(format!("lift \"{}\": {e}", l.id)))?;
-        }
-        for d in &self.doors {
-            let edges = d
-                .edges
-                .iter()
-                .map(|e| {
-                    world.graph().edge_idx(e).ok_or_else(|| {
-                        ScenarioError::Invalid(format!(
-                            "door \"{}\": the layout has no edge \"{e}\"",
-                            d.id
-                        ))
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            world
-                .add_door(DoorSpec {
-                    id: d.id.clone(),
-                    edges,
-                    passage_width: d.passage_width,
-                    open_seconds: d.open_seconds,
-                    close_seconds: d.close_seconds,
-                    hold_seconds: d.hold_seconds,
-                })
-                .map_err(|e| ScenarioError::Invalid(format!("door \"{}\": {e}", d.id)))?;
-        }
-        let mut disturbances = self.disturbances()?;
-        if let Some(d) = &self.disturbances
-            && d.enabled
-            && d.action_variation > 0.0
-        {
-            world
-                .enable_duration_variation(self.seed, d.action_variation)
-                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        }
-        if let Some(spec) = self.stop_spec() {
-            // robots added below get their stops too
-            world
-                .enable_random_stops(self.seed, spec)
-                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        }
-
-        // the nodes of the shelf stations, where the lift of a robot takes time
-        let shelf_nodes: Arc<HashSet<NodeIdx>> = Arc::new(
-            world
-                .graph()
-                .stations
-                .iter()
-                .filter(|s| {
-                    s.station_type
-                        .as_deref()
-                        .is_some_and(|t| t.eq_ignore_ascii_case("shelf"))
-                })
-                .flat_map(|s| s.interaction_nodes.iter().copied())
-                .collect(),
-        );
-        if self.shelves.is_some() && shelf_nodes.is_empty() {
-            return invalid(
-                "[shelves] but the layout has no station of stationType \"shelf\"".into(),
-            );
-        }
-
-        // an own random stream: runs without batteries are not changed by it
-        let mut battery_rng = Rng::stream(self.seed, "battery");
-        for (gi, g) in self.robots.iter().enumerate() {
-            let battery = g
-                .battery_spec()
-                .map_err(|m| ScenarioError::Invalid(format!("robot group {}: {m}", gi + 1)))?;
-            let path = base_dir.join(&g.factsheet);
-            let factsheet: Factsheet = parse_json(&path)?;
-            let spec = RobotSpec::from_factsheet(&factsheet).map_err(|e| ScenarioError::Input {
-                path: path.clone(),
-                message: e.to_string(),
-            })?;
-            let mut spec = spec;
-            if let Some(v) = g.loaded_speed {
-                if v > spec.limits.max_speed {
-                    return invalid(format!(
-                        "robot group {}: loaded_speed {v} m/s is above the factsheet's maximumSpeed {} m/s",
-                        gi + 1,
-                        spec.limits.max_speed
-                    ));
-                }
-                spec.loaded_speed = Some(v);
-            }
-            // transport jobs use `pick` and `drop`: 5 s unless the scenario says otherwise
-            let mut times = ActionTimes::new(g.action_time)
-                .with("pick", DEFAULT_PICK_DROP_SECONDS)
-                .with("drop", DEFAULT_PICK_DROP_SECONDS);
-            for (t, v) in &g.action_times {
-                times = times.with(t, *v);
-            }
-            for (i, node) in g.start_nodes.iter().enumerate() {
-                let Some(start) = world.graph().node_idx(node) else {
-                    return invalid(format!(
-                        "robot group {}: start node \"{node}\" is not in the layout",
-                        gi + 1
-                    ));
-                };
-                let id = RobotId::new(
-                    &g.manufacturer,
-                    &format!("{}-{:03}", g.serial_prefix, i + 1),
-                );
-                // S36: this robot's top speed is lowered by a random share
-                let spec = match disturbances.as_mut() {
-                    Some(d) => spec.with_speed_factor(d.next_speed_factor()),
-                    None => spec.clone(),
-                };
-                let heading = match (g.start_headings.get(i), g.start_heading) {
-                    (Some(&a), _) | (None, StartHeading::Angle(a)) => a,
-                    // a node without a road: east, as the default
-                    (None, StartHeading::Road) => road_heading(
-                        world.graph(),
-                        start,
-                        &factsheet.manufacturer,
-                        &factsheet.type_specification.series_name,
-                    )
-                    .unwrap_or(0.0),
-                };
-                world
-                    .add_robot(id.clone(), spec, times.clone(), start, heading)
-                    .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-                // S41: when this robot type requests RELEASE zones
-                let timing = match g.zone_requests {
-                    ZoneRequestsWhen::OnRelease => ZoneRequestTiming::OnRelease,
-                    ZoneRequestsWhen::OnHorizon => ZoneRequestTiming::OnHorizon,
-                };
-                world
-                    .set_zone_request_timing(&id, timing)
-                    .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-                if let Some(highest_seconds) = self.highest_lift_seconds(g) {
-                    let lift = ShelfLift {
-                        nodes: shelf_nodes.clone(),
-                        highest_seconds,
-                        seed: self.seed,
-                        job: String::new(),
-                    };
-                    world
-                        .set_shelf_lift(&id, lift)
-                        .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-                }
-                // the battery, with a start charge drawn from the seed
-                if let Some(bspec) = battery {
-                    let StartCharge(lo, hi) = g.start_charge.unwrap_or(StartCharge(100.0, 100.0));
-                    let percent = lo + (hi - lo) * battery_rng.next_f64();
-                    let b = Battery::new(bspec, percent)
-                        .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-                    world
-                        .set_battery(&id, b)
-                        .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-                }
-            }
-        }
-        for (i, b) in self.breakdowns.iter().enumerate() {
-            world
-                .add_breakdown(
-                    &RobotId::new(&b.manufacturer, &b.serial),
-                    b.at,
-                    b.repair_after,
-                )
-                .map_err(|e| ScenarioError::Invalid(format!("breakdown {}: {e}", i + 1)))?;
-        }
-        for o in &self.obstacles {
-            world
-                .add_obstacle(botsim_sim::obstacle::ObstacleSpec {
-                    id: o.id.clone(),
-                    map: o.map.clone(),
-                    x: o.x,
-                    y: o.y,
-                    diameter: o.diameter,
-                    from: o.from,
-                    until: o.until,
-                })
-                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        }
-        for w in &self.walks {
-            world
-                .add_walk(
-                    self.seed,
-                    botsim_sim::people::WalkSpec {
-                        id: w.id.clone(),
-                        map: w.map.clone(),
-                        points: w.points.clone(),
-                        per_hour: w.per_hour,
-                        speed: w.speed,
-                        stand: w.stand,
-                        diameter: w.diameter,
-                        width: w.width,
-                    },
-                )
-                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        }
-        if let Some(p) = self.charger_power_w {
-            world
-                .set_chargers(p)
-                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
-        }
-        Ok(world)
     }
 
     /// The trays of the robot types that carry more than one tote: the manufacturer
-    /// of the group, the series of its factsheet (in `base_dir`) and the number. Empty
-    /// if no group has more than one. An error if two groups of one type differ.
+    /// of the group, the series of its factsheet and the number. `factsheets` is that
+    /// of each group ([`SiteFiles::factsheets`]). Empty if no group has more than
+    /// one. An error if two groups of one type differ.
     pub fn tray_types(
         &self,
-        base_dir: &Path,
+        factsheets: &[Factsheet],
     ) -> Result<Vec<(String, String, usize)>, ScenarioError> {
         if self.robots.iter().all(|g| g.trays.unwrap_or(1) <= 1) {
             return Ok(Vec::new());
         }
         let mut types: Vec<(String, String, usize)> = Vec::new();
-        for (gi, g) in self.robots.iter().enumerate() {
-            let factsheet: Factsheet = parse_json(&base_dir.join(&g.factsheet))?;
+        for (gi, (g, factsheet)) in self.robots.iter().zip(factsheets).enumerate() {
             let series = factsheet.type_specification.series_name.clone();
             let trays = g.trays.unwrap_or(1);
             match types
@@ -2124,18 +1781,18 @@ impl Scenario {
 
     /// The batteries of the robot types, for the energy rule (I1b): one entry for each
     /// type of a group with `battery_wh`, by the manufacturer of the group and the series
-    /// of its factsheet. `base_dir` is where the scenario file is (the factsheets are
-    /// read again). An error if two groups of one type have different batteries.
-    pub fn energy_types(&self, base_dir: &Path) -> Result<Vec<EnergyType>, ScenarioError> {
+    /// of its factsheet. `factsheets` is that of each group
+    /// ([`SiteFiles::factsheets`]). An error if two groups of one type have different
+    /// batteries.
+    pub fn energy_types(&self, factsheets: &[Factsheet]) -> Result<Vec<EnergyType>, ScenarioError> {
         let mut types: Vec<EnergyType> = Vec::new();
-        for (gi, g) in self.robots.iter().enumerate() {
+        for (gi, (g, factsheet)) in self.robots.iter().zip(factsheets).enumerate() {
             let battery = g
                 .battery_spec()
                 .map_err(|m| ScenarioError::Invalid(format!("robot group {}: {m}", gi + 1)))?;
             let Some(b) = battery else {
                 continue;
             };
-            let factsheet: Factsheet = parse_json(&base_dir.join(&g.factsheet))?;
             // transport jobs use `pick` and `drop`: 5 s unless the scenario says otherwise
             let pick = g
                 .action_times
@@ -2176,18 +1833,16 @@ impl Scenario {
         Ok(types)
     }
 
-    /// The disturbances to apply: `None` without a `[disturbances]` section or
-    /// with `enabled = false`.
-    fn disturbances(&self) -> Result<Option<Disturbances>, ScenarioError> {
+    /// Check the values of the `[disturbances]` section (also when switched off).
+    fn check_disturbances(&self) -> Result<(), ScenarioError> {
         let Some(d) = &self.disturbances else {
-            return Ok(None);
+            return Ok(());
         };
-        let made = Disturbances::new(self.seed, d.speed_variation)
+        check_speed_variation(d.speed_variation)
             .map_err(|e| ScenarioError::Invalid(format!("[disturbances] {e}")))?;
         self.stop_spec_checked()?;
         check_duration_variation(d.action_variation)
-            .map_err(|e| ScenarioError::Invalid(format!("[disturbances] {e}")))?;
-        Ok(d.enabled.then_some(made))
+            .map_err(|e| ScenarioError::Invalid(format!("[disturbances] {e}")))
     }
 
     /// The random stops to apply: `None` without a `[disturbances]` section,
@@ -2211,23 +1866,9 @@ impl Scenario {
             min_seconds: d.stop_seconds_min,
             max_seconds: d.stop_seconds_max,
         }
-        .check(self.time_step)
+        .check(self.sim.time_step)
         .map_err(|e| ScenarioError::Invalid(format!("[disturbances] {e}")))
     }
-}
-
-/// A zone set file: the `zoneSet` object, or a whole `zoneSet` message (the
-/// header is ignored; it names one robot, the zones are for the whole run).
-fn load_zone_set(path: &Path) -> Result<ZoneSet, ScenarioError> {
-    let value: serde_json::Value = parse_json(path)?;
-    let object = match value.get("zoneSet") {
-        Some(inner) => inner.clone(),
-        None => value,
-    };
-    serde_json::from_value(object).map_err(|e| ScenarioError::Input {
-        path: path.to_path_buf(),
-        message: e.to_string(),
-    })
 }
 
 fn read(path: &Path) -> Result<String, ScenarioError> {
@@ -2247,6 +1888,7 @@ fn parse_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Scenario
 #[cfg(test)]
 mod area_shape_tests {
     use super::*;
+    use vdma_lif::Lif;
 
     /// The four nodes G0 (0, 0), G1 (15, 0), G2 (15, 15) and G3 (0, 15) of a one-floor layout.
     fn graph() -> Graph {

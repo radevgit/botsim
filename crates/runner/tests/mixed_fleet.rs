@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary;
 use botsim_model::graph::Graph;

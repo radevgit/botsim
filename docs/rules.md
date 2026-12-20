@@ -14,8 +14,9 @@ LIF 2.0 (layouts).
 - Time is a fixed step (`time_step` in the scenario, in seconds). There is no
   default: the scenario must give it. Time is counted in steps, never read from
   the clock, so a run is repeatable.
-- One step: the controller reads states and sends orders, then every robot
-  moves (in the order they were added), then collisions are checked.
+- One step: the controller reads states and sends orders (with a `[server] cycle`
+  above the time step only in every n-th step, §11), then every robot moves (in
+  the order they were added), then collisions are checked.
 - Message times are simulated time on top of the scenario's `start_time` (UTC),
   in milliseconds. Each robot numbers its state reports 0, 1, 2, … (the VDA 5050
   `headerId`), and so does each door and lift.
@@ -578,23 +579,24 @@ each lift and door by its number.
 
 ## 7c. Zones (VDA 5050 zone set)
 
-- A scenario can name a **zone set** file (`zone_set`): a JSON file with the
-  VDA 5050 `zoneSet` object (`mapId`, `zoneSetId`, `zones`), or a whole
+- A scenario can name **zone set** files (`[site] zone_sets`): each a JSON file
+  with the VDA 5050 `zoneSet` object (`mapId`, `zoneSetId`, `zones`), or a whole
   `zoneSet` message (its header is ignored). All VDA 5050 zone types are read.
-- It is **loaded and checked** when the world is built. Only RELEASE zones have
+- They are **loaded and checked** when the world is built. Only RELEASE zones have
   behaviour so far (section 7e); the other types are loaded and listed only. The
-  result lists the zones and their types.
+  result lists the zones and their types (`zone_set`, and `other_zone_sets` for
+  the sets after the first).
 - Checks (**S40**): the map is a map of the layout; zone ids are unique; every
   polygon has at least 3 finite vertices, no repeated vertex in a row, no
   crossing or touching sides, and an area; `SPEED_LIMIT` speed > 0,
   `PRIORITY` and `PENALTY` factors from 0 to 1, directions finite.
 - A zone is a filled shape; a point on its border is inside. Concave polygons
   are fine.
-- One zone set is for one map; several maps would need one zone set each (not
-  supported yet).
-- **Zone sets are messages (S62).** The scenario's `zone_set` is the zone set of
-  the **site**: the world holds it and the controller reads it; the **robots do
-  not have it** until the controller gives it to them, as in VDA 5050 §6.4.2:
+- One zone set is for one map. A site has at most one for each map, each with its
+  own `zoneSetId`.
+- **Zone sets are messages (S62).** The scenario's zone sets are those of the
+  **site**: the world holds them and the controller reads them; the **robots do
+  not have them** until the controller gives them to them, as in VDA 5050 §6.4.2:
   - the **`zoneSet` message** (to one robot): the robot checks it against the
     layout (§7c checks) and stores it **disabled**. A zone set with a
     `zoneSetId` the robot already has is **not taken over**: error
@@ -603,7 +605,7 @@ each lift and door by its number.
     not fit is refused: unknown map → `UNKNOWN_MAP_ID`, any other fault →
     `VALIDATION_FAILURE` (reference `zoneSetId`), also for 10 s;
   - the **instant action `enableZoneSet`** (parameter `zoneSetId`): the zone set is
-    enabled and every other one disabled; from then on the robot states RELEASE
+    enabled and every other one of its map disabled; from then on the robot states RELEASE
     zone requests (§7e) for its zones, also for an order that is under way.
     `deleteZoneSet` removes a stored zone set that is not enabled. Both finish at
     once; they fail (`INVALID_INSTANT_ACTION`, reference `actionId`) if the robot
@@ -611,9 +613,8 @@ each lift and door by its number.
   - the robot's **state** has `zoneSets` (`zoneSetId`, `mapId`, `zoneSetStatus`
     ENABLED/DISABLED) while it stores any, and no `zoneRequests` until a zone set
     is enabled.
-  - **Simplifications:** at most **one zone set is enabled at a time**, whatever
-    the map (the standard: one per map); no `downloadZoneSet`; the content of a zone
-    set with an id is never compared.
+  - **Simplifications:** no `downloadZoneSet`; the content of a zone set with an
+    id is never compared.
   - `World::set_zones` still gives a zone set to all robots already enabled (a
     shortcut for tests); the scenario uses `World::set_site_zones`.
   - **Baseline:** for each robot it sends the `zoneSet` message once; when the
@@ -985,8 +986,7 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   robot is then released onto an edge (as for the nodes, in order, up to the window)
   only if no other robot **holds** an edge that conflicts with it for that pair of
   types; it waits at the end of its released route as for a held node. The whole
-  edge is reserved, not the overlapping stretch. A scenario read from text (no
-  file) has no map and no swept-area reservation.
+  edge is reserved, not the overlapping stretch.
   - **Go-first covers it (S77):** X that waits for a conflicting edge, not a node,
     and has H, the holder, stopped and in front of it, goes first under the same
     conditions; X is then released onto its edge although H still holds the other
@@ -1457,7 +1457,7 @@ gets); the `botsim` command chooses by the scenario's `policy`.
 
 ### Charging break
 
-- On only with a `[charge_break]` section in the scenario (and chargers): `from` and
+- On only with a `[server.charge_break]` section in the scenario (and chargers): `from` and
   `to` as `"HH:MM"` of the run's clock (`start_time`, UTC), `from` before `to`, `to`
   not included, and `below` in percent, above `charge_low` and at most the upper
   limit (80 %, or `charge_low` if that is higher). It holds on every day of the run.
@@ -1693,14 +1693,19 @@ gets); the `botsim` command chooses by the scenario's `policy`.
 
 ## 11. Scenario file and result
 
-- One TOML file: name, seed, duration, `time_step`, `start_time`, the layout
-  (`lif`), robot groups (`[[robot]]`) and optional `[jobs]`. Paths are
-  relative to the scenario file; unknown keys are errors.
-- `zone_set` names the site's zone set file (§7c: the controller sends it to the
-  robots).
-- Optional `deadlock_timeout` (seconds, default 30), `safety_stop` (default
-  true, §7a), `drive_through_nodes` (default true, §2) and `message_delay`
-  (seconds, default 0, §1a).
+- One TOML file, `version = 1`: `[run]` (name, seed, duration, `start_time`),
+  `[site]` (the layout `lif`), `[sim]` (`time_step`), robot groups (`[[robot]]`)
+  and optional `[server]` and `[jobs]`. Paths are relative to the scenario file;
+  unknown keys are errors. All keys: [botsim-scenario](../crates/scenario/README.md).
+- `[site] zone_sets` names the site's zone set files (§7c: the controller sends
+  them to the robots).
+- `[server] cycle` (seconds, default the time step, a whole number of steps): the
+  controller runs once in each cycle, with the reports of all steps since its
+  last one and the jobs that came meanwhile; in the first step and once at the end
+  of the run too.
+- Optional in `[sim]`: `deadlock_timeout` (seconds, default 30), `safety_stop`
+  (default true, §7a), `drive_through_nodes` (default true, §2) and
+  `message_delay` (seconds, default 0, §1a).
 - **Start heading (S96):** per robot group `start_heading` is a number (radians, 0 =
   east, the same for all, default 0) or `"road"`: each robot faces the start
   direction of the first edge in the layout that leaves its start node and that its

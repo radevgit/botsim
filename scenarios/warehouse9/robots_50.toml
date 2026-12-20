@@ -6,15 +6,24 @@
 #
 #   botsim robots_50.toml
 #   botsim --record warehouse9.jsonl --record-interval 10 --geometry warehouse9.geometry.json robots_50.toml
+version = 1
+
+[run]
 name = "warehouse9-50"
 seed = 1
 duration = 86400
-time_step = 0.05
 start_time = 2026-12-12T07:00:00Z
+
+[site]
 lif = "warehouse9.lif.json"
+charger_power_w = 1600.0
+
+[sim]
+time_step = 0.05
+
+[server]
 policy = "traffic"
 claim_horizon = 3
-charger_power_w = 1600.0
 
 [shelves]
 min_height = 0.4

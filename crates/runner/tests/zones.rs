@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::{Scenario, ScenarioError};
 use botsim::summary::{self, Summary};
 
@@ -7,12 +8,12 @@ fn data() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data")
 }
 
-/// jobs.toml (2 robots on a ring, random jobs) with a `zone_set` line added at the top level.
+/// jobs.toml (2 robots on a ring, random jobs) with `file` as its zone set.
 fn with_zone_set(file: &str) -> String {
     let base = std::fs::read_to_string(data().join("jobs.toml")).unwrap();
     base.replace(
         "lif = \"ring.lif.json\"",
-        &format!("lif = \"ring.lif.json\"\nzone_set = \"{file}\""),
+        &format!("lif = \"ring.lif.json\"\nzone_sets = [\"{file}\"]"),
     )
 }
 

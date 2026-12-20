@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 

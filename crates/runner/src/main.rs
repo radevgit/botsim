@@ -59,6 +59,7 @@ use std::process::ExitCode;
 use botsim::scenario::{FleetController, Policy, Scenario};
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
+use botsim::{BuildWorld, Built};
 use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, Recorder};
 use botsim_replay::{Compare, Outcome, Rules, VERSION};
 use botsim_server::policy::TrafficPolicy;
@@ -252,7 +253,7 @@ fn run(options: &Options) -> Result<String, String> {
     let path = options.scenario.as_path();
     let scenario = Scenario::load(path).map_err(|e| e.to_string())?;
     // before any file is created
-    if options.timing && scenario.policy == Policy::Traffic {
+    if options.timing && scenario.server.policy == Policy::Traffic {
         return Err("--timing cannot be used with the scenario's policy = \"traffic\"".into());
     }
     if let Some(mqtt) = &scenario.mqtt {
@@ -325,7 +326,7 @@ fn run(options: &Options) -> Result<String, String> {
     let result = match &options.record_inputs {
         Some(file) => run_recorded(options, &scenario, world, file)?,
         None if scenario.mqtt.is_some() => run_over_mqtt(&scenario, world, path)?,
-        None => match scenario.policy {
+        None => match scenario.server.policy {
             Policy::Baseline => summary::run_with(&scenario, world, options.timing),
             Policy::Traffic => {
                 let adapter = traffic_setup::adapter(&scenario, path)?;
@@ -346,7 +347,7 @@ fn run(options: &Options) -> Result<String, String> {
 /// goes to stderr.
 fn run_over_mqtt(
     scenario: &Scenario,
-    world: botsim_sim::world::World,
+    world: Built,
     path: &Path,
 ) -> Result<summary::Summary, String> {
     // (no rules are needed if somebody else's controller drives)
@@ -354,7 +355,7 @@ fn run_over_mqtt(
         .mqtt
         .as_ref()
         .is_some_and(|m| m.fleet == FleetController::External);
-    let policy: Option<Box<dyn TrafficPolicy>> = match scenario.policy {
+    let policy: Option<Box<dyn TrafficPolicy>> = match scenario.server.policy {
         Policy::Traffic if !external => Some(Box::new(traffic_setup::adapter(scenario, path)?)),
         _ => None,
     };
@@ -369,7 +370,7 @@ fn run_over_mqtt(
 fn run_recorded(
     options: &Options,
     scenario: &Scenario,
-    world: botsim_sim::world::World,
+    world: Built,
     file: &Path,
 ) -> Result<summary::Summary, String> {
     // before the file is created
@@ -378,7 +379,7 @@ fn run_recorded(
     }
     let path = options.scenario.as_path();
     let lif = traffic_setup::layout_text(scenario, path)?;
-    let rules = match scenario.policy {
+    let rules = match scenario.server.policy {
         Policy::Baseline => Rules::Baseline,
         Policy::Traffic => traffic_setup::rules(scenario, path, &lif)?,
     };

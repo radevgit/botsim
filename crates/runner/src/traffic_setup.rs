@@ -14,20 +14,21 @@ use crate::scenario::Scenario;
 
 /// How far ahead the module takes routes for a scenario.
 fn claims(scenario: &Scenario) -> Result<Claims, String> {
-    if scenario.claim_whole_stretches && scenario.claim_horizon.is_none() {
+    let server = &scenario.server;
+    if server.claim_whole_stretches && server.claim_horizon.is_none() {
         return Err("claim_whole_stretches needs a claim horizon (claim_horizon)".into());
     }
     Ok(Claims {
-        horizon: scenario.claim_horizon,
-        whole_stretches: scenario.claim_whole_stretches,
+        horizon: server.claim_horizon,
+        whole_stretches: server.claim_whole_stretches,
     })
 }
 
 /// What the module's conflict map counts for a scenario.
 fn map_options(scenario: &Scenario) -> MapOptions {
     MapOptions {
-        clearance: scenario.conflict_clearance,
-        protective_field: scenario.safety_stop,
+        clearance: scenario.server.conflict_clearance,
+        protective_field: scenario.sim.safety_stop,
         ..MapOptions::default()
     }
 }
@@ -41,7 +42,7 @@ fn read(scenario_file: &Path, path: &Path) -> Result<String, String> {
 
 /// The text of the layout file of a scenario read from `scenario_file`.
 pub fn layout_text(scenario: &Scenario, scenario_file: &Path) -> Result<String, String> {
-    read(scenario_file, &scenario.lif)
+    read(scenario_file, &scenario.site.lif)
 }
 
 /// What the traffic adapter of a scenario is made from.
@@ -50,7 +51,7 @@ type Inputs = (vdma_lif::Lif, Vec<TypeRef>, MapOptions);
 /// Reads the layout (`text`) and the factsheets of the scenario.
 fn inputs(scenario: &Scenario, scenario_file: &Path, text: &str) -> Result<Inputs, String> {
     let lif: vdma_lif::Lif =
-        serde_json::from_str(text).map_err(|e| format!("{}: {e}", scenario.lif.display()))?;
+        serde_json::from_str(text).map_err(|e| format!("{}: {e}", scenario.site.lif.display()))?;
     let mut types: Vec<TypeRef> = Vec::new();
     for group in &scenario.robots {
         let file = group.factsheet.display();
@@ -128,7 +129,7 @@ mod tests {
             } else {
                 Policy::Baseline
             };
-            assert_eq!(scenario.policy, want, "{}", path.display());
+            assert_eq!(scenario.server.policy, want, "{}", path.display());
             read += 1;
         }
         assert_eq!(read, 13);
@@ -138,9 +139,9 @@ mod tests {
     fn the_claims_are_those_of_the_scenario_and_whole_stretches_need_a_horizon() {
         let mut scenario = Scenario::from_toml(&without_horizon()).expect("scenario");
         assert_eq!(claims(&scenario), Ok(Claims::default()), "off by default");
-        scenario.claim_whole_stretches = true;
+        scenario.server.claim_whole_stretches = true;
         assert!(claims(&scenario).unwrap_err().contains("claim_horizon"));
-        scenario.claim_horizon = NonZeroUsize::new(5);
+        scenario.server.claim_horizon = NonZeroUsize::new(5);
         let both = Claims {
             horizon: NonZeroUsize::new(5),
             whole_stretches: true,
@@ -151,10 +152,12 @@ mod tests {
     #[test]
     fn a_horizon_is_at_least_one_node() {
         let text = without_horizon();
-        let with = |line: &str| Scenario::from_toml(&format!("{line}\n{text}"));
+        let with = |line: &str| {
+            Scenario::from_toml(&text.replace("[server]\n", &format!("[server]\n{line}\n")))
+        };
         let scenario = with("claim_horizon = 1\nclaim_whole_stretches = true").expect("scenario");
-        assert_eq!(scenario.claim_horizon, NonZeroUsize::new(1));
-        assert!(scenario.claim_whole_stretches);
+        assert_eq!(scenario.server.claim_horizon, NonZeroUsize::new(1));
+        assert!(scenario.server.claim_whole_stretches);
         for bad in [
             "claim_horizon = 0",
             "claim_horizon = -1",
@@ -168,12 +171,15 @@ mod tests {
     fn the_map_counts_the_protective_field_only_with_the_safety_stop() {
         let text = include_str!("../../../scenarios/m1/m1_short.toml");
         let mut scenario = Scenario::from_toml(text).expect("scenario");
-        assert!(scenario.safety_stop, "on unless a scenario says otherwise");
+        assert!(
+            scenario.sim.safety_stop,
+            "on unless a scenario says otherwise"
+        );
         for safety_stop in [true, false] {
-            scenario.safety_stop = safety_stop;
+            scenario.sim.safety_stop = safety_stop;
             let options = map_options(&scenario);
             assert_eq!(options.protective_field, safety_stop);
-            assert_eq!(options.clearance, scenario.conflict_clearance);
+            assert_eq!(options.clearance, scenario.server.conflict_clearance);
         }
     }
 }

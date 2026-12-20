@@ -935,13 +935,22 @@ fn scenario(net: &Net) -> String {
          #\n\
          # A 10 minute video (1920x1080, 30 fps, 18000 frames) from the repository root; the\n\
          # run is 6000 simulated seconds, shown at speed 10\n\
+         version = 1\n\
+         \n\
+         [run]\n\
          name = \"warehouse3\"\n\
          seed = 29\n\
          duration = 6000.0\n\
-         time_step = 0.05\n\
          start_time = 2026-11-22T10:00:00Z\n\
+         \n\
+         [site]\n\
          lif = \"warehouse3.lif.json\"\n\
+         \n\
+         [sim]\n\
+         time_step = 0.05\n\
          deadlock_timeout = 20.0\n\
+         \n\
+         [server]\n\
          policy = \"baseline\"           # or \"traffic\": the traffic rules\n\
          claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released\n"
     );

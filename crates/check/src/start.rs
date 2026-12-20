@@ -281,12 +281,16 @@ mod tests {
         ))
         .expect("test LIF parses");
         let scenario = Scenario::from_toml(&format!(
-            r#"name = "t"
+            r#"version = 1
+[run]
+name = "t"
 seed = 1
 duration = 10.0
-time_step = 0.05
 start_time = 2026-01-01T00:00:00Z
+[site]
 lif = "x.lif.json"
+[sim]
+time_step = 0.05
 [[robot]]
 manufacturer = "ACME"
 serial_prefix = "R"

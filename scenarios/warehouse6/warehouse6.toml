@@ -16,20 +16,29 @@
 # Run it from the folder that holds this file (or from scenarios/warehouse6/ in a release):
 #   botsim --record warehouse6.jsonl --record-interval 10 --geometry warehouse6.geometry.json warehouse6.toml
 # and view the recording with botsim-viewer warehouse6.jsonl.
+version = 1
+
+[run]
 name = "warehouse6"
 seed = 29
 duration = 43200.0
-time_step = 0.05
 start_time = 2026-11-22T10:00:00Z
+
+[site]
 lif = "warehouse6.lif.json"
+# chargers: the six stalls in the north-east (stations of type charger)
+charger_power_w = 1500.0
+
+[sim]
+time_step = 0.05
 deadlock_timeout = 20.0
+
+[server]
 policy = "traffic"
 claim_horizon = 3
 # route with load: each other robot on an edge (or at the node it ends at) makes the
 # edge 5 m longer for the route, so that the empty parallel lane is preferred
 route_load_weight = 5.0
-# chargers: the six stalls in the north-east (stations of type charger)
-charger_power_w = 1500.0
 charge_low = 25.0
 
 [[robot]]

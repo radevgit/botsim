@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim_model::robot::RobotId;
 use botsim_sim::world::World;
@@ -14,12 +15,19 @@ fn data() -> PathBuf {
 fn text(seed: u64, battery: &str) -> String {
     format!(
         r#"
+version = 1
+
+[run]
 name = "t"
 seed = {seed}
 duration = 10.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "three_nodes.lif.json"
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
@@ -32,7 +40,7 @@ action_time = 2.0
     )
 }
 
-fn world(seed: u64, battery: &str) -> World {
+fn world(seed: u64, battery: &str) -> botsim::Built {
     Scenario::from_toml(&text(seed, battery))
         .unwrap()
         .build_world(&data())
@@ -87,13 +95,13 @@ fn a_range_gives_each_robot_its_own_charge_from_the_seed() {
 fn the_charger_power_is_a_scenario_setting_and_must_be_positive() {
     let with_power = |p: &str| {
         text(1, "battery_wh = 100.0").replacen(
-            "seed = 1",
-            &format!("seed = 1\ncharger_power_w = {p}"),
+            "[site]",
+            &format!("[site]\ncharger_power_w = {p}"),
             1,
         )
     };
     let good = Scenario::from_toml(&with_power("500.0")).unwrap();
-    assert_eq!(good.charger_power_w, Some(500.0));
+    assert_eq!(good.site.charger_power_w, Some(500.0));
     good.build_world(&data()).unwrap(); // a layout without chargers is fine
     let bad = Scenario::from_toml(&with_power("0.0")).unwrap();
     let e = bad.build_world(&data()).unwrap_err().to_string();
@@ -133,8 +141,12 @@ fn bad_battery_settings_are_refused_with_the_reason() {
 fn the_energy_rule_takes_the_batteries_of_the_types_and_its_reserve_is_checked() {
     // (I1b) a group with a battery gives its type: the work of a job is pick and drop
     let s = Scenario::from_toml(&text(1, "battery_wh = 100.0\nwork_w = 50.0")).unwrap();
-    assert_eq!(s.charge_reserve, 10.0, "the default reserve");
-    let types = s.energy_types(&data()).unwrap();
+    assert_eq!(s.server.charge_reserve, 10.0, "the default reserve");
+    let types_of = |s: &Scenario| {
+        s.energy_types(&s.load_files(&data()).unwrap().factsheets)
+            .unwrap()
+    };
+    let types = types_of(&s);
     assert_eq!(types.len(), 1);
     assert_eq!(types[0].manufacturer, "ACME");
     assert_eq!(types[0].series, "X1");
@@ -148,25 +160,16 @@ fn the_energy_rule_takes_the_batteries_of_the_types_and_its_reserve_is_checked()
         1,
         "battery_wh = 100.0\n[robot.action_times]\npick = 3.0\ndrop = 4.0",
     );
-    let t = Scenario::from_toml(&timed)
-        .unwrap()
-        .energy_types(&data())
-        .unwrap();
+    let t = types_of(&Scenario::from_toml(&timed).unwrap());
     assert_eq!(t[0].work_seconds, 7.0);
     // without batteries there are no types: the old rules
-    assert!(
-        Scenario::from_toml(&text(1, ""))
-            .unwrap()
-            .energy_types(&data())
-            .unwrap()
-            .is_empty()
-    );
+    assert!(types_of(&Scenario::from_toml(&text(1, "")).unwrap()).is_empty());
     // the reserve is 0 to 100 percent
-    let reserve =
-        |r: &str| text(1, "").replacen("seed = 1", &format!("seed = 1\ncharge_reserve = {r}"), 1);
+    let reserve = |r: &str| format!("{}[server]\ncharge_reserve = {r}\n", text(1, ""));
     assert_eq!(
         Scenario::from_toml(&reserve("25.0"))
             .unwrap()
+            .server
             .charge_reserve,
         25.0
     );

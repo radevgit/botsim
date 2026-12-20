@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::{Scenario, ScenarioError};
 use botsim_model::robot::RobotId;
 use botsim_sim::robot::Reception::Accepted;
@@ -14,12 +15,19 @@ fn data() -> PathBuf {
 }
 
 const GOOD: &str = r#"
+version = 1
+
+[run]
 name = "t"
 seed = 7
 duration = 10.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "three_nodes.lif.json"
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
@@ -46,7 +54,7 @@ fn invalid(text: &str) -> String {
 fn the_example_file_loads_and_builds_a_world() {
     let s = Scenario::load(&data().join("two_robots.toml")).unwrap();
     assert_eq!(
-        (s.name.as_str(), s.seed, s.duration),
+        (s.run.name.as_str(), s.run.seed, s.run.duration),
         ("two-robots", 1, 60.0)
     );
     assert_eq!(s.start_unix_ms().unwrap(), 1_795_168_800_000);
@@ -103,6 +111,80 @@ fn bad_values_are_refused_with_a_clear_message() {
     // no robots at all
     let no_robots = GOOD.split("[[robot]]").next().unwrap();
     assert!(invalid(no_robots).contains("robot"));
+}
+
+#[test]
+fn a_file_of_another_layout_is_refused_with_the_new_places_of_its_keys() {
+    let old = "name = \"t\"\nseed = 7\nduration = 10.0\ntime_step = 0.05\n\
+               lif = \"a.lif.json\"\nzone_set = \"z.json\"\npolicy = \"traffic\"\n\
+               [charge_break]\nfrom = \"12:00\"\n";
+    let m = invalid(old);
+    for part in [
+        "no `version` key",
+        "name to [run]",
+        "time_step to [sim]",
+        "lif to [site]",
+        "zone_set to [site] zone_sets",
+        "policy to [server]",
+        "charge_break to [server.charge_break]",
+    ] {
+        assert!(m.contains(part), "{part}: {m}");
+    }
+    let m = invalid(&with("version = 1", "version = 2"));
+    assert!(m.contains("version = 2") && m.contains("version 1"), "{m}");
+    // a key in the wrong section is a misspelled one
+    let m = invalid(&with("seed = 7", "seed = 7\ntime_step = 0.05"));
+    assert!(m.contains("time_step"), "{m}");
+}
+
+#[test]
+fn the_server_cycle_is_a_whole_multiple_of_the_time_step() {
+    let cycle = |c: &str| format!("{GOOD}[server]\ncycle = {c}\n");
+    assert_eq!(Scenario::from_toml(GOOD).unwrap().cycle_steps(), 1);
+    for (c, steps) in [("0.05", 1), ("0.1", 2), ("0.5", 10)] {
+        let s = Scenario::from_toml(&cycle(c)).unwrap();
+        assert_eq!(s.cycle_steps(), steps, "{c}");
+    }
+    for bad in ["0.0", "-0.1", "0.02", "0.075"] {
+        assert!(invalid(&cycle(bad)).contains("cycle"), "{bad}");
+    }
+}
+
+#[test]
+fn two_zone_sets_for_one_map_are_refused() {
+    let text = with(
+        "lif = \"three_nodes.lif.json\"",
+        "lif = \"ring.lif.json\"\nzone_sets = [\"zones.json\", \"zones.json\"]",
+    )
+    .replace(r#"["A", "B"]"#, r#"["N0", "N1"]"#);
+    let s = Scenario::from_toml(&text).unwrap();
+    let m = s.build_world(&data()).unwrap_err().to_string();
+    assert!(m.contains("one set for each map"), "{m}");
+}
+
+/// Every scenario file of `scenarios/`, the ones no run test starts as well, with
+/// the files it names.
+#[test]
+fn every_scenario_file_is_read() {
+    let scenarios = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+    let mut read = 0;
+    for folder in std::fs::read_dir(scenarios).unwrap() {
+        let folder = folder.unwrap().path();
+        let Ok(files) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for file in files {
+            let file = file.unwrap().path();
+            if file.extension().is_some_and(|e| e == "toml") {
+                let built = Scenario::load(&file).and_then(|s| s.build_world(&folder));
+                if let Err(error) = built {
+                    panic!("{}: {error}", file.display());
+                }
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 19, "only {read} scenario files");
 }
 
 #[test]

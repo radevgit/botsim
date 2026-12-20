@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use botsim::connect::{self, Connected};
 use botsim::scenario::Scenario;
 use botsim::traffic_setup;
+use botsim::{BuildWorld, Built};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
 use botsim_server::policy::TrafficPolicy;
-use botsim_sim::world::World;
 
 fn file(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -22,7 +22,7 @@ fn load(name: &str) -> Scenario {
     Scenario::load(&file(name)).unwrap()
 }
 
-fn world(scenario: &Scenario) -> World {
+fn world(scenario: &Scenario) -> Built {
     let folder = scenario.source.as_deref().unwrap().parent().unwrap();
     scenario.build_world(folder).unwrap()
 }
@@ -40,14 +40,14 @@ struct Outcome {
 /// robots collide or lock each other, no job is refused or left without a robot.
 fn run<P: TrafficPolicy>(
     scenario: &Scenario,
-    mut world: World,
+    mut world: Built,
     mut c: Connected<P>,
     jobs_seconds: f64,
     seconds: f64,
 ) -> Outcome {
     let mut generator = scenario.job_generator(world.graph()).unwrap().unwrap();
-    c.set_load_weight(scenario.route_load_weight);
-    let steps = |s: f64| (s / scenario.time_step).round() as u64;
+    c.set_load_weight(scenario.server.route_load_weight);
+    let steps = |s: f64| (s / scenario.sim.time_step).round() as u64;
     let mut waiting: Vec<Job> = Vec::new();
     let mut created = 0;
     while world.tick() < steps(seconds) {
@@ -92,6 +92,32 @@ fn all_done_but_one_a_free_robot_blocks(outcome: Outcome, at_least: usize) {
 }
 
 #[test]
+fn the_server_cycle_of_the_scenario_runs_the_controller_less_often() {
+    let mut s = load("ring/ring_jobs.toml");
+    s.run.duration = 600.0;
+    let summary = |s: &Scenario| botsim::summary::run_with(s, world(s), true).unwrap();
+    // (with the real times of the controller taken out, the rest is repeatable)
+    let cycles = |mut summary: botsim::summary::Summary| {
+        let cycles = summary.timing.take().unwrap().controller_steps;
+        (cycles, summary)
+    };
+
+    // one cycle in every step of 0.05 s, and one more at the end
+    let (every_step, without_the_key) = cycles(summary(&s));
+    assert_eq!(every_step, 12_001);
+    s.server.cycle = Some(s.sim.time_step);
+    assert_eq!(cycles(summary(&s)), (every_step, without_the_key.clone()));
+
+    s.server.cycle = Some(0.5);
+    let (less_often, slow) = cycles(summary(&s));
+    assert_eq!(less_often, 1_201);
+    // the same orders come; the last may wait for its cycle
+    assert_eq!(slow.jobs.created, without_the_key.jobs.created);
+    assert!(slow.jobs.done > 0, "{:?}", slow.jobs);
+    assert_eq!(slow.collision_count, 0);
+}
+
+#[test]
 fn the_jobs_on_a_ring_with_zones_are_done() {
     let s = load("ring/ring_jobs.toml");
     let w = world(&s);
@@ -102,7 +128,7 @@ fn the_jobs_on_a_ring_with_zones_are_done() {
 #[test]
 fn the_jobs_on_a_ring_are_done_with_a_message_delay() {
     let mut s = load("ring/ring_jobs.toml");
-    s.message_delay = Some(0.5);
+    s.sim.message_delay = Some(0.5);
     let w = world(&s);
     let c = connect::controller(&w);
     all_done_but_one_a_free_robot_blocks(run(&s, w, c, 1200.0, 1800.0), 10);

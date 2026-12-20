@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim_model::robot::RobotId;
 use botsim_vda::translator::Translator;
@@ -19,13 +20,20 @@ fn data() -> PathBuf {
 fn scenario(timing_a: &str, timing_b: &str) -> String {
     format!(
         r#"
+version = 1
+
+[run]
 name = "zone-requests"
 seed = 1
 duration = 10.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "ring.lif.json"
-zone_set = "zones.json"
+zone_sets = ["zones.json"]
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
@@ -61,7 +69,7 @@ fn horizon_order(serial: &str) -> Order {
 /// What the controller does at the start (S62): send the site's zone set to the
 /// robot and enable it.
 fn give_the_zone_set(w: &mut botsim_sim::world::World, serial: &str) {
-    let z = w.zones().expect("the scenario has a zone set");
+    let z = w.zones().first().expect("the scenario has a zone set");
     let set = Translator::new(Arc::new(w.graph().clone()))
         .zone_set_content_to_vda(z)
         .unwrap();
@@ -136,7 +144,7 @@ fn a_wrong_value_is_refused() {
 #[test]
 fn without_a_zone_set_the_setting_does_nothing() {
     let text =
-        scenario(r#"zone_requests = "on_horizon""#, "").replace("zone_set = \"zones.json\"", "");
+        scenario(r#"zone_requests = "on_horizon""#, "").replace("zone_sets = [\"zones.json\"]", "");
     let s = Scenario::from_toml(&text).unwrap();
     let mut w = s.build_world(&data()).unwrap();
     w.send_order(&horizon_order("A-001")).unwrap();

@@ -7,6 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
@@ -37,12 +38,12 @@ fn scenarios() -> PathBuf {
 fn recording(name: &str, traffic: bool, seconds: f64) -> Vec<u8> {
     let file = scenarios().join(name);
     let mut scenario = Scenario::load(&file).unwrap();
-    scenario.duration = seconds;
+    scenario.run.duration = seconds;
     // jobs from the start
     scenario.jobs.as_mut().unwrap().rate_per_hour = Some(3600.0);
     if traffic {
         // (the traffic module answers no zone request yet)
-        scenario.zone_set = None;
+        scenario.site.zone_sets.clear();
     }
     let world = scenario.build_world(file.parent().unwrap()).unwrap();
     let lif = traffic_setup::layout_text(&scenario, &file).unwrap();

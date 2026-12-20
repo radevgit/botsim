@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary;
 use botsim::traffic_setup;
@@ -145,13 +146,22 @@ fn ring_run(test: &str, seed: u64, horizon: Option<u32>, robots: &str, zones: &[
     fs::write(dir.join("ring_zones.json"), set.to_string()).unwrap();
     let horizon = horizon.map_or(String::new(), |h| format!("claim_horizon = {h}\n"));
     let text = format!(
-        r#"name = "ring-jobs"
+        r#"version = 1
+
+[run]
+name = "ring-jobs"
 seed = {seed}
 duration = 1800.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "ring.lif.json"
-zone_set = "ring_zones.json"
+zone_sets = ["ring_zones.json"]
+
+[sim]
+time_step = 0.05
+
+[server]
 policy = "traffic"
 {horizon}
 {robots}

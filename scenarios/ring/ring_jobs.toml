@@ -1,13 +1,23 @@
 # A one-way ring of four nodes (20 m sides), two robots, random transport jobs.
 # Run it from the repository root:
 #   cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
+version = 1
+
+[run]
 name = "ring-jobs"
 seed = 7                      # same seed = same jobs = same result
 duration = 1800.0             # simulated seconds
-time_step = 0.05              # seconds per step
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "ring.lif.json"         # paths are relative to this file
-zone_set = "ring_zones.json"  # optional VDA 5050 zones; robots react to RELEASE zones only
+# optional VDA 5050 zones, one set for each map; robots react to RELEASE zones only
+zone_sets = ["ring_zones.json"]
+
+[sim]
+time_step = 0.05              # seconds per step
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 

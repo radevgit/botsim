@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary;
 
@@ -15,12 +16,19 @@ fn data() -> PathBuf {
 fn text(extra: &str) -> String {
     format!(
         r#"
+version = 1
+
+[run]
 name = "t"
 seed = 1
 duration = 600.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "corridor.lif.json"
+
+[sim]
+time_step = 0.05
 
 [jobs]
 rate_per_hour = 600.0                   # more jobs than the robot can do: the number done is its speed
@@ -70,5 +78,8 @@ fn a_loaded_speed_equal_to_the_top_speed_changes_nothing() {
 fn a_slow_loaded_speed_makes_the_jobs_take_longer() {
     // 20 m of the job are driven loaded: at 0.3 m/s that is 67 s instead of 14 s
     let (fast, slow) = (done(""), done("loaded_speed = 0.3"));
-    assert!(slow < fast, "{slow} jobs done with a load speed of 0.3, {fast} without");
+    assert!(
+        slow < fast,
+        "{slow} jobs done with a load speed of 0.3, {fast} without"
+    );
 }

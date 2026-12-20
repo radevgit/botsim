@@ -1154,25 +1154,39 @@ fn scenario(net: &Net) -> String {
          #\n\
          # A 10 minute video (1920x1080, 30 fps, 18000 frames) from the repository root; the\n\
          # run is 6000 simulated seconds, shown at speed 10\n\
+         version = 1\n\
+         \n\
+         [run]\n\
          name = \"warehouse4\"\n\
          seed = 29\n\
          duration = 6000.0\n\
-         time_step = 0.05\n\
          start_time = 2026-11-22T10:00:00Z\n\
-         lif = \"warehouse4.lif.json\"\n\
-         deadlock_timeout = 20.0\n\
-         policy = \"baseline\"           # or \"traffic\": the traffic rules\n\
-         claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released\n\
-         # route with load: each other robot on an edge (or at the node it ends at) makes the\n\
-         # edge 5 m longer for the route, so that the empty parallel lane is preferred\n\
-         route_load_weight = 5.0\n"
+         \n\
+         [site]\n\
+         lif = \"warehouse4.lif.json\"\n"
     );
     if WITH_BATTERY {
         let _ = write!(
             s,
             "# chargers: the six stalls in the north-east (stations of type charger)\n\
-             charger_power_w = {CHARGER_POWER_W:?}\ncharge_low = {CHARGE_LOW:?}\n"
+             charger_power_w = {CHARGER_POWER_W:?}\n"
         );
+    }
+    s.push_str(
+        "\n\
+         [sim]\n\
+         time_step = 0.05\n\
+         deadlock_timeout = 20.0\n\
+         \n\
+         [server]\n\
+         policy = \"baseline\"           # or \"traffic\": the traffic rules\n\
+         claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released\n\
+         # route with load: each other robot on an edge (or at the node it ends at) makes the\n\
+         # edge 5 m longer for the route, so that the empty parallel lane is preferred\n\
+         route_load_weight = 5.0\n",
+    );
+    if WITH_BATTERY {
+        let _ = writeln!(s, "charge_low = {CHARGE_LOW:?}");
     }
     for (k, (prefix, factsheet, action, _)) in FLEET.iter().enumerate() {
         let _ = write!(

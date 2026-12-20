@@ -66,7 +66,7 @@ pub(crate) fn config_with(
         .collect();
     let zones = world
         .zones()
-        .into_iter()
+        .iter()
         .map(|set| {
             // (with no such map the controller leaves the set out altogether)
             let sent = (set.map < graph.maps.len()).then(|| message(set));

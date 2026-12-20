@@ -4,12 +4,19 @@
 #   cargo run --release -p botsim -- scenarios/mqtt/ring_robots_only.toml
 # Your controller sends orders to vda5050/v3/ACME/R-001/order (and R-002) and
 # reads state, connection and factsheet from the same topics.
+version = 1
+
+[run]
 name = "ring-robots-only"
 seed = 7
 duration = 1800.0             # simulated seconds
-time_step = 0.05              # seconds per step
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "../ring/ring.lif.json"      # paths are relative to this file
+
+[sim]
+time_step = 0.05              # seconds per step
 
 [[robot]]
 manufacturer = "ACME"

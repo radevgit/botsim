@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::{Scenario, ScenarioError};
 use botsim::summary;
 use botsim_sim::lift::DoorState;
@@ -17,12 +18,19 @@ fn data() -> PathBuf {
 fn scenario(lift: &str) -> String {
     format!(
         r#"
+version = 1
+
+[run]
 name = "lifts"
 seed = 1
 duration = 60.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "two_levels.lif.json"
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
@@ -45,7 +53,7 @@ door_open_seconds = 3.0
 door_close_seconds = 3.0
 "#;
 
-fn build(text: &str) -> Result<botsim_sim::world::World, ScenarioError> {
+fn build(text: &str) -> Result<botsim::Built, ScenarioError> {
     Scenario::from_toml(text)?.build_world(&data())
 }
 

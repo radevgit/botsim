@@ -5,6 +5,9 @@
 //! `scenario`. The server and the simulator know nothing about files.
 
 pub use botsim_scenario as scenario;
+
+pub mod build;
+pub use build::{BuildWorld, Built};
 pub mod connect;
 pub mod mqtt_route;
 pub mod periods;

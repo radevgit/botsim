@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim_model::area::Area;
 use botsim_scenario::Scenario;
 

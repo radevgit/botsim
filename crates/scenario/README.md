@@ -1,44 +1,84 @@
 # botsim-scenario
 
 The scenario file (TOML) that describes one run: loading it, checking it, and
-building the simulated world from it. Used by the [runner](../runner/README.md)
-and the [layout checker](../check/README.md).
+reading the files it names. Used by the [runner](../runner/README.md), which
+builds the simulated world from it, and by the [layout checker](../check/README.md).
 
 ## Using it
 
 | Call | |
 |---|---|
 | `Scenario::load(path)` | read and check a scenario file (`from_toml` for text) |
-| `build_world(base_dir)` | read the layout, factsheets and zone set, relative to `base_dir` (the scenario's folder), and place the robots |
-| `job_generator(graph)` | the random jobs of the `[jobs]` section, if there is one |
+| `load_files(base_dir)` | read the layout, factsheets and zone sets once, relative to `base_dir` (the scenario's folder): `SiteFiles` |
 
 Unknown keys are errors. Problems with the scenario or its files come back as a
 `ScenarioError`.
 
 ## File format
 
-Examples are in [scenarios/](../../scenarios).
+Examples are in [scenarios/](../../scenarios). A file starts with `version = 1`;
+a file of another layout is refused.
 
-### Top level
+```toml
+version = 1
+
+[run]
+name = "ring-jobs"
+seed = 7
+duration = 1800.0
+start_time = 2026-11-20T10:00:00Z
+
+[site]
+lif = "ring.lif.json"
+zone_sets = ["ring_zones.json"]
+
+[sim]
+time_step = 0.05
+
+[server]
+policy = "traffic"
+
+[[robot]]
+# …
+```
+
+### `[run]`
 
 | Key | Default | |
 |---|---|---|
 | `name`, `seed` | required | the seed fixes all random values |
-| `duration`, `time_step` | required | seconds |
+| `duration` | required | seconds |
 | `start_time` | required | UTC, like `2026-11-20T10:00:00Z` |
+| `stop_at_first_deadlock` | false | end the run at the first deadlock |
+
+### `[site]`
+
+| Key | Default | |
+|---|---|---|
 | `lif` | required | the LIF layout file |
-| `zone_set` | none | VDA 5050 zone set (the `zoneSet` object or a whole message) |
-| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it also answers RELEASE zone requests). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
+| `zone_sets` | none | a list of VDA 5050 zone set files (each the `zoneSet` object or a whole message), at most one for each map |
+| `charger_power_w` | none | makes stations of type `charger` chargers |
+
+### `[sim]`: the simulated world
+
+| Key | Default | |
+|---|---|---|
+| `time_step` | required | seconds |
 | `deadlock_timeout` | 30 | seconds a ring of waiting robots must last |
 | `safety_stop` | true | robots brake for robots and obstacles ahead |
 | `drive_through_nodes` | true | no stop at a node where it is not needed |
 | `drive_round_speed` | 0.3 | m/s at most while a robot drives round a thing on its line |
 | `message_delay` | 0 | seconds a message takes, each way |
-| `stop_at_first_deadlock` | false | end the run at the first deadlock |
-| `charger_power_w` | none | makes stations of type `charger` chargers |
+
+### `[server]`: the controller (the section may be left out)
+
+| Key | Default | |
+|---|---|---|
+| `cycle` | `time_step` | seconds between two cycles of the controller, a whole number of time steps |
+| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it also answers RELEASE zone requests). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
 | `charge_low` | 25 | percent below which the controller sends a robot to charge |
 | `charge_reserve` | 10 | percent a robot keeps above what a job needs (the trip, the work and the way to a charger); a robot that does not cover a job goes to charge instead ([rules](../../docs/rules.md#energy-rule-i1b-the-d4-brief)). Used with `charger_power_w` and batteries |
-| `[charge_break]` | none | a daily charging break: `from` and `to` (`"HH:MM"`, the clock of `start_time`) and `below` (percent); in these hours a free robot below `below` goes to a free charger also when jobs are waiting ([rules](../../docs/rules.md#charging-break)). Needs `charger_power_w` |
+| `[server.charge_break]` | none | a daily charging break: `from` and `to` (`"HH:MM"`, the clock of `start_time`) and `below` (percent); in these hours a free robot below `below` goes to a free charger also when jobs are waiting ([rules](../../docs/rules.md#charging-break)). Needs `charger_power_w` |
 | `conflict_reservation` | true | the controller gets the conflict map of the layout |
 | `conflict_clearance` | 0.10 | metres: bodies nearer than this conflict |
 | `route_load_weight`, `route_wait_weight` | 0 | metres added to a route's cost for busy places: for each other robot that holds an edge or the node it ends at (as the rules of `policy` say), and for the robots that have waited there |
@@ -273,5 +313,4 @@ place.
 ## What it does not do
 
 It runs nothing and chooses no controller. Many controller settings above are
-only carried here; the runner passes them on. A scenario read from text has no
-file to read the layout from again, so the runner makes no conflict map for it.
+only carried here; the runner passes them on.

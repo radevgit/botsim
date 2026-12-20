@@ -118,10 +118,12 @@ pub struct Robot {
     paused: bool,
     /// Index in `instant` of a `startPause` of a robot that has not stopped yet.
     pause_action: Option<usize>,
-    /// RELEASE zone requests; `None` while no zone set is enabled.
-    zone_requests: Option<ZoneRequester>,
-    /// The zone sets the controller has sent (S62), enabled or not. At most one is
-    /// enabled (simplification: the standard allows one per map).
+    /// RELEASE zone requests: one requester for each enabled zone set, in map order.
+    zone_requests: Vec<ZoneRequester>,
+    /// The number of the next zone request, over all requesters.
+    next_request_id: u32,
+    /// The zone sets the controller has sent (S62), enabled or not. At most one per
+    /// map is enabled.
     zone_sets: Vec<StoredZoneSet>,
     /// When this robot requests RELEASE zones (S41); used when a zone set is enabled.
     zone_timing: ZoneRequestTiming,
@@ -182,7 +184,8 @@ impl Robot {
             cancel_action: None,
             paused: false,
             pause_action: None,
-            zone_requests: None,
+            zone_requests: Vec::new(),
+            next_request_id: 1,
             zone_sets: Vec::new(),
             zone_timing: ZoneRequestTiming::default(),
             zone_set_errors: Vec::new(),
@@ -355,18 +358,32 @@ impl Robot {
     pub fn set_zones(&mut self, zones: &ZoneSet, timing: ZoneRequestTiming) {
         let zones = RobotZones::from_setup(zones);
         self.zone_timing = timing;
-        self.zone_sets.clear();
+        // it takes the place of the stored sets of its map
+        self.zone_sets
+            .retain(|z| z.zones.map != zones.map && z.zones.id != zones.id);
         self.zone_sets.push(StoredZoneSet {
             zones: zones.clone(),
             enabled: true,
         });
-        self.zone_requests = Some(ZoneRequester::new(zones, timing));
+        self.put_requester(ZoneRequester::new(zones, timing));
+    }
+
+    /// The requester of an enabled zone set, in the place of the one of its map.
+    fn put_requester(&mut self, requester: ZoneRequester) {
+        let map = requester.map();
+        match self
+            .zone_requests
+            .binary_search_by_key(&map, ZoneRequester::map)
+        {
+            Ok(i) => self.zone_requests[i] = requester,
+            Err(i) => self.zone_requests.insert(i, requester),
+        }
     }
 
     /// Change when this robot requests zones (also for a zone set enabled later).
     pub fn set_zone_request_timing(&mut self, timing: ZoneRequestTiming) {
         self.zone_timing = timing;
-        if let Some(z) = self.zone_requests.as_mut() {
+        for z in &mut self.zone_requests {
             z.set_timing(timing);
         }
     }
@@ -442,7 +459,7 @@ impl Robot {
 
     /// Enable the stored zone set `id` (instant action `enableZoneSet`): the robot
     /// states RELEASE zone requests for its zones from now on, and every other zone
-    /// set is disabled. `false` if the robot has no such zone set.
+    /// set of its map is disabled. `false` if the robot has no such zone set.
     fn enable_zone_set(&mut self, graph: &Graph, id: &ZoneSetId) -> bool {
         let Some(i) = self.zone_sets.iter().position(|z| z.zones.id == *id) else {
             return false;
@@ -450,13 +467,16 @@ impl Robot {
         if self.zone_sets[i].enabled {
             return true;
         }
+        let map = self.zone_sets[i].zones.map;
         for (j, z) in self.zone_sets.iter_mut().enumerate() {
-            z.enabled = j == i;
+            if z.zones.map == map {
+                z.enabled = j == i;
+            }
         }
         let mut zr = ZoneRequester::new(self.zone_sets[i].zones.clone(), self.zone_timing);
         // the edges of an order that is under way count for the new zones too
         zr.learn_edges(graph, &self.spec, &self.driver.progress().remaining_edges);
-        self.zone_requests = Some(zr);
+        self.put_requester(zr);
         self.update_zone_requests();
         true
     }
@@ -488,15 +508,15 @@ impl Robot {
     /// The robot's zone requests as it states them (empty without zones).
     pub fn zone_requests(&self) -> Vec<ZoneRequest> {
         self.zone_requests
-            .as_ref()
-            .map(ZoneRequester::to_report)
-            .unwrap_or_default()
+            .iter()
+            .flat_map(ZoneRequester::to_report)
+            .collect()
     }
 
     /// Bring the zone requests up to date with where the robot is and what is ahead.
     fn update_zone_requests(&mut self) {
         // nothing to keep up to date, nothing blocked before: skip the work
-        if self.zone_requests.is_none()
+        if self.zone_requests.is_empty()
             && self.closed_door_edges.is_empty()
             && !self.door_blocked
             && self.door_edges.is_empty()
@@ -514,7 +534,9 @@ impl Robot {
                 .collect(),
         );
         let mut blocked = HashSet::new();
-        if let Some(zr) = self.zone_requests.as_mut() {
+        let mut halt = false;
+        for zr in &mut self.zone_requests {
+            zr.next_id = self.next_request_id;
             zr.update(
                 &p.remaining_edges,
                 p.pose.map,
@@ -522,10 +544,14 @@ impl Robot {
                 p.pose.y,
                 self.now_ms,
             );
+            self.next_request_id = zr.next_id;
             // do not start an edge that enters a zone that is not granted
-            blocked = zr.blocked_edges(&p.remaining_edges);
-            // after losing the release of a zone it is in: STOP means stand still
-            self.driver.set_halted(zr.halt());
+            blocked.extend(zr.blocked_edges(&p.remaining_edges));
+            halt |= zr.halt();
+        }
+        // after losing the release of a zone it is in: STOP means stand still
+        if !self.zone_requests.is_empty() {
+            self.driver.set_halted(halt);
         }
         // nor an edge through a door that is not fully open
         let doors: Vec<u32> = p
@@ -574,7 +600,7 @@ impl Robot {
         for r in responses {
             self.swerves.respond(r.request.as_str(), r.grant);
         }
-        if let Some(zr) = self.zone_requests.as_mut() {
+        for zr in &mut self.zone_requests {
             for r in responses {
                 let lease = r.lease_expiry.map(|time| time.0);
                 zr.respond(r.request.as_str(), r.grant, lease);
@@ -801,11 +827,13 @@ impl Robot {
             }
         }
         // an empty list if there are zones but no request (as the standard says)
-        if let Some(zr) = &self.zone_requests {
+        if !self.zone_requests.is_empty() {
             state.zone_requests = Some(self.zone_requests());
-            state
-                .errors
-                .extend(zr.errors().iter().map(RobotError::to_report));
+            for zr in &self.zone_requests {
+                state
+                    .errors
+                    .extend(zr.errors().iter().map(RobotError::to_report));
+            }
         }
         (state.edge_requests, state.intermediate_path) = self.swerves.report();
         // the zone sets stored on the robot, and errors about ones not taken over
@@ -906,7 +934,7 @@ impl Robot {
                     self.driver = d;
                     self.swerves.clear();
                     self.errors.clear();
-                    if let Some(zr) = self.zone_requests.as_mut() {
+                    for zr in &mut self.zone_requests {
                         zr.forget_edges();
                         zr.learn_edges(graph, &self.spec, &route.plan_edges);
                     }
@@ -953,7 +981,7 @@ impl Robot {
         match self.driver.extend(graph, &route) {
             Ok(()) => {
                 self.errors.clear();
-                if let Some(zr) = self.zone_requests.as_mut() {
+                for zr in &mut self.zone_requests {
                     zr.learn_edges(graph, &self.spec, &route.plan_edges);
                 }
                 self.update_zone_requests();

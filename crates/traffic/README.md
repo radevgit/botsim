@@ -142,6 +142,7 @@ The scenario file says that the module runs
 that line in the file:
 
 ```toml
+[server]
 policy = "traffic"
 ```
 

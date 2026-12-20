@@ -222,8 +222,8 @@ fn run_inner(inputs: &Inputs, options: &Options) -> (Vec<Finding>, Option<confli
         &robots,
         &waiting,
         Rules {
-            safety_stop: inputs.scenario.safety_stop,
-            traffic: inputs.scenario.policy == botsim_scenario::Policy::Traffic,
+            safety_stop: inputs.scenario.sim.safety_stop,
+            traffic: inputs.scenario.server.policy == botsim_scenario::Policy::Traffic,
         },
         options,
     );

@@ -197,15 +197,16 @@ impl Broker {
         Ok(())
     }
 
-    /// [`connect::step`] through the broker. `connected` must be on the route
-    /// through `vda`. The messages travel while the run goes on: what was sent
-    /// in one cycle is taken in this one or a later one. An error if the broker
-    /// is lost.
+    /// [`connect::step`] through the broker; with no `new_jobs`, a step between
+    /// two cycles of the controller ([`connect::collect`]). `connected` must be on
+    /// the route through `vda`. The messages travel while the run goes on: what was
+    /// sent in one cycle is taken in this one or a later one. An error if the
+    /// broker is lost.
     pub fn step<P: TrafficPolicy>(
         &mut self,
         connected: &mut Connected<P>,
         world: &mut World,
-        new_jobs: impl IntoIterator<Item = Job>,
+        new_jobs: Option<Vec<Job>>,
     ) -> Result<(), String> {
         let tick = world.tick();
         let Some(route) = connected.route.as_mut() else {
@@ -234,6 +235,12 @@ impl Broker {
         let mut lifts = world.lift_reports();
         lifts.truncate(connected.lifts);
         connected.inbox.lifts.append(&mut lifts);
+        let Some(new_jobs) = new_jobs else {
+            // what was sent before still arrives
+            return self.take_messages(world, |world, message| {
+                connected.receive(world, message);
+            });
+        };
         let output = connect::cycle(connected, world, new_jobs);
         for message in &output.messages {
             match message {

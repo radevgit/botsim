@@ -11,13 +11,22 @@
 #
 # A 10 minute video (1920x1080, 30 fps, 18000 frames) from the repository root; the
 # run is 6000 simulated seconds, shown at speed 10
+version = 1
+
+[run]
 name = "warehouse3"
 seed = 29
 duration = 6000.0
-time_step = 0.05
 start_time = 2026-11-22T10:00:00Z
+
+[site]
 lif = "warehouse3.lif.json"
+
+[sim]
+time_step = 0.05
 deadlock_timeout = 20.0
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 

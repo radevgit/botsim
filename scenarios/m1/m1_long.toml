@@ -1,12 +1,21 @@
 # M1, delay variant "long" (stops of 30 to 60 s, 2 per hour of driving).
 # Everything else is as in m1.toml. FROZEN, see there.
+version = 1
+
+[run]
 name = "m1-long"
 seed = 1
 duration = 7200.0
-time_step = 0.05
 start_time = 2026-11-25T10:00:00Z
+
+[site]
 lif = "m1.lif.json"
+
+[sim]
+time_step = 0.05
 deadlock_timeout = 20.0
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 conflict_clearance = 0.10

@@ -28,6 +28,13 @@ decides which robot may go: the [bundled baseline](../baseline/README.md)
 (`"traffic"`; it also answers RELEASE zone requests). How far ahead the
 traffic module takes routes is the scenario's `claim_horizon`.
 
+As a library, the crate builds the simulated world and the job generator of a
+scenario: with `botsim::BuildWorld` in scope, `scenario.build_world(folder)` and
+`scenario.job_generator(graph)`. What `build_world` gives is the world with the
+files it was made from (`Built`); the run functions make the controller's
+conflict lists, tray and energy rules from them. A world made otherwise can be
+run too, without these.
+
 | Option | |
 |---|---|
 | `--timing` | add the real time the controller took per step (differs between runs); not with `policy = "traffic"` yet |

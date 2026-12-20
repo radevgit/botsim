@@ -1,14 +1,17 @@
-//! The `[charge_break]` section: what is taken and what is refused.
+//! The `[server.charge_break]` section: what is taken and what is refused.
 
 use botsim::scenario::Scenario;
 
-/// A scenario with the given lines before its sections and `section` as
-/// `[charge_break]`.
-fn parse(top: &str, section: &str) -> Result<Scenario, String> {
+/// A scenario with the given lines in its `[site]` section and `section` as
+/// `[server.charge_break]`.
+fn parse(site: &str, section: &str) -> Result<Scenario, String> {
     let text = format!(
-        "name = \"b\"\nseed = 1\nduration = 10.0\ntime_step = 0.1\n\
-         start_time = 2026-11-20T00:00:00Z\nlif = \"m1.lif.json\"\n{top}\n\
-         [charge_break]\n{section}\n\
+        "version = 1\n\
+         [run]\nname = \"b\"\nseed = 1\nduration = 10.0\n\
+         start_time = 2026-11-20T00:00:00Z\n\
+         [sim]\ntime_step = 0.1\n\
+         [site]\nlif = \"m1.lif.json\"\n{site}\n\
+         [server.charge_break]\n{section}\n\
          [[robot]]\nmanufacturer = \"ACME\"\nserial_prefix = \"R\"\n\
          factsheet = \"r.json\"\nstart_nodes = [\"N1\"]\naction_time = 2.0\n"
     );

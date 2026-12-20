@@ -1,9 +1,16 @@
+version = 1
+
+[run]
 name = "ring-jobs"
 seed = 7
 duration = 2400.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "ring.lif.json"
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"

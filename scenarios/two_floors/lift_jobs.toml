@@ -4,12 +4,21 @@
 # waits on G1 / U1, the node before the entrance, while the lift is busy.
 # Run it from the repository root:
 #   cargo run --release -p botsim -- scenarios/two_floors/lift_jobs.toml
+version = 1
+
+[run]
 name = "lift-jobs"
 seed = 11
 duration = 3600.0             # simulated seconds
-time_step = 0.05
 start_time = 2026-11-21T10:00:00Z
+
+[site]
 lif = "two_floors.lif.json"
+
+[sim]
+time_step = 0.05
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 

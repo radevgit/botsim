@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output as Finished};
 use std::sync::{Arc, Mutex};
 
+use botsim::BuildWorld;
 use botsim::connect;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, InputRecording, Summary};
@@ -17,12 +18,11 @@ use botsim::traffic_setup;
 use botsim_dispatcher::ChargePolicy;
 use botsim_model::time::Millis;
 use botsim_replay::{
-    Compare, Cycle, Dispatch, Reader, Recorder, Rules, Setup, Writer, replay, replay_with,
+    Call, Compare, Cycle, Dispatch, Reader, Recorder, Rules, Setup, Writer, replay, replay_with,
 };
 use botsim_server::cycle::Inbox;
 use botsim_server::policy::TrafficPolicy;
 use botsim_server::traffic_policy::Claims;
-use botsim_sim::world::World;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Policy {
@@ -111,9 +111,15 @@ fn without_zones(text: &str) -> String {
         .collect()
 }
 
-/// `text` with `lines` among the settings of the scenario itself.
-fn with_setting(text: &str, lines: &str) -> String {
-    format!("{lines}\n{text}")
+/// `text` with `lines` first in its section `[section]`, which is made if the
+/// text has none.
+fn with_setting(text: &str, section: &str, lines: &str) -> String {
+    let header = format!("\n[{section}]\n");
+    if text.contains(&header) {
+        text.replacen(&header, &format!("{header}{lines}\n"), 1)
+    } else {
+        format!("{text}{header}{lines}\n")
+    }
 }
 
 /// `text` without its line for `key`, so that the key has its default.
@@ -127,10 +133,10 @@ fn without_setting(text: &str, key: &str) -> String {
 /// `text` saying `policy = "<value>"`.
 fn with_policy(text: &str, value: &str) -> String {
     let line = format!("policy = \"{value}\"");
-    with_setting(&without_setting(text, "policy"), &line)
+    with_setting(&without_setting(text, "policy"), "server", &line)
 }
 
-fn load(file: &Path) -> (Scenario, World) {
+fn load(file: &Path) -> (Scenario, botsim::Built) {
     let scenario = Scenario::load(file).unwrap();
     let world = scenario.build_world(file.parent().unwrap()).unwrap();
     (scenario, world)
@@ -193,7 +199,7 @@ fn zones_and_a_message_delay_replay() {
     for policy in BOTH {
         let name = format!("delay-{policy:?}");
         let file = scenario_file(&name, "ring_jobs.toml", |t| {
-            with_setting(&lasting(&t, 400), "message_delay = 0.5")
+            with_setting(&lasting(&t, 400), "sim", "message_delay = 0.5")
         });
         let (summary, _) = record_and_replay(&file, policy);
         assert!(summary.zone_set.is_some());
@@ -201,6 +207,20 @@ fn zones_and_a_message_delay_replay() {
         if policy == Policy::Baseline {
             assert!(summary.jobs.done > 0, "{:?}", summary.jobs);
         }
+    }
+}
+
+#[test]
+fn a_run_with_a_server_cycle_replays() {
+    let file = scenario_file("server-cycle", "ring_jobs.toml", |t| {
+        with_setting(&lasting(&t, 400), "server", "cycle = 0.5")
+    });
+    for policy in BOTH {
+        let (summary, bytes) = recorded(&file, policy);
+        assert_eq!(summary, unrecorded(&file, policy), "{policy:?}");
+        // (a cycle in every tenth step and one at the end)
+        assert_eq!(replays(&bytes), summary.ticks / 10 + 1, "{policy:?}");
+        assert!(summary.jobs.created > 0, "{:?}", summary.jobs);
     }
 }
 
@@ -231,6 +251,28 @@ fn several_totes_per_trip_replay_and_every_job_is_counted_once() {
     }
 }
 
+#[test]
+fn a_scenario_given_as_text_has_the_rules_made_from_its_files() {
+    let file = scenarios().join("ring/ring_jobs.toml");
+    let text = fs::read_to_string(&file)
+        .unwrap()
+        .replace("action_time = 1.0", "trays = 3\naction_time = 1.0");
+    let scenario = Scenario::from_toml(&without_zones(&lasting(&text, 1))).unwrap();
+    let world = scenario.build_world(file.parent().unwrap()).unwrap();
+    let memory = Memory::default();
+    let recording = InputRecording {
+        rules: Rules::Baseline,
+        lif: traffic_setup::layout_text(&scenario, &file).unwrap(),
+        output: Box::new(memory.clone()),
+    };
+    let (_, written) = summary::run_recorded(&scenario, world, false, recording).unwrap();
+    written.unwrap();
+    let (setup, _) = read(&memory.bytes());
+    let has = |wanted: fn(&Call) -> bool| setup.calls.iter().any(wanted);
+    assert!(has(|c| matches!(c, Call::Trays { .. })));
+    assert!(has(|c| matches!(c, Call::Conflicts(_))));
+}
+
 /// A controller that sends orders again (`[mqtt] resend_after`) is recorded with
 /// that setting. The messages take longer than it waits, so it does send again, and
 /// the robots get orders they already have.
@@ -238,7 +280,7 @@ fn several_totes_per_trip_replay_and_every_job_is_counted_once() {
 fn orders_sent_again_replay() {
     let run = |resend: &str, name: &str| {
         let file = scenario_file(name, "ring_jobs.toml", |t| {
-            let t = with_setting(&lasting(&t, 400), "message_delay = 2.0");
+            let t = with_setting(&lasting(&t, 400), "sim", "message_delay = 2.0");
             format!("{t}\n[mqtt]\n{resend}\n")
         });
         record_and_replay(&file, Policy::Baseline)
@@ -315,10 +357,8 @@ fn charging_and_parking_of_twelve_robots_replay() {
             // (I1b) with the default reserve the robots that do not cover a job wait for
             // the single charger, and in this run none is parked; this test is about the
             // parking, so the reserve is 0 here (the energy rule is tested elsewhere)
-            with_setting(
-                &lasting(&t, 200),
-                "charger_power_w = 1500.0\ncharge_reserve = 0.0",
-            )
+            let t = with_setting(&lasting(&t, 200), "site", "charger_power_w = 1500.0");
+            with_setting(&t, "server", "charge_reserve = 0.0")
         });
         // one of the parking places becomes a charger
         let lif = file.with_file_name("m1.lif.json");
@@ -681,7 +721,8 @@ fn a_run_with_a_claim_horizon_replays() {
     });
     let limited = scenario_file("horizon-2", "m1_short.toml", |t| {
         let lines = "claim_horizon = 2\nclaim_whole_stretches = true";
-        with_setting(&without_setting(&lasting(&t, 600), "claim_horizon"), lines)
+        let t = without_setting(&lasting(&t, 600), "claim_horizon");
+        with_setting(&t, "server", lines)
     });
     let (without, whole) = record_and_replay(&plain, Policy::Traffic);
     let (with, short) = record_and_replay(&limited, Policy::Traffic);
@@ -777,7 +818,7 @@ fn the_command_line_refuses_settings_the_scenario_cannot_have() {
     // whole stretches without a horizon
     let whole = |t: String| {
         let t = without_setting(&with_policy(&t, "traffic"), "claim_horizon");
-        with_setting(&t, "claim_whole_stretches = true")
+        with_setting(&t, "server", "claim_whole_stretches = true")
     };
     let message = refused("whole-stretches", &whole, &[]);
     assert!(message.contains("claim_horizon"), "{message}");

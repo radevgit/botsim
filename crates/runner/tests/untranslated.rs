@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 
@@ -18,7 +19,7 @@ fn run(file: &str) -> Summary {
         .unwrap()
         .replace(
             "lif = \"ring.lif.json\"",
-            &format!("lif = \"ring.lif.json\"\nzone_set = \"{file}\""),
+            &format!("lif = \"ring.lif.json\"\nzone_sets = [\"{file}\"]"),
         )
         .replace("duration = 2400.0", "duration = 300.0");
     let s = Scenario::from_toml(&text).unwrap();

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 use botsim_link::ids::{OrderId, RequestId, ZoneId};

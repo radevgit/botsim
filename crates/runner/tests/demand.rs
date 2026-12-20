@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 
@@ -12,7 +13,7 @@ fn scenarios() -> PathBuf {
 /// The M1 scenario with short stops (12 robots) for `seconds`.
 fn m1(seconds: f64) -> Scenario {
     let mut scenario = Scenario::load(&scenarios().join("m1/m1_short.toml")).unwrap();
-    scenario.duration = seconds;
+    scenario.run.duration = seconds;
     scenario
 }
 
@@ -88,8 +89,10 @@ fn a_bad_demand_is_an_error() {
     ];
     for (jobs, text) in cases {
         let toml = format!(
-            "name = \"d\"\nseed = 1\nduration = 600.0\ntime_step = 0.05\n\
-             start_time = 2026-11-20T00:00:00Z\nlif = \"m1.lif.json\"\nrobot = []\n\
+            "version = 1\nrobot = []\n\
+             [run]\nname = \"d\"\nseed = 1\nduration = 600.0\n\
+             start_time = 2026-11-20T00:00:00Z\n\
+             [site]\nlif = \"m1.lif.json\"\n[sim]\ntime_step = 0.05\n\
              [jobs]\n{jobs}\n"
         );
         let error = Scenario::from_toml(&toml).err().map(|e| e.to_string());

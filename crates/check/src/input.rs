@@ -70,7 +70,7 @@ pub fn load(scenario_path: &Path) -> Result<Inputs, LoadError> {
         message: e.to_string(),
     })?;
     let base = scenario_path.parent().unwrap_or(Path::new("."));
-    let lif: Lif = read_json(&base.join(&scenario.lif))?;
+    let lif: Lif = read_json(&base.join(&scenario.site.lif))?;
     let mut fleet = Vec::new();
     for (group, g) in scenario.robots.iter().enumerate() {
         let factsheet_path = base.join(&g.factsheet);

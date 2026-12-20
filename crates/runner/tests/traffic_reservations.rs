@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use botsim::BuildWorld;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
@@ -23,7 +24,6 @@ use botsim_server::order_builder::Plan;
 use botsim_server::policy::{Ask, Fleet, Release, Setup, TrafficPolicy, ZoneAnswer};
 use botsim_server::traffic_policy::TrafficAdapter;
 use botsim_sim::observer::{Observer, Snapshot};
-use botsim_sim::world::World;
 
 /// Seconds of simulated time for each run.
 const SECONDS: u32 = 600;
@@ -207,12 +207,12 @@ fn without_setting(text: &str, key: &str) -> String {
         .collect()
 }
 
-/// `text` with `lines` among the settings of the scenario itself.
-fn with_setting(text: &str, lines: &str) -> String {
-    format!("{lines}\n{text}")
+/// `text` with `lines` first in its section `[server]`.
+fn with_server_setting(text: &str, lines: &str) -> String {
+    text.replacen("\n[server]\n", &format!("\n[server]\n{lines}\n"), 1)
 }
 
-fn load(file: &Path) -> (Scenario, World) {
+fn load(file: &Path) -> (Scenario, botsim::Built) {
     let scenario = Scenario::load(file).unwrap();
     let world = scenario.build_world(file.parent().unwrap()).unwrap();
     (scenario, world)
@@ -280,7 +280,7 @@ fn a_watcher_is_shown_what_the_holder_queries_say_in_every_cycle() {
         }),
         ("horizon-2-whole-stretches", |t| {
             let lines = "claim_horizon = 2\nclaim_whole_stretches = true";
-            with_setting(
+            with_server_setting(
                 &without_setting(&lasting(&t, SECONDS), "claim_horizon"),
                 lines,
             )

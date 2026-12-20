@@ -11,20 +11,29 @@
 #
 # A 10 minute video (1920x1080, 30 fps, 18000 frames) from the repository root; the
 # run is 6000 simulated seconds, shown at speed 10
+version = 1
+
+[run]
 name = "warehouse4"
 seed = 29
 duration = 6000.0
-time_step = 0.05
 start_time = 2026-11-22T10:00:00Z
+
+[site]
 lif = "warehouse4.lif.json"
+# chargers: the six stalls in the north-east (stations of type charger)
+charger_power_w = 1500.0
+
+[sim]
+time_step = 0.05
 deadlock_timeout = 20.0
+
+[server]
 policy = "baseline"           # or "traffic": the traffic rules
 claim_horizon = 3             # traffic rules only: nodes taken ahead of what is released
 # route with load: each other robot on an edge (or at the node it ends at) makes the
 # edge 5 m longer for the route, so that the empty parallel lane is preferred
 route_load_weight = 5.0
-# chargers: the six stalls in the north-east (stations of type charger)
-charger_power_w = 1500.0
 charge_low = 25.0
 
 [[robot]]

@@ -1,9 +1,16 @@
+version = 1
+
+[run]
 name = "two-robots"
 seed = 1
 duration = 60.0
-time_step = 0.05
 start_time = 2026-11-20T10:00:00Z
+
+[site]
 lif = "three_nodes.lif.json"
+
+[sim]
+time_step = 0.05
 
 [[robot]]
 manufacturer = "ACME"
