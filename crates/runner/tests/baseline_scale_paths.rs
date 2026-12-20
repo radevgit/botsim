@@ -3,12 +3,12 @@
 use botsim::connect;
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
+use botsim_model::random::Rng;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::Millis;
 use botsim_server::node_grid::NodeGrid;
 use botsim_sim::actions::ActionTimes;
-use botsim_sim::jobs::Rng;
 use botsim_sim::world::World;
 use vda5050::factsheet::Factsheet;
 

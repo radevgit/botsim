@@ -1,11 +1,11 @@
 //! People who walk set routes: on their own, and with a robot in their way.
 
+use botsim_crowd::{PersonStatus, WalkSpec};
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::observer::RobotStatus;
-use botsim_sim::people::{PersonStatus, WalkSpec};
 use botsim_sim::robot::Reception;
 use botsim_sim::world::{World, WorldError};
 use vda5050::factsheet::Factsheet;

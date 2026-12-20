@@ -20,8 +20,7 @@ use botsim_link::ids::{ActionId, ActionType, OrderId};
 use botsim_link::order::Blocking;
 use botsim_link::state::{ActionState, ActionStatus};
 use botsim_model::graph::NodeIdx;
-
-use crate::jobs::Rng;
+use botsim_model::random::Rng;
 
 /// Remaining time at or below this counts as done. Subtracting a step ten times
 /// (10 × 0.1) from 1.0 leaves about 1e-16, not 0; without a tolerance the action

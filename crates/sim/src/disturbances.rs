@@ -17,7 +17,7 @@ pub use botsim_model::disturbance::{
     DisturbanceError, StopSpec, check_duration_variation, check_speed_variation,
 };
 
-use crate::jobs::Rng;
+use botsim_model::random::Rng;
 
 /// The stops of one robot. Every robot has its own random stream, so a robot's
 /// stops do not depend on how many other robots there are.

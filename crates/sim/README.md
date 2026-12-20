@@ -20,7 +20,7 @@ The layout graph (`Graph`) and the robot types (`RobotSpec`) are in
 | Type | |
 |---|---|
 | `world::World` | the world: add robots, doors, lifts, obstacles, walks and breakdowns, send messages, step, get the reports and the results |
-| `obstacle::ObstacleSpec`, `people::WalkSpec` | a thing that appears and is removed; a route people walk |
+| `obstacle::ObstacleSpec`, `botsim_crowd::WalkSpec` | a thing that appears and is removed; a route people walk |
 | `robot::Unread` | what was sent to a robot and could not be read, with its error |
 | `jobs::JobGenerator` | seeded random transport jobs (pickup node, drop node) |
 | `observer::Observer` | a read-only view of the run, e.g. for a recording or a viewer |

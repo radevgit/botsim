@@ -1,7 +1,7 @@
 //! What the botsim crates share about a site and its robots: the layout graph,
 //! robot types, zones, the geometry of paths, bodies, headings and protective
 //! fields, transport jobs, waiting and reservations, the settings of batteries
-//! and disturbances, the VDA 5050 version,
+//! and disturbances, the random numbers, the VDA 5050 version,
 //! error types and timestamps, and the hash by which two runs are compared
 //! ([`checksum`]).
 //!
@@ -19,6 +19,7 @@ pub mod job;
 pub mod orientation;
 pub mod path;
 pub mod protocol;
+pub mod random;
 pub mod reservation;
 pub mod robot;
 pub mod safety;

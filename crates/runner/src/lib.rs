@@ -11,6 +11,7 @@ pub use build::{BuildWorld, Built};
 pub mod connect;
 pub mod mqtt_route;
 pub mod periods;
+pub mod recorder;
 pub mod summary;
 pub mod traffic_setup;
 pub mod vda_route;

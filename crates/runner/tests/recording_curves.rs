@@ -3,8 +3,9 @@
 use std::fs::File;
 use std::io::BufReader;
 
+use botsim::recorder::Recorder;
 use botsim_model::graph::Graph;
-use botsim_record::{LayoutLine, LayoutRobot, Recorder, read_recording};
+use botsim_record::{LayoutLine, LayoutRobot, read_recording};
 use botsim_sim::observer::Observer;
 use vdma_lif::Lif;
 

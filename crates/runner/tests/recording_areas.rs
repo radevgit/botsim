@@ -5,9 +5,10 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::rc::Rc;
 
+use botsim::recorder::Recorder;
 use botsim_model::area::{Area, AreaPolygon};
 use botsim_model::graph::Graph;
-use botsim_record::{AreaRecord, LayoutLine, Recorder};
+use botsim_record::{AreaRecord, LayoutLine};
 use botsim_sim::observer::Observer;
 use vdma_lif::Lif;
 

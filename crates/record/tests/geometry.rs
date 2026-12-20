@@ -1,4 +1,18 @@
-mod common;
+/// The layouts of the repository's scenarios.
+mod common {
+    use botsim_model::graph::Graph;
+    use vdma_lif::Lif;
+
+    pub fn read(name: &str) -> String {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/");
+        std::fs::read_to_string(format!("{dir}{name}")).unwrap()
+    }
+
+    pub fn corridor_graph() -> Graph {
+        let lif: Lif = serde_json::from_str(&read("corridor/corridor.lif.json")).unwrap();
+        Graph::from_lif(&lif).unwrap()
+    }
+}
 
 use botsim_record::{
     GeometryError, GeometryFile, GeometryKind, LayoutLine, Outline, StaticShape, read_recording,

@@ -670,6 +670,7 @@ name = "botsim"
 version = "0.3.0"
 dependencies = [
  "botsim-baseline",
+ "botsim-crowd",
  "botsim-dispatcher",
  "botsim-link",
  "botsim-model",
@@ -708,7 +709,6 @@ dependencies = [
 name = "botsim-check"
 version = "0.3.0"
 dependencies = [
- "aabb 0.8.0",
  "botsim-layout",
  "botsim-model",
  "botsim-record",
@@ -719,6 +719,14 @@ dependencies = [
  "togo",
  "vda5050",
  "vdma-lif",
+]
+
+[[package]]
+name = "botsim-crowd"
+version = "0.3.0"
+dependencies = [
+ "botsim-model",
+ "togo",
 ]
 
 [[package]]
@@ -791,13 +799,9 @@ name = "botsim-record"
 version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
- "botsim-link",
  "botsim-model",
- "botsim-sim",
- "botsim-vda",
  "serde",
  "serde_json",
- "vda5050",
  "vdma-lif",
 ]
 
@@ -861,6 +865,7 @@ name = "botsim-sim"
 version = "0.3.0"
 dependencies = [
  "aabb 0.8.0",
+ "botsim-crowd",
  "botsim-link",
  "botsim-model",
  "botsim-vda",

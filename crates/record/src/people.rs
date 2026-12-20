@@ -2,6 +2,8 @@
 //! snapshot with people in it, and once more, empty, when the last one has gone.
 //! A recording without people has no such line.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The line: who is where at `time`.
@@ -32,13 +34,18 @@ pub fn people_at(lines: &[PeopleLine], time: f64) -> Vec<PersonRecord> {
         return Vec::new();
     };
     let next = lines.get(after);
+    // where each is on the next line, looked up once: there may be many
+    let mut then = HashMap::new();
+    for q in next.iter().flat_map(|l| &l.people) {
+        then.entry((q.id.as_str(), q.map)).or_insert(q);
+    }
     before
         .people
         .iter()
         .map(|p| {
             let mut p = p.clone();
             if let Some(next) = next
-                && let Some(q) = next.people.iter().find(|q| q.id == p.id && q.map == p.map)
+                && let Some(q) = then.get(&(p.id.as_str(), p.map))
             {
                 let share = (time - before.time) / (next.time - before.time);
                 p.x += (q.x - p.x) * share;

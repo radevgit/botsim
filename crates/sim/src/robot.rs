@@ -44,7 +44,7 @@ use crate::errors::RobotError;
 use crate::order_route::route_from_order;
 use crate::robot_zones::RobotZones;
 use crate::state_report::build_state;
-use crate::swerve_requests::SwerveRequester;
+use crate::swerve_requests::{SwerveRequester, Things};
 use crate::zone_requests::{ZoneRequestTiming, ZoneRequester};
 use botsim_link::message::Millis;
 use botsim_model::errors::ErrorType;
@@ -576,10 +576,10 @@ impl Robot {
 
     /// The things on the robot's floor that are not robots, as they are now: it
     /// may stand to ask for a way round one (see [`crate::swerve_requests`]).
-    pub fn see(&mut self, objects: &[Object], dt: f64) {
+    pub fn see(&mut self, things: &Things, dt: f64) {
         let now = Millis(self.now_ms);
         self.swerves
-            .look(&mut self.driver, &self.spec, objects, now, dt);
+            .look(&mut self.driver, &self.spec, things, now, dt);
     }
 
     /// Drive round things at most this fast (m/s).
@@ -627,7 +627,7 @@ impl Robot {
 
     /// Give every action a random extra time of up to `variation` (0.2 = 20 %),
     /// drawn from `rng` (S38). Applies to the orders received from now on.
-    pub fn set_duration_noise(&mut self, rng: crate::jobs::Rng, variation: f64) {
+    pub fn set_duration_noise(&mut self, rng: botsim_model::random::Rng, variation: f64) {
         self.times.noise = Some(crate::actions::DurationNoise { rng, variation });
     }
 

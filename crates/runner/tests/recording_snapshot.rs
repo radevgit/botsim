@@ -1,5 +1,7 @@
+#[path = "recording/common.rs"]
 mod common;
 
+use botsim::recorder::snapshot_line;
 use botsim_model::graph::Graph;
 use botsim_model::waiting::WaitReason;
 use botsim_record::{RobotRecord, ShapeRecord, SnapshotLine, StatusRecord};
@@ -32,7 +34,7 @@ fn run() -> Vec<Snapshot> {
 #[test]
 fn a_snapshot_line_copies_the_snapshot() {
     let snaps = run();
-    let first = SnapshotLine::from(&snaps[0]);
+    let first = snapshot_line(&snaps[0]);
     assert_eq!((first.tick, first.time), (snaps[0].tick, snaps[0].time));
     assert_eq!(first.robots.len(), 1);
     let r = &first.robots[0];
@@ -46,7 +48,7 @@ fn a_snapshot_line_copies_the_snapshot() {
     // the status changes over the run
     let statuses: Vec<StatusRecord> = snaps
         .iter()
-        .map(|s| SnapshotLine::from(s).robots[0].status)
+        .map(|s| snapshot_line(s).robots[0].status)
         .collect();
     assert!(statuses.contains(&StatusRecord::Driving));
     assert!(statuses.contains(&StatusRecord::WaitingForRelease));
@@ -57,7 +59,7 @@ fn with_robot(status: RobotStatus, charging: bool) -> SnapshotLine {
     let mut snap = run()[0].clone();
     snap.robots[0].status = status;
     snap.robots[0].charging = charging;
-    SnapshotLine::from(&snap)
+    snapshot_line(&snap)
 }
 
 #[test]
@@ -104,7 +106,7 @@ fn a_format_1_robot_line_without_charging_loads_unchanged() {
 #[test]
 fn every_snapshot_survives_a_json_round_trip() {
     for s in run() {
-        let line = SnapshotLine::from(&s);
+        let line = snapshot_line(&s);
         let text = serde_json::to_string(&line).unwrap();
         assert!(!text.contains('\n'), "one line");
         assert!(text.starts_with(r#"{"type":"snapshot","tick":"#), "{text}");
@@ -120,7 +122,7 @@ fn a_wait_is_copied_with_its_blocker_and_reason() {
         reason: WaitReason::SafetyStop,
         blocker: Some(0),
     });
-    let text = serde_json::to_string(&SnapshotLine::from(&s)).unwrap();
+    let text = serde_json::to_string(&snapshot_line(&s)).unwrap();
     assert!(
         text.contains(r#""waiting":{"waiting_for":0,"reason":"SafetyStop"}"#),
         "{text}"
@@ -130,7 +132,7 @@ fn a_wait_is_copied_with_its_blocker_and_reason() {
         reason: WaitReason::Release,
         blocker: None,
     });
-    let line = SnapshotLine::from(&s);
+    let line = snapshot_line(&s);
     let text = serde_json::to_string(&line).unwrap();
     assert!(
         text.contains(r#""waiting":{"waiting_for":null,"reason":"Release"}"#),
@@ -144,7 +146,7 @@ fn a_robot_that_does_not_wait_has_no_field_and_old_lines_still_read() {
     let mut s = run().remove(0);
     s.robots[0].waiting = None;
     // a line without the field is also what a recording from before it looks like
-    let line = SnapshotLine::from(&s);
+    let line = snapshot_line(&s);
     let text = serde_json::to_string(&line).unwrap();
     assert!(!text.contains("waiting"), "{text}");
     let back: SnapshotLine = serde_json::from_str(&text).unwrap();
@@ -153,7 +155,7 @@ fn a_robot_that_does_not_wait_has_no_field_and_old_lines_still_read() {
 
 #[test]
 fn the_json_has_the_agreed_field_names() {
-    let line = SnapshotLine::from(&run()[0]);
+    let line = snapshot_line(&run()[0]);
     let v: serde_json::Value = serde_json::to_value(&line).unwrap();
     for key in [
         "tick",

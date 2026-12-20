@@ -23,14 +23,15 @@
 //! - A person appears at the start of their line, beside a robot that stands
 //!   there, once no moving robot's field is there.
 //!
-//! The robots' side is in [`crate::world`] and [`crate::swerve_requests`]: their
-//! protective field stops for people, and they cannot tell a person from any other
-//! thing on their line. Obstacles, doors and walls do not exist for people.
+//! The robots' side is in the simulator (`botsim-sim`): their protective field
+//! stops for people, and they cannot tell a person from any other thing on their
+//! line. Obstacles, doors and walls do not exist for people.
 
 use botsim_model::collision::{Body, overlap};
+use botsim_model::random::Rng;
 use togo::prelude::{Circle, OrientedRect, point};
 
-use crate::jobs::Rng;
+use crate::index::{Area, Grid};
 
 /// The most people a walk may bring in an hour (one a second).
 pub const MAX_PER_HOUR: f64 = 3600.0;
@@ -89,7 +90,7 @@ fn places(side: f64, least: f64, most: f64, first: f64) -> impl Iterator<Item = 
         .chain(rest.take((4.0 * BEYOND / SIDE_SPACING) as usize))
 }
 
-/// A walk as it is asked for: see [`crate::world::World::add_walk`].
+/// A walk as it is asked for: see [`crate::Crowd::add_walk`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct WalkSpec {
     pub id: String,
@@ -126,16 +127,58 @@ pub struct PersonStatus {
 
 /// A robot as people see it.
 #[derive(Debug, Clone)]
-pub(crate) struct Near {
-    pub(crate) map: usize,
+pub struct RobotSeen {
+    /// The position of its floor's map in the layout's maps.
+    pub map: usize,
     /// Where its kinematic center is.
-    pub(crate) x: f64,
-    pub(crate) y: f64,
-    pub(crate) body: Body,
+    pub x: f64,
+    pub y: f64,
+    pub body: Body,
     /// It drives or turns.
-    pub(crate) moving: bool,
+    pub moving: bool,
     /// Its protective field (the circle it sweeps while it turns), if it moves.
-    pub(crate) field: Option<Body>,
+    pub field: Option<Body>,
+}
+
+impl RobotSeen {
+    /// The area of its body and its field together.
+    pub(crate) fn area(&self) -> Area {
+        let (mut x0, mut y0, mut x1, mut y1) = self.body.bounds();
+        if let Some(field) = &self.field {
+            let f = field.bounds();
+            (x0, y0, x1, y1) = (x0.min(f.0), y0.min(f.1), x1.max(f.2), y1.max(f.3));
+        }
+        (x0, y0, x1, y1)
+    }
+}
+
+/// The robots of one floor, with their index. Questions are about an area and
+/// look only at robots near it: one that does not reach into the area cannot
+/// change an answer.
+#[derive(Clone, Copy)]
+pub(crate) struct Robots<'a> {
+    /// All robots; the grid holds those of this floor.
+    pub(crate) list: &'a [RobotSeen],
+    pub(crate) grid: &'a Grid,
+}
+
+impl<'a> Robots<'a> {
+    /// Is `is` true for a robot that may reach into `area`?
+    fn any(&self, area: Area, is: impl Fn(&RobotSeen) -> bool) -> bool {
+        self.grid
+            .any(area, |k| self.list.get(k as usize).is_some_and(&is))
+    }
+
+    /// The standing robots that may reach into the square of `reach` around a
+    /// point.
+    fn standing(&self, (x, y): (f64, f64), reach: f64) -> Vec<&'a RobotSeen> {
+        self.grid
+            .find((x - reach, y - reach, x + reach, y + reach))
+            .into_iter()
+            .filter_map(|k| self.list.get(k as usize))
+            .filter(|r| !r.moving)
+            .collect()
+    }
 }
 
 /// How long people waited for robots.
@@ -430,7 +473,7 @@ impl Walk {
 
     /// One step of `dt` seconds that ends at `now`, with the robots as they are
     /// now; the waiting for them is added to `waited`.
-    pub(crate) fn step(&mut self, now: f64, dt: f64, robots: &[Near], waited: &mut Waited) {
+    pub(crate) fn step(&mut self, now: f64, dt: f64, robots: Robots, waited: &mut Waited) {
         // the people are taken out so that `self` can be asked about the line
         let mut people = std::mem::take(&mut self.people);
         for p in &mut people {
@@ -477,13 +520,12 @@ impl Walk {
 
     /// How far beside the start of their line a person can appear now: beside a
     /// robot that stands there, and not at all while a moving one's field is there.
-    fn may_appear(&self, line: &Line, robots: &[Near]) -> Option<f64> {
+    fn may_appear(&self, line: &Line, robots: Robots) -> Option<f64> {
         let side = self.side_for(line, 0.0, 0.0, 0.0, robots);
         let at = self.circle(line.beside(0.0, side));
-        let taken = robots
-            .iter()
-            .filter(|r| r.map == self.map)
-            .any(|r| overlap(&at, &r.body) || r.field.as_ref().is_some_and(|f| overlap(&at, f)));
+        let taken = robots.any(at.bounds(), |r| {
+            overlap(&at, &r.body) || r.field.as_ref().is_some_and(|f| overlap(&at, f))
+        });
         (!taken).then_some(side)
     }
 
@@ -512,12 +554,13 @@ impl Walk {
     /// May a person at `from` go to `to`? Not into a robot's body or a moving
     /// robot's field. One who is in either already may only go away from that
     /// robot: walking on towards one that brakes would take them into it.
-    fn free(&self, from: (f64, f64), to: (f64, f64), robots: &[Near]) -> bool {
+    fn free(&self, from: (f64, f64), to: (f64, f64), robots: Robots) -> bool {
         let (here, there) = (self.circle(from), self.circle(to));
-        robots.iter().filter(|r| r.map == self.map).all(|r| {
+        // (only a robot that reaches to where they go can forbid it)
+        !robots.any(there.bounds(), |r| {
             let away = || (to.0 - r.x).hypot(to.1 - r.y) > (from.0 - r.x).hypot(from.1 - r.y);
             let may = |area: &Body| !overlap(&there, area) || (overlap(&here, area) && away());
-            may(&r.body) && r.field.as_ref().is_none_or(may)
+            !(may(&r.body) && r.field.as_ref().is_none_or(may))
         })
     }
 
@@ -528,43 +571,46 @@ impl Walk {
     /// step sideways to, else one farther out that they can: never one with a
     /// robot between, which they would wait for, for good. `side` if there is
     /// none within [`BEYOND`]. `step` is how far they go in one step.
-    fn side_for(&self, line: &Line, walked: f64, side: f64, step: f64, robots: &[Near]) -> f64 {
-        let standing: Vec<&Near> = robots
-            .iter()
-            .filter(|r| r.map == self.map && !r.moving)
-            .collect();
-        if standing.is_empty() {
-            return 0.0;
-        }
+    fn side_for(&self, line: &Line, walked: f64, side: f64, step: f64, robots: Robots) -> f64 {
         let looks = (LOOK_AHEAD / LOOK_SPACING).round() as usize;
         // the places looked at are `LOOK_SPACING` apart: each is looked at with
         // half that added around the person, so that a corner of the line cannot
         // come too near a robot between two of them (the person would see a clear
         // way and never be able to take it)
         let room = self.radius + LOOK_SPACING / 2.0;
-        let free_at = |d: f64, s: f64, room: f64| {
+        let free_at = |standing: &[&RobotSeen], d: f64, s: f64, room: f64| {
             let (x, y) = line.beside(d, s);
             let there = Body::Circle(Circle::new(point(x, y), room));
             standing.iter().all(|r| !overlap(&there, &r.body))
         };
         // (the next step itself too: beside a corner it can be longer than the
         // places looked at are apart)
-        let clear = |s: f64| {
-            (0..=looks).all(|k| free_at(walked + k as f64 * LOOK_SPACING, s, room))
-                && (step == 0.0 || free_at(walked + step, s, self.radius))
+        let clear = |standing: &[&RobotSeen], s: f64| {
+            (0..=looks).all(|k| free_at(standing, walked + k as f64 * LOOK_SPACING, s, room))
+                && (step == 0.0 || free_at(standing, walked + step, s, self.radius))
         };
         // (the whole way sideways, not places along it: a corner that it grazes
         // by very little would be missed from one place and met from the next,
         // and they would flip between two ways past for good)
-        let can_step_to = |s: f64| {
+        let can_step_to = |standing: &[&RobotSeen], s: f64| {
             let way = self.swept(line.beside(walked, side), line.beside(walked, s));
             standing
                 .iter()
                 .all(|r| way.iter().all(|w| !overlap(w, &r.body)))
         };
+        // Everything looked at lies within this of where they are on the line:
+        // this far ahead, and as far to the side as `aside`.
+        let reach = |aside: f64| LOOK_AHEAD.max(step) + aside + room;
+        let here = line.at(walked);
         // back to the line, unless there is a robot both ahead of them and between
         // them and the line
-        if clear(0.0) && (clear(side) || can_step_to(0.0)) {
+        let near = robots.standing(here, reach(side.abs()));
+        if clear(&near, 0.0) && (clear(&near, side) || can_step_to(&near, 0.0)) {
+            return 0.0;
+        }
+        // (`places` stays within `BEYOND`, or twice `reach` for a very wide walk)
+        let standing = robots.standing(here, reach(BEYOND.max(2.0 * self.reach).max(side.abs())));
+        if standing.is_empty() {
             return 0.0;
         }
         let own = line.off_at(walked);
@@ -574,7 +620,7 @@ impl Walk {
         // (the last: for one who has a robot on them already and can only get out)
         for ((least, most), stepped) in [(inside, true), (beyond, true), (beyond, false)] {
             for s in places(side, least, most, first) {
-                if clear(s) && (!stepped || can_step_to(s)) {
+                if clear(&standing, s) && (!stepped || can_step_to(&standing, s)) {
                     return s;
                 }
             }
@@ -583,7 +629,7 @@ impl Walk {
     }
 
     /// One step of a person on the floor.
-    fn advance(&self, p: &mut Person, dt: f64, robots: &[Near], waited: &mut Waited) {
+    fn advance(&self, p: &mut Person, dt: f64, robots: Robots, waited: &mut Waited) {
         let length = p.line.length();
         if p.walked >= length {
             p.stood += dt;
@@ -616,9 +662,8 @@ impl Walk {
         };
         // one a standing robot is on (it drove or turned into them) may have their
         // way past it on its other side: then out, whichever way leads away
-        let on_them = robots
-            .iter()
-            .any(|r| r.map == self.map && !r.moving && overlap(&self.circle(from), &r.body));
+        let body = self.circle(from);
+        let on_them = robots.any(body.bounds(), |r| !r.moving && overlap(&body, &r.body));
         let out: &[(f64, f64)] = if on_them {
             &[(0.0, step), (0.0, -step), (-step, 0.0), (step, 0.0)]
         } else {
@@ -644,21 +689,12 @@ impl Walk {
         }
     }
 
-    /// The bodies of the people of this walk who are on the floor, with their
-    /// numbers.
-    pub(crate) fn bodies(&self) -> impl Iterator<Item = (u64, Body)> + '_ {
-        self.people
-            .iter()
-            .filter(|p| !p.outside)
-            .map(|p| (p.number, self.circle(p.line.beside(p.walked, p.side))))
-    }
-
-    /// Where the people of this walk who are on the floor are, `(x, y, radius)`:
-    /// what a robot sees of them.
-    pub(crate) fn circles(&self) -> impl Iterator<Item = (f64, f64, f64)> + '_ {
+    /// Where the people of this walk who are on the floor are, `(number, x, y,
+    /// radius)`.
+    pub(crate) fn places(&self) -> impl Iterator<Item = (u64, f64, f64, f64)> + '_ {
         self.people.iter().filter(|p| !p.outside).map(|p| {
             let (x, y) = p.line.beside(p.walked, p.side);
-            (x, y, self.radius)
+            (p.number, x, y, self.radius)
         })
     }
 
@@ -708,6 +744,19 @@ pub struct PeopleReport {
 mod tests {
     use super::*;
 
+    /// One step of `person` among `robots`, all on their floor.
+    fn advance(walk: &Walk, person: &mut Person, dt: f64, robots: &[RobotSeen], w: &mut Waited) {
+        let mut grid = Grid::default();
+        for (i, r) in (0..).zip(robots) {
+            grid.insert(i, r.area());
+        }
+        let robots = Robots {
+            list: robots,
+            grid: &grid,
+        };
+        walk.advance(person, dt, robots, w);
+    }
+
     /// A robot drove into a person who was passing it on one side, and another
     /// stands ahead on that side: the clear way is now across the first robot.
     #[test]
@@ -723,7 +772,7 @@ mod tests {
             width: 0.5,
         };
         let mut walk = Walk::new(1, &spec, 0, 0.0).unwrap();
-        let robot = |x: f64, y: f64, radius: f64| Near {
+        let robot = |x: f64, y: f64, radius: f64| RobotSeen {
             map: 0,
             x,
             y,
@@ -745,7 +794,7 @@ mod tests {
         };
         let mut waited = Waited::default();
         for _ in 0..400 {
-            walk.advance(&mut person, 0.05, &robots, &mut waited);
+            advance(&walk, &mut person, 0.05, &robots, &mut waited);
         }
         walk.people.clear();
         assert_eq!(person.walked, person.line.length(), "side {}", person.side);
@@ -784,7 +833,7 @@ mod tests {
                 0.8421441265515967,
             ],
         );
-        let robot = Near {
+        let robot = RobotSeen {
             map: 0,
             x: 34.79125,
             y: 40.0,
@@ -810,7 +859,8 @@ mod tests {
         };
         let mut waited = Waited::default();
         for _ in 0..600 {
-            walk.advance(&mut person, 0.05, std::slice::from_ref(&robot), &mut waited);
+            let robots = std::slice::from_ref(&robot);
+            advance(&walk, &mut person, 0.05, robots, &mut waited);
         }
         assert_eq!(person.walked, person.line.length(), "side {}", person.side);
     }
@@ -839,7 +889,7 @@ mod tests {
             ],
             vec![0.48472018645461945; 3],
         );
-        let robot = |x: f64, y: f64, dx: f64, dy: f64| Near {
+        let robot = |x: f64, y: f64, dx: f64, dy: f64| RobotSeen {
             map: 0,
             x,
             y,
@@ -860,7 +910,7 @@ mod tests {
         };
         let mut waited = Waited::default();
         for _ in 0..600 {
-            walk.advance(&mut person, 0.05, &robots, &mut waited);
+            advance(&walk, &mut person, 0.05, &robots, &mut waited);
         }
         assert_eq!(person.walked, person.line.length(), "side {}", person.side);
     }
@@ -892,7 +942,7 @@ mod tests {
         };
         let mut waited = Waited::default();
         for _ in 0..30 {
-            walk.advance(&mut person, 0.1, &[], &mut waited);
+            advance(&walk, &mut person, 0.1, &[], &mut waited);
         }
         assert_eq!((waited.ticks, waited.longest, person.waiting), (10, 10, 0));
     }

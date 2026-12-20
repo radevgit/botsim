@@ -5,10 +5,10 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use botsim::BuildWorld;
+use botsim::recorder::Recorder;
 use botsim::scenario::Scenario;
 use botsim::summary::{self, Summary};
 use botsim_baseline::baseline_policy::BaselinePolicy;
-use botsim_record::Recorder;
 
 fn scenarios() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/ring")

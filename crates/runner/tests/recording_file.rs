@@ -1,5 +1,6 @@
 //! Writing a run to a file and reading it back.
 
+#[path = "recording/common.rs"]
 mod common;
 
 use std::cell::RefCell;
@@ -7,10 +8,9 @@ use std::fs::File;
 use std::io::BufReader;
 use std::rc::Rc;
 
+use botsim::recorder::{Recorder, snapshot_line};
 use botsim_model::graph::Graph;
-use botsim_record::{
-    FORMAT_VERSION, LayoutLine, ReadError, Reader, Recorder, SnapshotLine, read_recording,
-};
+use botsim_record::{FORMAT_VERSION, LayoutLine, ReadError, Reader, SnapshotLine, read_recording};
 use botsim_sim::observer::{Observer, Snapshot};
 
 /// Sees the same run as the recorder, so the test can compare the two.
@@ -64,7 +64,7 @@ fn a_recorded_run_reads_back_the_same() {
         LayoutLine::from_graph(&common::corridor_graph())
     );
     assert_eq!(rec.layout.version, FORMAT_VERSION);
-    let lines: Vec<SnapshotLine> = expected.iter().map(SnapshotLine::from).collect();
+    let lines: Vec<SnapshotLine> = expected.iter().map(snapshot_line).collect();
     assert_eq!(rec.snapshots, lines);
 
     // the file is JSON Lines: the layout first, then one snapshot per line

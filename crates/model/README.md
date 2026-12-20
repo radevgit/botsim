@@ -19,6 +19,7 @@ depends on no other botsim crate, reads no files and uses no network.
 | `checksum` | a small hash, to tell whether two runs of the same build are in the same state |
 | `job` | a transport job (`Job`): from a pickup node to a drop node |
 | `robot` | who a robot is: its VDA 5050 identity (`RobotId`) and the small number that stands for it (`RobotNo`) |
+| `random` | the random numbers of a run (`Rng`), the same on every platform |
 | `angle` | normalising and subtracting angles |
 | `zones` | the checks and geometry of the zones of a map on plain points, and a zone in plain data (`Area`); the whole zone set is in [botsim-link](../link/README.md) |
 | `collision` | robot bodies placed in the world: overlap and gap |

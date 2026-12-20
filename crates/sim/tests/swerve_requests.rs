@@ -2,6 +2,7 @@
 //! the way round begins and asks for it (`edgeRequest` with its
 //! `intermediatePath`). The answers are written by hand.
 
+use botsim_crowd::WalkSpec;
 use botsim_link::message::{Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::response::{Grant, Response};
 use botsim_link::state::{RequestStatus, State};
@@ -12,7 +13,6 @@ use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::observer::RobotStatus;
 use botsim_sim::obstacle::ObstacleSpec;
-use botsim_sim::people::WalkSpec;
 use botsim_sim::robot::Reception;
 use botsim_sim::world::World;
 use togo::prelude::{Circle, point};

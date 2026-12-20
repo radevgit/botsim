@@ -43,14 +43,14 @@ use crate::disturbances::{DisturbanceError, StopGenerator, StopSpec, check_durat
 use crate::door::{Door, DoorError, DoorSpec, DoorStatus};
 use crate::drive::Phase;
 use crate::drive::{DriveError, Glance, Pose};
-use crate::jobs::Rng;
 use crate::lift::{DoorState, Lift, LiftError, LiftSpec, LiftStatus};
 use crate::observer::{Blocking, Observer, RobotSnapshot, RobotStatus, Snapshot};
 use crate::obstacle::{Obstacle, ObstacleReport, ObstacleSpec, ObstacleStatus};
-use crate::people::{MAX_PER_HOUR, Near, PeopleReport, Waited, Walk, WalkSpec};
 use crate::robot::{Reception, Robot, START_NODE_TOLERANCE, Unread};
+use crate::swerve_requests::Things;
 use crate::waiting::{Place, Wait, WaitTotal};
 use crate::zone_requests::ZoneRequestTiming;
+use botsim_crowd::{Crowd, MAX_PER_HOUR, PeopleReport, RobotSeen, WalkError, WalkSpec};
 use botsim_link::device::{
     DeviceHeader, DoorCommand, DoorNo, DoorPhase, FromDoor, FromLift, LiftCommand, LiftNo, ToDoor,
     ToLift,
@@ -62,6 +62,7 @@ use botsim_model::area::Area;
 use botsim_model::collision::{Body, gap, overlap, place};
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::protocol::PROTOCOL_VERSION;
+use botsim_model::random::Rng;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::RobotSpec;
@@ -262,10 +263,8 @@ pub struct World {
     /// The things on the floors that are not robots ([`World::add_obstacle`]).
     obstacles: Vec<Obstacle>,
     /// The walks of the people ([`World::add_walk`]).
-    walks: Vec<Walk>,
-    /// How long people waited for robots, and what else the two did to each
-    /// other ([`World::people_report`]).
-    people_waited: Waited,
+    crowd: Crowd,
+    /// What people and robots did to each other ([`World::people_report`]).
     people_stops: usize,
     people_stop_ticks: u64,
     contacts_by_robot: usize,
@@ -386,8 +385,7 @@ impl World {
             stops_started: 0,
             safety_stops: 0,
             obstacles: Vec::new(),
-            walks: Vec::new(),
-            people_waited: Waited::default(),
+            crowd: Crowd::default(),
             people_stops: 0,
             people_stop_ticks: 0,
             contacts_by_robot: 0,
@@ -653,21 +651,22 @@ impl World {
         Ok(())
     }
 
-    /// Let people walk a route on a floor (see [`crate::people`]). The first one
+    /// Let people walk a route on a floor (see [`botsim_crowd`]). The first one
     /// arrives after a random gap from now; `seed` fixes the arrival times.
     pub fn add_walk(&mut self, seed: u64, spec: WalkSpec) -> Result<(), WorldError> {
-        if self.walks.iter().any(|w| w.id() == spec.id) {
+        if self.crowd.has_walk(&spec.id) {
             return Err(WorldError::DuplicateWalk(spec.id));
         }
         let Some(map) = self.graph.map_idx(&spec.map) else {
             return Err(WorldError::UnknownMap(spec.map));
         };
         let now = self.tick as f64 * self.dt;
-        let Some(walk) = Walk::new(seed, &spec, map, now) else {
-            return Err(WorldError::BadWalk(spec.id));
-        };
-        self.walks.push(walk);
-        Ok(())
+        self.crowd
+            .add_walk(seed, &spec, map, now)
+            .map_err(|e| match e {
+                WalkError::Bad => WorldError::BadWalk(spec.id),
+                WalkError::Duplicate => WorldError::DuplicateWalk(spec.id),
+            })
     }
 
     /// What the obstacles did; `None` if the world has none.
@@ -681,13 +680,14 @@ impl World {
 
     /// What people and robots did to each other; `None` if the world has no walk.
     pub fn people_report(&self) -> Option<PeopleReport> {
-        (!self.walks.is_empty()).then_some(PeopleReport {
+        let (waited, longest) = self.crowd.waited_ticks();
+        (!self.crowd.is_empty()).then_some(PeopleReport {
             stops: self.people_stops,
             stopped_seconds: self.people_stop_ticks as f64 * self.dt,
             contacts_by_robot: self.contacts_by_robot,
             contacts_by_person: self.contacts_by_person,
-            waited_seconds: self.people_waited.ticks as f64 * self.dt,
-            longest_wait_seconds: self.people_waited.longest as f64 * self.dt,
+            waited_seconds: waited as f64 * self.dt,
+            longest_wait_seconds: longest as f64 * self.dt,
         })
     }
 
@@ -703,7 +703,7 @@ impl World {
     }
 
     /// The robots as people see them: those on a floor.
-    fn near(&self) -> Vec<Near> {
+    fn near(&self) -> Vec<RobotSeen> {
         self.robots
             .iter()
             .enumerate()
@@ -711,7 +711,7 @@ impl World {
             .map(|(i, e)| {
                 let p = e.robot.pose();
                 let moving = self.drives_or_turns(i);
-                Near {
+                RobotSeen {
                     map: p.map,
                     x: p.x,
                     y: p.y,
@@ -727,15 +727,10 @@ impl World {
     /// robots' bodies of this step, with their floors.
     fn update_people_contacts(&mut self, bodies: &[Option<(usize, Body)>]) {
         let mut now = HashSet::new();
-        for (w, walk) in self.walks.iter().enumerate() {
-            for (number, person) in walk.bodies() {
-                for (i, b) in bodies.iter().enumerate() {
-                    let hit = b
-                        .as_ref()
-                        .is_some_and(|(m, own)| *m == walk.map() && overlap(&person, own));
-                    if hit {
-                        now.insert((i, w, number));
-                    }
+        for (i, b) in bodies.iter().enumerate() {
+            if let Some((map, own)) = b {
+                for (w, number) in self.crowd.touching(*map, own) {
+                    now.insert((i, w, number));
                 }
             }
         }
@@ -756,15 +751,10 @@ impl World {
         let Some((map, _)) = body else {
             return false;
         };
-        if self.walks.is_empty() {
+        if self.crowd.is_empty() {
             return false;
         }
-        self.reach(i).is_some_and(|r| {
-            self.walks
-                .iter()
-                .filter(|w| w.map() == *map)
-                .any(|w| w.bodies().any(|(_, person)| overlap(&r, &person)))
-        })
+        self.reach(i).is_some_and(|r| self.crowd.any_in(*map, &r))
     }
 
     /// Where robot `i` looks: its protective field while it drives, the circle its
@@ -947,16 +937,10 @@ impl World {
         }
         self.update_rides();
         self.tick += 1;
-        if !self.walks.is_empty() {
+        if !self.crowd.is_empty() {
             let robots = self.near();
-            for w in &mut self.walks {
-                w.step(
-                    self.tick as f64 * self.dt,
-                    self.dt,
-                    &robots,
-                    &mut self.people_waited,
-                );
-            }
+            self.crowd
+                .step(self.tick as f64 * self.dt, self.dt, &robots);
         }
         self.check_collisions();
         self.check_deadlocks();
@@ -1750,7 +1734,7 @@ impl World {
                 .filter(|o| o.present)
                 .map(|o| o.status.clone())
                 .collect(),
-            people: self.walks.iter().flat_map(Walk::people).collect(),
+            people: self.crowd.people().collect(),
         }
     }
 
@@ -1990,22 +1974,33 @@ impl World {
             // each robot sees what is on its floor: it may stand before something
             // it can go round, to ask (see `crate::swerve_requests`)
             // a robot cannot tell a person from a chair
-            if !self.obstacles.is_empty() || !self.walks.is_empty() {
+            if !self.obstacles.is_empty() || !self.crowd.is_empty() {
                 for e in &mut self.robots {
                     let map = e.robot.pose().map;
-                    let chairs = self
-                        .obstacles
-                        .iter()
-                        .filter(|o| o.present && o.status.map == map)
-                        .map(object_of);
-                    let people = self
-                        .walks
-                        .iter()
-                        .filter(|w| w.map() == map)
-                        .flat_map(|w| w.circles())
-                        .map(|(x, y, radius)| Object { x, y, radius });
-                    let objects: Vec<Object> = chairs.chain(people).collect();
-                    e.robot.see(&objects, self.dt);
+                    let chairs = || {
+                        self.obstacles
+                            .iter()
+                            .filter(move |o| o.present && o.status.map == map)
+                            .map(object_of)
+                    };
+                    // of the people, those near enough to be seen
+                    let around = |x: f64, y: f64, reach: f64| -> Vec<Object> {
+                        let people = self
+                            .crowd
+                            .around(map, x, y, reach)
+                            .into_iter()
+                            .map(|(x, y, radius)| Object { x, y, radius });
+                        chairs().chain(people).collect()
+                    };
+                    let there = |o: Object| {
+                        chairs().any(|c| c == o) || self.crowd.is_at(map, o.x, o.y, o.radius)
+                    };
+                    let things = Things {
+                        around: &around,
+                        there: &there,
+                        largest: self.crowd.largest_radius(map),
+                    };
+                    e.robot.see(&things, self.dt);
                 }
             }
             let mut for_obstacle = vec![false; self.robots.len()];

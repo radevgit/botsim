@@ -56,11 +56,12 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use botsim::recorder::Recorder;
 use botsim::scenario::{FleetController, Policy, Scenario};
 use botsim::summary::{self, InputRecording};
 use botsim::traffic_setup;
 use botsim::{BuildWorld, Built};
-use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot, Recorder};
+use botsim_record::{AreaRecord, GeometryFile, LayoutLine, LayoutRobot};
 use botsim_replay::{Compare, Outcome, Rules, VERSION};
 use botsim_server::policy::TrafficPolicy;
 use serde::Serialize;

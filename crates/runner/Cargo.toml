@@ -11,6 +11,7 @@ repository.workspace = true
 botsim-baseline = { path = "../baseline" }
 botsim-dispatcher = { path = "../dispatcher" }
 botsim-link = { path = "../link" }
+botsim-crowd = { path = "../crowd" }
 botsim-model = { path = "../model" }
 # (the run of a scenario with [mqtt])
 botsim-mqtt = { path = "../mqtt" }

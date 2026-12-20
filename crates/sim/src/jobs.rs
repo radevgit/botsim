@@ -5,7 +5,7 @@
 //!
 //! Random numbers come from our own small generator (SplitMix64), not a crate,
 //! so a seed gives the same jobs on every platform and in every future version.
-//! Each purpose gets its own stream ([`Rng::stream`]); adding a new random
+//! Each purpose gets its own stream ([`botsim_model::random`]); adding a new random
 //! feature later never changes the jobs of an existing seed.
 //!
 //! Jobs are created like events of a Poisson process, approximated per step:
@@ -18,48 +18,8 @@ use std::num::NonZeroU64;
 
 use botsim_model::graph::NodeIdx;
 use botsim_model::job::Job;
+use botsim_model::random::Rng;
 use botsim_model::time::Millis;
-
-/// SplitMix64: tiny, fast, good enough for scenario randomness.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rng(u64);
-
-impl Rng {
-    pub fn new(seed: u64) -> Rng {
-        Rng(seed)
-    }
-
-    /// An independent stream for one purpose (e.g. "jobs", "disturbances"):
-    /// the same seed and name always give the same stream.
-    pub fn stream(seed: u64, purpose: &str) -> Rng {
-        // FNV-1a hash of the name, mixed into the seed
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in purpose.bytes() {
-            h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
-        }
-        let mut r = Rng(seed ^ h);
-        r.next_u64(); // spread the mix
-        r
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn next_f64(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
-    }
-
-    /// Uniform in 0..n (`n` > 0).
-    pub fn below(&mut self, n: usize) -> usize {
-        ((u128::from(self.next_u64()) * n as u128) >> 64) as usize
-    }
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobError {

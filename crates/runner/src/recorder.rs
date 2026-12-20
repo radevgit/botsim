@@ -1,4 +1,4 @@
-//! The observer adapter that writes a recording.
+//! The observer adapter that writes a recording (the format is `botsim_record`'s).
 
 use std::cell::RefCell;
 use std::fmt;
@@ -6,14 +6,138 @@ use std::io::{self, BufWriter, Write};
 use std::rc::Rc;
 
 use botsim_model::graph::Graph;
-use botsim_sim::observer::{Observer, Snapshot};
+use botsim_model::spec::Shape;
+use botsim_model::waiting::WaitReason;
+use botsim_record::{
+    AreaRecord, CallRecord, DoorRecord, DoorStateRecord, GeometryFile, LayoutLine, LayoutRobot,
+    LiftRecord, ObstacleLine, PeopleLine, PersonRecord, ReservationRecord, RobotRecord,
+    RouteRecord, ShapeRecord, SnapshotLine, StatusRecord, WaitReasonRecord, WaitRecord,
+};
+use botsim_sim::lift::DoorState;
+use botsim_sim::observer::{Observer, RobotSnapshot, RobotStatus, Snapshot};
 use botsim_sim::obstacle::ObstacleStatus;
 use serde::Serialize;
 
-use crate::{
-    AreaRecord, GeometryFile, LayoutLine, LayoutRobot, ObstacleLine, PeopleLine, PersonRecord,
-    SnapshotLine,
-};
+/// The line of a recording for one snapshot of the world.
+pub fn snapshot_line(s: &Snapshot) -> SnapshotLine {
+    SnapshotLine {
+        tick: s.tick,
+        time: s.time,
+        robots: s.robots.iter().map(robot_record).collect(),
+        reservations: s
+            .reservations
+            .iter()
+            .map(|r| ReservationRecord {
+                robot: r.robot,
+                nodes: r.nodes.clone(),
+                edges: r.edges.clone(),
+            })
+            .collect(),
+        blocking: s.blocking.iter().map(|b| [b.waiter, b.blocker]).collect(),
+        overlapping: s.overlapping.iter().map(|&(a, b)| [a, b]).collect(),
+        deadlocks: s.deadlocks.clone(),
+        lifts: s
+            .lifts
+            .iter()
+            .map(|l| LiftRecord {
+                id: l.id.clone(),
+                floor: l.floor,
+                position: l.position,
+                door: door_state(l.door),
+                moving_to: l.moving_to,
+                queue: l
+                    .queue
+                    .iter()
+                    .map(|c| CallRecord {
+                        floor: c.floor,
+                        door: c.door,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        doors: s
+            .doors
+            .iter()
+            .map(|d| DoorRecord {
+                id: d.id.clone(),
+                state: door_state(d.state),
+                wanted_open: d.wanted_open,
+                edges: d.edges.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn robot_record(r: &RobotSnapshot) -> RobotRecord {
+    RobotRecord {
+        id: format!("{}/{}", r.id.manufacturer, r.id.serial_number),
+        map: r.pose.map,
+        x: r.pose.x,
+        y: r.pose.y,
+        heading: r.pose.heading,
+        shape: match r.shape {
+            Shape::Rect {
+                cx,
+                cy,
+                half_length,
+                half_width,
+            } => ShapeRecord::Rect([cx, cy, half_length, half_width]),
+            Shape::Circle { cx, cy, radius } => ShapeRecord::Circle([cx, cy, radius]),
+        },
+        status: status_record(r.status, r.charging),
+        speed: r.speed,
+        order: r.order_id.clone(),
+        last_node: r.last_node,
+        released: RouteRecord {
+            nodes: r.released_nodes.clone(),
+            edges: r.released_edges.clone(),
+        },
+        planned: RouteRecord {
+            nodes: r.planned_nodes.clone(),
+            edges: r.planned_edges.clone(),
+        },
+        charge: r.charge,
+        charging: r.charging,
+        waiting: r.waiting.map(|w| WaitRecord {
+            waiting_for: w.blocker,
+            reason: match w.reason {
+                WaitReason::Release => WaitReasonRecord::Release,
+                WaitReason::Zone => WaitReasonRecord::Zone,
+                WaitReason::Lift => WaitReasonRecord::Lift,
+                WaitReason::Door => WaitReasonRecord::Door,
+                WaitReason::SafetyStop => WaitReasonRecord::SafetyStop,
+            },
+        }),
+    }
+}
+
+/// The status a snapshot writes for a robot: `Charging` for an idle robot that is charging
+/// (the simulator's status stays `Idle`), otherwise the status as it is.
+fn status_record(status: RobotStatus, charging: bool) -> StatusRecord {
+    match status {
+        RobotStatus::Idle if charging => StatusRecord::Charging,
+        RobotStatus::Idle => StatusRecord::Idle,
+        RobotStatus::Driving => StatusRecord::Driving,
+        RobotStatus::Turning => StatusRecord::Turning,
+        RobotStatus::Acting => StatusRecord::Acting,
+        RobotStatus::WaitingForRelease => StatusRecord::WaitingForRelease,
+        RobotStatus::WaitingForZone => StatusRecord::WaitingForZone,
+        RobotStatus::WaitingForLift => StatusRecord::WaitingForLift,
+        RobotStatus::RidingLift => StatusRecord::RidingLift,
+        RobotStatus::Held => StatusRecord::Held,
+        RobotStatus::Obstructed => StatusRecord::Obstructed,
+        RobotStatus::Broken => StatusRecord::Broken,
+    }
+}
+
+fn door_state(s: DoorState) -> DoorStateRecord {
+    match s {
+        DoorState::Closed => DoorStateRecord::Closed,
+        DoorState::Opening => DoorStateRecord::Opening,
+        DoorState::Open => DoorStateRecord::Open,
+        DoorState::Closing => DoorStateRecord::Closing,
+    }
+}
 
 struct Shared<W: Write> {
     out: BufWriter<W>,
@@ -193,6 +317,6 @@ impl<W: Write> Observer for Recorder<W> {
             });
             self.people = !snapshot.people.is_empty();
         }
-        shared.write_line(&SnapshotLine::from(snapshot));
+        shared.write_line(&snapshot_line(snapshot));
     }
 }

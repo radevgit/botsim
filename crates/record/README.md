@@ -2,7 +2,8 @@
 
 The recording of a run: a JSON Lines file that the [viewer](../viewer/README.md)
 and the [PNG exporter](../export/README.md) replay. This crate has the line
-types, the writer and the reader.
+types and the reader; the writer is in the [`botsim` command](../runner/README.md)'s
+crate.
 
 ```sh
 cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.toml
@@ -12,7 +13,7 @@ cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.tom
 
 | | |
 |---|---|
-| Write | `Recorder::new(output)` gives the recorder and a handle; attach it with `World::set_observer_at(Box::new(recorder), interval_seconds)`; call `handle.finish()` after the run to flush and to get write errors |
+| Write | `botsim::recorder::Recorder::new(output)` gives the recorder and a handle; attach it with `World::set_observer_at(Box::new(recorder), interval_seconds)`; call `handle.finish()` after the run to flush and to get write errors |
 | Read | `read_recording` (whole file), `Reader` (snapshot by snapshot), `read_recording_partial` (accepts a last line cut off by a stopped run) |
 
 ## Format (version 1)

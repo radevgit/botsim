@@ -169,7 +169,7 @@
 //! left or right and now and then crossing it, stand at its end and are gone. They
 //! give way to robots and step around a standing one, and with `safety_stop` a
 //! robot's protective field stops for them and a robot goes round one who stays on
-//! its line, as round any thing (`botsim_sim::people`).
+//! its line, as round any thing (`botsim_crowd`).
 //!
 //! With `[jobs]` a controller runs; the `botsim` command gives it the rules of
 //! `policy` ([`Policy`]). The seed (above) fixes the random jobs, so a run is
@@ -771,7 +771,7 @@ pub struct ObstacleConfig {
     pub until: Option<f64>,
 }
 
-/// A `[[walk]]` section: a route people walk on a floor (see `botsim_sim::people`).
+/// A `[[walk]]` section: a route people walk on a floor (see `botsim_crowd`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WalkConfig {

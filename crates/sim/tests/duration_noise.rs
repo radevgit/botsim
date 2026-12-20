@@ -1,10 +1,10 @@
 use botsim_link::order::Blocking;
 use botsim_model::graph::Graph;
+use botsim_model::random::Rng;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::{ActionSpec, ActionTimes};
 use botsim_sim::disturbances::DisturbanceError;
-use botsim_sim::jobs::Rng;
 use botsim_sim::robot::Reception::Accepted;
 use botsim_sim::world::{World, WorldError};
 use vda5050::factsheet::Factsheet;

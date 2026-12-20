@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+botsim-crowd = { path = "../crowd" }
 botsim-link = { path = "../link" }
 botsim-model = { path = "../model" }
 aabb = "0.8.0"

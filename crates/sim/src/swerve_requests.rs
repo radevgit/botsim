@@ -128,10 +128,11 @@ impl SwerveRequester {
         &mut self,
         driver: &mut Driver,
         spec: &RobotSpec,
-        objects: &[Object],
+        things: &Things,
         now: Millis,
         dt: f64,
     ) {
+        let there = things.there;
         let order_id = driver.order().map(|(id, _)| OrderId::new(id));
         let speed = self.speed(spec);
         self.stood = if driver.stands_at_stop() {
@@ -142,7 +143,7 @@ impl SwerveRequester {
         // (half a step less: the times are sums of steps)
         let waited_enough = self.stood >= WAIT_BEFORE_ROUND - dt / 2.0;
         // a thing that is gone, or has moved, is another thing from now on
-        self.no_way.retain(|seen| objects.contains(&seen.object));
+        self.no_way.retain(|seen| there(seen.object));
         if let Some(open) = &mut self.open {
             // once off the line it finishes the way, whatever happens
             if let Some((sequence_id, back)) = open.round {
@@ -153,9 +154,7 @@ impl SwerveRequester {
                 }
                 return;
             }
-            let over = driver.is_canceled()
-                || open.order_id != order_id
-                || !objects.contains(&open.object);
+            let over = driver.is_canceled() || open.order_id != order_id || !there(open.object);
             if over {
                 self.open = None;
                 driver.set_stop_at(None);
@@ -174,7 +173,7 @@ impl SwerveRequester {
         if let Some(wait) = &self.awaiting {
             let way = driver
                 .way_ahead()
-                .filter(|_| wait.seen.order_id == order_id && objects.contains(&wait.seen.object));
+                .filter(|_| wait.seen.order_id == order_id && there(wait.seen.object));
             if way.as_ref().and_then(last_released) == Some(wait.seen.last) {
                 return;
             }
@@ -183,9 +182,6 @@ impl SwerveRequester {
             self.awaiting = None;
             driver.set_stop_at(None);
         }
-        if objects.is_empty() {
-            return;
-        }
         let Some(mut way) = driver.way_ahead() else {
             return;
         };
@@ -193,7 +189,11 @@ impl SwerveRequester {
         if let Some(stop) = waited.and_then(|stop| along_the_way(&way, stop)) {
             way.can_stop = way.can_stop.min(stop);
         }
-        let Some(object) = nearest_ahead(&way, spec, objects) else {
+        let Some(((x, y), reach)) = sight(&way, spec, things.largest) else {
+            return;
+        };
+        let objects = (things.around)(x, y, reach);
+        let Some(object) = nearest_ahead(&way, spec, &objects) else {
             return;
         };
         let Some(last) = last_released(&way) else {
@@ -452,9 +452,9 @@ fn stop_for_more(
     stop.filter(|_| found.leaves_at >= node - 1e-9)
 }
 
-/// The nearest thing on the line that the robot sees ahead of it.
-fn nearest_ahead(way: &WayAhead, spec: &RobotSpec, objects: &[Object]) -> Option<Object> {
-    let (front, half_width) = match spec.shape {
+/// How far the body reaches ahead of the kinematic center, and half its width.
+fn front_and_half_width(spec: &RobotSpec) -> (f64, f64) {
+    match spec.shape {
         Shape::Rect {
             cx,
             half_length,
@@ -462,7 +462,38 @@ fn nearest_ahead(way: &WayAhead, spec: &RobotSpec, objects: &[Object]) -> Option
             ..
         } => (cx + half_length, half_width),
         Shape::Circle { cx, radius, .. } => (cx + radius, radius),
-    };
+    }
+}
+
+/// Where [`nearest_ahead`] can see a thing of at most `largest` radius: within
+/// the returned distance of the returned point.
+fn sight(way: &WayAhead, spec: &RobotSpec, largest: f64) -> Option<((f64, f64), f64)> {
+    let (front, half_width) = front_and_half_width(spec);
+    // the point of the straight line the thing is measured on, at the robot: on a
+    // curve the robot itself is not on that line
+    let line = &way.pieces.first()?.path;
+    let &(x0, y0) = line.points().first()?;
+    let (sin, cos) = line.end_directions().0.sin_cos();
+    // ahead and aside of that point added, as more than the distance
+    let ahead = front.abs() + LOOK_AHEAD + largest;
+    let aside = largest + half_width + LATERAL_MARGIN;
+    Some(((x0 + cos * way.at, y0 + sin * way.at), ahead + aside))
+}
+
+/// The things on a robot's floor that are not robots, as it asks for them.
+pub struct Things<'a> {
+    /// `(x, y, reach)`: at least all things within `reach` metres of the point.
+    pub around: &'a dyn Fn(f64, f64, f64) -> Vec<Object>,
+    /// Is a thing, seen before, still on the floor?
+    pub there: &'a dyn Fn(Object) -> bool,
+    /// No thing has a larger radius than this among those that `around` leaves
+    /// out when they are far.
+    pub largest: f64,
+}
+
+/// The nearest thing on the line that the robot sees ahead of it.
+fn nearest_ahead(way: &WayAhead, spec: &RobotSpec, objects: &[Object]) -> Option<Object> {
+    let (front, half_width) = front_and_half_width(spec);
     let length: f64 = way.pieces.iter().map(|p| p.path.length()).sum();
     objects
         .iter()

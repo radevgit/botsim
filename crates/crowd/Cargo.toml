@@ -1,0 +1,12 @@
+[package]
+name = "botsim-crowd"
+description = "People who walk set routes among the robots of a botsim run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+botsim-model = { path = "../model" }
+togo = "0.8.0"

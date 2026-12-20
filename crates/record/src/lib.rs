@@ -4,8 +4,9 @@
 //! who are there ([`PeopleLine`]).
 //!
 //! The line types here are plain serde data, separate from the types of
-//! `botsim-sim` (the simulator knows no file format). Maps, nodes and edges are numbered
-//! by their position in the lists, as in the observer port.
+//! `botsim-sim` (the simulator knows no file format): this crate does not depend on
+//! it, and the writer is in the `botsim` command's crate (`botsim::recorder`). Maps,
+//! nodes and edges are numbered by their position in the lists, as in the observer port.
 
 mod geometry;
 mod layout;
@@ -13,7 +14,6 @@ mod obstacle;
 mod people;
 mod reader;
 mod snapshot;
-mod writer;
 
 pub use geometry::{
     DEFAULT_LABEL_SIZE, GEOMETRY_VERSION, GeometryError, GeometryFile, GeometryKind, GeometryShape,
@@ -30,7 +30,6 @@ pub use snapshot::{
     CallRecord, DoorRecord, DoorStateRecord, LiftRecord, ReservationRecord, RobotRecord,
     RouteRecord, ShapeRecord, SnapshotLine, StatusRecord, WaitReasonRecord, WaitRecord,
 };
-pub use writer::{RecordHandle, Recorder};
 
 /// The version written in the layout line. Raise it when the format changes in a
 /// way an old reader cannot handle.

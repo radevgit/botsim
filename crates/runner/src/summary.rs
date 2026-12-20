@@ -117,7 +117,7 @@ pub struct ObstacleSummary {
     pub contacts: usize,
 }
 
-/// The people of the run (see `botsim_sim::people`).
+/// The people of the run (see `botsim_crowd`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PeopleSummary {
     /// Times a robot was stopped by a person.

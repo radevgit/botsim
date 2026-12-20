@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use botsim_model::graph::{Graph, NodeIdx};
+use botsim_model::random::Rng;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_scenario::{
@@ -16,7 +17,7 @@ use botsim_sim::actions::{ActionTimes, ShelfLift};
 use botsim_sim::battery::Battery;
 use botsim_sim::disturbances::Disturbances;
 use botsim_sim::door::DoorSpec;
-use botsim_sim::jobs::{JobError, JobGenerator, JobKind, KindRoute, Rng};
+use botsim_sim::jobs::{JobError, JobGenerator, JobKind, KindRoute};
 use botsim_sim::lift::{LiftSpec, LiftStop};
 use botsim_sim::world::World;
 use botsim_sim::zone_requests::ZoneRequestTiming;
@@ -507,7 +508,7 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
         world
             .add_walk(
                 scenario.run.seed,
-                botsim_sim::people::WalkSpec {
+                botsim_crowd::WalkSpec {
                     id: w.id.clone(),
                     map: w.map.clone(),
                     points: w.points.clone(),
