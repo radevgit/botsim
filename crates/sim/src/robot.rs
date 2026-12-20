@@ -110,6 +110,8 @@ pub struct Robot {
     spec: RobotSpec,
     times: ActionTimes,
     driver: Driver,
+    /// The current order picks or drops something (see [`Robot::has_job`]).
+    job: bool,
     errors: Vec<RobotError>,
     /// All instant actions received, with their status (kept, as the standard says).
     instant: Vec<ActionState>,
@@ -179,6 +181,7 @@ impl Robot {
             spec,
             times,
             driver,
+            job: false,
             errors: Vec::new(),
             broken: false,
             instant: Vec::new(),
@@ -862,8 +865,29 @@ impl Robot {
         self.reject(e)
     }
 
+    /// Is the current order (or the last one, once done) a job: does it pick or
+    /// drop something, at any of its nodes? A trip to park or charge does not.
+    pub fn has_job(&self) -> bool {
+        self.job
+    }
+
     /// Receive an order or order update.
     pub fn take_order(&mut self, graph: &Graph, order: &Order) -> Reception {
+        let previous = self.driver.order().map(|(id, _)| id.to_string());
+        let reception = self.receive_order(graph, order);
+        if reception == Reception::Accepted {
+            let works = order
+                .actions()
+                .iter()
+                .any(|a| matches!(a.action.kind.as_str(), "pick" | "drop"));
+            // an update may no longer list a pick or drop that is behind the robot
+            let same = previous.as_deref() == Some(order.order_id().as_str());
+            self.job = works || (same && self.job);
+        }
+        reception
+    }
+
+    fn receive_order(&mut self, graph: &Graph, order: &Order) -> Reception {
         let (order_id, update_id) = (order.order_id().as_str(), order.update_id());
         if self.broken {
             return self.reject_order(

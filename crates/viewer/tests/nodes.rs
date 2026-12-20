@@ -133,6 +133,7 @@ fn robot(id: &str, released: Vec<usize>, planned: Vec<usize>) -> RobotRecord {
         status: StatusRecord::Driving,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord {
             nodes: released,

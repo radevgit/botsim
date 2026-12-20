@@ -67,11 +67,11 @@ fn the_wait_arrows_key_is_read_and_on_by_default() {
 fn the_file_is_the_recording_name_with_movie_toml() {
     let movie = |p: &str| movie_file::movie_file_of(Path::new(p));
     assert_eq!(
-        movie("data/run.jsonl"),
+        movie("data/run.botrec"),
         PathBuf::from("data/run.movie.toml")
     );
-    assert_eq!(movie("a.b.jsonl"), PathBuf::from("a.b.movie.toml"));
-    // a name without .jsonl gets the ending added
+    assert_eq!(movie("a.b.botrec"), PathBuf::from("a.b.movie.toml"));
+    // a name without .botrec gets the ending added
     assert_eq!(movie("run"), PathBuf::from("run.movie.toml"));
 }
 
@@ -141,12 +141,12 @@ fn a_missing_file_is_off_and_an_unreadable_one_is_an_error() {
     fs::create_dir_all(&dir).unwrap();
 
     // no file beside the recording: the defaults
-    let recording = dir.join("none.jsonl");
+    let recording = dir.join("none.botrec");
     assert_eq!(movie_file::read(&recording), Ok(MovieSettings::default()));
 
     // a file that exists and can be read
     fs::write(dir.join("on.movie.toml"), "held_road = true\n").unwrap();
-    let recording = dir.join("on.jsonl");
+    let recording = dir.join("on.botrec");
     assert_eq!(
         movie_file::read(&recording),
         Ok(MovieSettings {
@@ -157,12 +157,12 @@ fn a_missing_file_is_off_and_an_unreadable_one_is_an_error() {
 
     // a movie file that is a folder cannot be read: an error, not the defaults
     fs::create_dir_all(dir.join("folder.movie.toml")).unwrap();
-    let error = movie_file::read(&dir.join("folder.jsonl")).unwrap_err();
+    let error = movie_file::read(&dir.join("folder.botrec")).unwrap_err();
     assert!(error.starts_with("cannot read "), "{error}");
 
     // a file with a bad key names the file
     fs::write(dir.join("bad.movie.toml"), "held_road = 3\n").unwrap();
-    let error = movie_file::read(&dir.join("bad.jsonl")).unwrap_err();
+    let error = movie_file::read(&dir.join("bad.botrec")).unwrap_err();
     assert!(error.contains("bad.movie.toml"), "{error}");
     assert!(error.contains("held_road must be true or false"), "{error}");
 }

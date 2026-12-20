@@ -15,11 +15,6 @@ pub struct Figures {
     pub median_charge: Option<f64>,
 }
 
-/// Whether an order is a job: not empty, and not a charge (`charge…`).
-pub fn is_job(order: &str) -> bool {
-    !order.is_empty() && !order.starts_with("charge")
-}
-
 /// The order without the `-r` that each new order for the same job gets at its end (a
 /// new route, a step aside).
 fn job_of(order: &str) -> &str {
@@ -27,22 +22,22 @@ fn job_of(order: &str) -> &str {
 }
 
 /// For each snapshot, the jobs done up to and including it. A job is done when a robot's
-/// order changes away from it (to another job, to a charge, or to nothing); a new order
-/// for the same job (`job-5`, then `job-5-r`) is no change. The first snapshot has no
-/// earlier order, so it counts nothing. One entry per snapshot, in order.
+/// order changes away from one that is a job (see [`RobotRecord::job`]); a new order for
+/// the same job (`job-5`, then `job-5-r`) is no change. The first snapshot has no earlier
+/// order, so it counts nothing. One entry per snapshot, in order.
 pub fn jobs_done_by_snapshot(snapshots: &[SnapshotLine]) -> Vec<usize> {
-    let mut last: HashMap<&str, &str> = HashMap::new();
+    let mut last: HashMap<&str, (bool, &str)> = HashMap::new();
     let mut done = 0;
     let mut out = Vec::with_capacity(snapshots.len());
     for s in snapshots {
         for r in &s.robots {
             if last
                 .get(r.id.as_str())
-                .is_some_and(|&previous| is_job(previous) && job_of(previous) != job_of(&r.order))
+                .is_some_and(|&(job, order)| job && job_of(order) != job_of(&r.order))
             {
                 done += 1;
             }
-            last.insert(r.id.as_str(), r.order.as_str());
+            last.insert(r.id.as_str(), (r.job, r.order.as_str()));
         }
         out.push(done);
     }
@@ -51,7 +46,7 @@ pub fn jobs_done_by_snapshot(snapshots: &[SnapshotLine]) -> Vec<usize> {
 
 /// The robots that have a job now.
 pub fn jobs_in_progress(robots: &[RobotRecord]) -> usize {
-    robots.iter().filter(|r| is_job(&r.order)).count()
+    robots.iter().filter(|r| r.job).count()
 }
 
 /// The median of the charges of the robots that report one, in percent: the middle one,

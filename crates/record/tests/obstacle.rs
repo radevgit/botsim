@@ -1,15 +1,9 @@
 //! Obstacle lines of a recording: read into [`botsim_record::Recording::obstacles`], and
 //! no snapshot of their own.
 
-use std::io::Cursor;
-
 use botsim_record::{
-    LayoutLine, ObstacleLine, SnapshotLine, read_recording, read_recording_partial,
+    LayoutLine, ObstacleLine, SnapshotLine, Writer, read_recording, read_recording_partial,
 };
-
-fn json<T: serde::Serialize>(line: &T) -> String {
-    serde_json::to_string(line).unwrap()
-}
 
 fn snapshot(time: f64) -> SnapshotLine {
     SnapshotLine {
@@ -49,18 +43,16 @@ fn obstacle_lines_say_when_an_obstacle_was_there() {
         areas: Vec::new(),
         start_unix_ms: None,
     };
-    let text = [
-        json(&layout),
-        json(&snapshot(0.0)),
-        json(&obstacle("a", 1.0, true)),
-        json(&obstacle("b", 1.0, true)),
-        json(&snapshot(1.0)),
-        json(&obstacle("a", 2.0, false)),
-        json(&snapshot(2.0)),
-    ]
-    .join("\n");
-    let whole = read_recording(Cursor::new(&text)).unwrap();
-    let (partial, cut) = read_recording_partial(Cursor::new(&text)).unwrap();
+    let mut writer = Writer::new(Vec::new(), &layout).unwrap();
+    writer.snapshot(snapshot(0.0)).unwrap();
+    writer.obstacle(&obstacle("a", 1.0, true)).unwrap();
+    writer.obstacle(&obstacle("b", 1.0, true)).unwrap();
+    writer.snapshot(snapshot(1.0)).unwrap();
+    writer.obstacle(&obstacle("a", 2.0, false)).unwrap();
+    writer.snapshot(snapshot(2.0)).unwrap();
+    let bytes = writer.into_inner().unwrap();
+    let whole = read_recording(bytes.as_slice()).unwrap();
+    let (partial, cut) = read_recording_partial(bytes.as_slice()).unwrap();
     assert!(!cut);
     assert_eq!(whole, partial);
     assert_eq!(whole.snapshots.len(), 3);

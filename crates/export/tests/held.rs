@@ -77,6 +77,7 @@ fn robot(id: &str) -> RobotRecord {
         status: StatusRecord::Idle,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),

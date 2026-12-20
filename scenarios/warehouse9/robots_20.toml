@@ -5,7 +5,7 @@
 # charger figures, and the disturbances.
 #
 #   botsim robots_20.toml
-#   botsim --record warehouse9.jsonl --record-interval 10 --geometry warehouse9.geometry.json robots_20.toml
+#   botsim --record warehouse9.botrec --record-interval 10 --geometry warehouse9.geometry.json robots_20.toml
 version = 1
 
 [run]

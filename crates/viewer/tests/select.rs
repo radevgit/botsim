@@ -23,6 +23,7 @@ fn robot(x: f64, y: f64, heading: f64) -> RobotRecord {
         status: StatusRecord::Idle,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),

@@ -1671,6 +1671,7 @@ impl World {
                         .as_ref()
                         .map(ToString::to_string)
                         .unwrap_or_default(),
+                    job: e.robot.has_job(),
                     // (a robot that reports no last node counts as at the node
                     // with the empty id, if a layout has one)
                     last_node: state

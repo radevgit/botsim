@@ -106,6 +106,8 @@ pub struct RobotSnapshot {
     pub speed: f64,
     /// Empty if the robot never had an order.
     pub order_id: String,
+    /// The order picks or drops something (see `Robot::has_job`).
+    pub job: bool,
     /// The last node reached, or the node the robot stands on.
     pub last_node: Option<NodeIdx>,
     /// Still ahead and released (the robot may drive them).

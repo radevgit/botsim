@@ -14,6 +14,7 @@ fn robot(id: &str, map: usize, x: f64, y: f64, heading: f64, status: StatusRecor
         status,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),

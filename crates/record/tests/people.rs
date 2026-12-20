@@ -1,16 +1,10 @@
 //! People lines of a recording: read into [`botsim_record::Recording::people`], and no
 //! snapshot of their own.
 
-use std::io::Cursor;
-
 use botsim_record::{
-    LayoutLine, PeopleLine, PersonRecord, SnapshotLine, people_at, read_recording,
+    LayoutLine, PeopleLine, PersonRecord, SnapshotLine, Writer, people_at, read_recording,
     read_recording_partial,
 };
-
-fn json<T: serde::Serialize>(line: &T) -> String {
-    serde_json::to_string(line).unwrap()
-}
 
 fn layout() -> LayoutLine {
     LayoutLine {
@@ -55,22 +49,22 @@ fn people(time: f64, people: Vec<PersonRecord>) -> PeopleLine {
 
 #[test]
 fn people_lines_are_read_beside_the_snapshots() {
-    let text = [
-        json(&layout()),
-        json(&people(1.0, vec![person("a-1", 1.0)])),
-        json(&snapshot(1.0)),
-        json(&people(2.0, vec![])),
-        json(&snapshot(2.0)),
-    ]
-    .join("\n");
-    let whole = read_recording(Cursor::new(&text)).unwrap();
+    let mut writer = Writer::new(Vec::new(), &layout()).unwrap();
+    writer
+        .people(&people(1.0, vec![person("a-1", 1.0)]))
+        .unwrap();
+    writer.snapshot(snapshot(1.0)).unwrap();
+    writer.people(&people(2.0, vec![])).unwrap();
+    writer.snapshot(snapshot(2.0)).unwrap();
+    let bytes = writer.into_inner().unwrap();
+    let whole = read_recording(bytes.as_slice()).unwrap();
     assert_eq!(whole.snapshots.len(), 2);
     assert!(whole.obstacles.is_empty());
     assert_eq!(
         *whole.people,
         vec![people(1.0, vec![person("a-1", 1.0)]), people(2.0, vec![])]
     );
-    let (partial, cut) = read_recording_partial(Cursor::new(&text)).unwrap();
+    let (partial, cut) = read_recording_partial(bytes.as_slice()).unwrap();
     assert!(!cut);
     assert_eq!(partial, whole);
 }

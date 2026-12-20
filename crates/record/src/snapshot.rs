@@ -1,4 +1,4 @@
-//! Lines 2 and following of a recording: one snapshot per line.
+//! The snapshots of a recording: the world after a step.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,9 @@ pub struct RobotRecord {
     pub speed: f64,
     /// Empty if the robot never had an order.
     pub order: String,
+    /// The order is a job: it picks or drops something. A parking trip that has
+    /// taken a job on the way is one; a pure parking or charging trip is not.
+    pub job: bool,
     pub last_node: Option<usize>,
     pub released: RouteRecord,
     pub planned: RouteRecord,
@@ -82,8 +85,7 @@ pub enum ShapeRecord {
 
 /// Same variants as `botsim_sim::observer::RobotStatus`, and `Charging`: an idle robot that
 /// is charging (V4). A snapshot writes `Charging` instead of `Idle` for such a robot, when
-/// its `charging` flag is set (the flag is written as before). Recordings of format 1
-/// without `Charging` still load.
+/// its `charging` flag is set (the flag is written too).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StatusRecord {
     Idle,

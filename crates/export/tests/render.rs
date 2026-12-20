@@ -73,6 +73,7 @@ fn robot(map: usize, x: f64, y: f64, heading: f64, status: StatusRecord) -> Robo
         status,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),

@@ -686,6 +686,7 @@ mod tests {
             status,
             speed: 1.0,
             order: String::new(),
+            job: false,
             last_node: Some(0),
             released: RouteRecord::default(),
             planned: RouteRecord {

@@ -11,12 +11,11 @@ use botsim_model::waiting::WaitReason;
 use botsim_record::{
     AreaRecord, CallRecord, DoorRecord, DoorStateRecord, GeometryFile, LayoutLine, LayoutRobot,
     LiftRecord, ObstacleLine, PeopleLine, PersonRecord, ReservationRecord, RobotRecord,
-    RouteRecord, ShapeRecord, SnapshotLine, StatusRecord, WaitReasonRecord, WaitRecord,
+    RouteRecord, ShapeRecord, SnapshotLine, StatusRecord, WaitReasonRecord, WaitRecord, Writer,
 };
 use botsim_sim::lift::DoorState;
 use botsim_sim::observer::{Observer, RobotSnapshot, RobotStatus, Snapshot};
 use botsim_sim::obstacle::ObstacleStatus;
-use serde::Serialize;
 
 /// The line of a recording for one snapshot of the world.
 pub fn snapshot_line(s: &Snapshot) -> SnapshotLine {
@@ -87,6 +86,7 @@ fn robot_record(r: &RobotSnapshot) -> RobotRecord {
         status: status_record(r.status, r.charging),
         speed: r.speed,
         order: r.order_id.clone(),
+        job: r.job,
         last_node: r.last_node,
         released: RouteRecord {
             nodes: r.released_nodes.clone(),
@@ -140,7 +140,9 @@ fn door_state(s: DoorState) -> DoorStateRecord {
 }
 
 struct Shared<W: Write> {
-    out: BufWriter<W>,
+    /// The output until the layout is written.
+    out: Option<W>,
+    writer: Option<Writer<BufWriter<W>>>,
     /// The first write error. The [`Observer`] methods cannot return errors, so
     /// the recorder keeps it, writes nothing more, and [`RecordHandle::finish`]
     /// reports it.
@@ -148,21 +150,28 @@ struct Shared<W: Write> {
 }
 
 impl<W: Write> Shared<W> {
-    fn write_line<T: Serialize>(&mut self, line: &T) {
+    fn write(&mut self, what: impl FnOnce(&mut Writer<BufWriter<W>>) -> io::Result<()>) {
         if self.error.is_some() {
             return;
         }
-        let result = serde_json::to_writer(&mut self.out, line)
-            .map_err(io::Error::from)
-            .and_then(|()| self.out.write_all(b"\n"));
-        if let Err(e) = result {
+        if let Some(writer) = &mut self.writer
+            && let Err(e) = what(writer)
+        {
             self.error = Some(e);
+        }
+    }
+
+    fn start(&mut self, layout: &LayoutLine) {
+        if let Some(out) = self.out.take() {
+            match Writer::new(BufWriter::new(out), layout) {
+                Ok(writer) => self.writer = Some(writer),
+                Err(e) => self.error = Some(e),
+            }
         }
     }
 }
 
-/// An [`Observer`] that writes the layout (line 1) and one snapshot line per
-/// step to `W`. Give it to `World::set_observer` / `set_observer_at`; keep the
+/// An [`Observer`] that writes the layout and one snapshot per step to `W`. Give it to `World::set_observer` / `set_observer_at`; keep the
 /// [`RecordHandle`] to flush and to see write errors after the run.
 pub struct Recorder<W: Write> {
     shared: Rc<RefCell<Shared<W>>>,
@@ -196,7 +205,8 @@ impl<W: Write> Recorder<W> {
 
     fn build(out: W, geometry: Option<GeometryFile>) -> (Recorder<W>, RecordHandle<W>) {
         let shared = Rc::new(RefCell::new(Shared {
-            out: BufWriter::new(out),
+            out: Some(out),
+            writer: None,
             error: None,
         }));
         (
@@ -245,7 +255,10 @@ impl<W: Write> RecordHandle<W> {
         if let Some(e) = s.error.take() {
             return Err(e);
         }
-        s.out.flush()
+        match &mut s.writer {
+            Some(writer) => writer.flush(),
+            None => Ok(()),
+        }
     }
 }
 
@@ -263,9 +276,9 @@ impl<W: Write> Observer for Recorder<W> {
         line.start_unix_ms = self.start_unix_ms;
         let mut shared = self.shared.borrow_mut();
         match &self.geometry {
-            None => shared.write_line(&line),
+            None => shared.start(&line),
             Some(geometry) => match line.with_geometry(geometry) {
-                Ok(line) => shared.write_line(&line),
+                Ok(line) => shared.start(&line),
                 Err(e) => {
                     shared
                         .error
@@ -289,19 +302,19 @@ impl<W: Write> Observer for Recorder<W> {
             };
             for o in &self.obstacles {
                 if !snapshot.obstacles.contains(o) {
-                    shared.write_line(&line(o, false));
+                    shared.write(|w| w.obstacle(&line(o, false)));
                 }
             }
             for o in &snapshot.obstacles {
                 if !self.obstacles.contains(o) {
-                    shared.write_line(&line(o, true));
+                    shared.write(|w| w.obstacle(&line(o, true)));
                 }
             }
             self.obstacles.clone_from(&snapshot.obstacles);
         }
         // everyone who is there, and one empty line when the last one has gone
         if self.people || !snapshot.people.is_empty() {
-            shared.write_line(&PeopleLine {
+            let line = PeopleLine {
                 time: snapshot.time,
                 people: snapshot
                     .people
@@ -314,9 +327,10 @@ impl<W: Write> Observer for Recorder<W> {
                         radius: p.radius,
                     })
                     .collect(),
-            });
+            };
+            shared.write(|w| w.people(&line));
             self.people = !snapshot.people.is_empty();
         }
-        shared.write_line(&snapshot_line(snapshot));
+        shared.write(|w| w.snapshot(snapshot_line(snapshot)));
     }
 }

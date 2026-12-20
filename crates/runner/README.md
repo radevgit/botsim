@@ -15,7 +15,7 @@ cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 
 ```
 botsim [--timing]
-       [--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]]
+       [--record <file.botrec> [--record-interval <seconds>] [--geometry <geometry.json>]]
        [--record-inputs <file>]
        <scenario.toml>
 botsim --replay <file> [--messages-only]
@@ -38,7 +38,7 @@ run too, without these.
 | Option | |
 |---|---|
 | `--timing` | add the real time the controller took per step (differs between runs); not with `policy = "traffic"` yet |
-| `--record <file>` | also write a recording (JSON Lines) for the [viewer](../viewer/README.md) and the [PNG exporter](../export/README.md); the summary is the same with or without it |
+| `--record <file>` | also write a recording (binary) for the [viewer](../viewer/README.md) and the [PNG exporter](../export/README.md); the summary is the same with or without it |
 | `--record-interval <s>` | simulated seconds between snapshots (default 0.1) |
 | `--geometry <file>` | add walls, racks and shelves to the recording |
 | `--record-inputs <file>` | also record everything the fleet server decides on, to be replayed ([botsim-replay](../replay/README.md)); the summary is the same with or without it. Needs a scenario with `[jobs]` |

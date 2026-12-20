@@ -4,9 +4,9 @@ Two floors of a clinic: delivery robots carry goods between nurse stations, trea
 and waiting areas, through sliding doors and by two lifts. In the viewer, the floor menu
 shows one floor or both side by side.
 
-    cargo run --release -p botsim -- --record clinic.jsonl \
+    cargo run --release -p botsim -- --record clinic.botrec \
         --geometry scenarios/clinic/clinic.geometry.json scenarios/clinic/clinic.toml
-    cargo run --release -p botsim-viewer -- clinic.jsonl
+    cargo run --release -p botsim-viewer -- clinic.botrec
 
 The walls, doors, places, furniture and people are from floors L1 and L2 of the `clinic` map
 of [Open-RMF's demos](https://github.com/open-rmf/rmf_demos) (Apache License 2.0), converted

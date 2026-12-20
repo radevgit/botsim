@@ -18,9 +18,7 @@ pub use clock::{
 pub use export::{
     ExportError, ExportOptions, ExportSummary, export_frames, frame_count, frame_path,
 };
-pub use fleet::{
-    Figures, is_job, jobs_done_by_snapshot, jobs_in_progress, median_charge, recorded_index,
-};
+pub use fleet::{Figures, jobs_done_by_snapshot, jobs_in_progress, median_charge, recorded_index};
 pub use render::{Renderer, Roads};
 pub use sample::{sample, sample_on_roads};
 pub use view::{View, ViewError};

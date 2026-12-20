@@ -1,13 +1,8 @@
-//! V5: every status with a robot gets a band of at least 1 px in the strip, the column keeps
-//! its height, and an old recording shows its charging robots as Charging.
+//! V5: every status with a robot gets a band of at least 1 px in the strip, and the column
+//! keeps its height.
 
-use std::io::Cursor;
-
-use botsim_record::{
-    LayoutLine, RobotRecord, RouteRecord, ShapeRecord, SnapshotLine, StatusRecord,
-    read_recording_partial,
-};
-use botsim_viewer::{ALL_STATUSES, N_STATUSES, band_heights, status_series};
+use botsim_record::StatusRecord;
+use botsim_viewer::{ALL_STATUSES, N_STATUSES, band_heights};
 
 fn index(status: StatusRecord) -> usize {
     ALL_STATUSES
@@ -87,62 +82,4 @@ fn the_height_is_kept_for_any_column_and_every_status_with_a_robot_is_drawn() {
             }
         }
     }
-}
-
-fn robot(id: &str, status: StatusRecord, charging: bool) -> RobotRecord {
-    RobotRecord {
-        id: id.into(),
-        map: 0,
-        x: 0.0,
-        y: 0.0,
-        heading: 0.0,
-        shape: ShapeRecord::Circle([0.0, 0.0, 0.4]),
-        status,
-        speed: 0.0,
-        order: String::new(),
-        last_node: None,
-        released: RouteRecord::default(),
-        planned: RouteRecord::default(),
-        charge: Some(10.0),
-        charging,
-        waiting: None,
-    }
-}
-
-#[test]
-fn an_old_recording_counts_its_charging_robots_as_charging() {
-    // written before V4: the charging robot is Idle with the flag set
-    let layout = LayoutLine {
-        version: 1,
-        maps: vec!["M".into()],
-        nodes: vec![],
-        edges: vec![],
-        geometry: vec![],
-        robots: vec![],
-        areas: Vec::new(),
-        start_unix_ms: None,
-    };
-    let snapshot = SnapshotLine {
-        tick: 0,
-        time: 0.0,
-        robots: vec![
-            robot("ACME/R-0", StatusRecord::Idle, true),
-            robot("ACME/R-1", StatusRecord::Idle, false),
-        ],
-        reservations: vec![],
-        blocking: vec![],
-        overlapping: vec![],
-        deadlocks: vec![],
-        lifts: vec![],
-        doors: vec![],
-    };
-    let text = format!(
-        "{}\n{}\n",
-        serde_json::to_string(&layout).unwrap(),
-        serde_json::to_string(&snapshot).unwrap()
-    );
-    let (recording, _) = read_recording_partial(Cursor::new(text)).unwrap();
-    let series = status_series(&recording);
-    assert_eq!(series[0].counts[index(StatusRecord::Charging)], 1);
-    assert_eq!(series[0].counts[index(StatusRecord::Idle)], 1);
 }

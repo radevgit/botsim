@@ -45,8 +45,8 @@ cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 cargo run --release -p botsim-check -- scenarios/warehouse4/warehouse4.toml
 
 # record a run and watch it
-cargo run --release -p botsim -- --record run.jsonl scenarios/warehouse/warehouse.toml
-cargo run --release -p botsim-viewer -- run.jsonl
+cargo run --release -p botsim -- --record run.botrec scenarios/warehouse/warehouse.toml
+cargo run --release -p botsim-viewer -- run.botrec
 ```
 
 ## How a run works
@@ -79,6 +79,7 @@ botsim/
 │   ├── <a href="crates/vda">vda/</a>           translation between link and VDA 5050 messages
 │   ├── <a href="crates/mqtt">mqtt/</a>          those messages over an MQTT broker
 │   ├── <a href="crates/sim">sim/</a>           simulator: world, robots, orders, collisions, jobs
+│   ├── <a href="crates/crowd">crowd/</a>         people who walk set routes among the robots
 │   ├── <a href="crates/scenario">scenario/</a>      scenario file (TOML): types, checks, its files
 │   ├── <a href="crates/router">router/</a>        route search on the layout graph
 │   ├── <a href="crates/dispatcher">dispatcher/</a>    jobs to robots, charging and parking trips
@@ -91,7 +92,7 @@ botsim/
 │   ├── <a href="crates/runner">runner/</a>        command line, JSON summary; connects the server and the
 │   │                  simulator (package botsim)
 │   ├── <a href="crates/check">check/</a>         static layout checker (checks: see its README)
-│   ├── <a href="crates/record">record/</a>        recording of a run (JSON Lines)
+│   ├── <a href="crates/record">record/</a>        recording of a run (binary file)
 │   ├── <a href="crates/replay">replay/</a>        recording of the fleet server's inputs, and replay
 │   ├── <a href="crates/export">export/</a>        PNG frames for videos, layout generators
 │   └── <a href="crates/viewer">viewer/</a>        replay window, check overlay, usage heat map

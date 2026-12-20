@@ -10,7 +10,10 @@ use std::rc::Rc;
 
 use botsim::recorder::{Recorder, snapshot_line};
 use botsim_model::graph::Graph;
-use botsim_record::{FORMAT_VERSION, LayoutLine, ReadError, Reader, SnapshotLine, read_recording};
+use botsim_record::{
+    FORMAT_VERSION, LayoutLine, MAGIC, ReadError, Reader, SnapshotLine, Writer, read_recording,
+    read_recording_partial,
+};
 use botsim_sim::observer::{Observer, Snapshot};
 
 /// Sees the same run as the recorder, so the test can compare the two.
@@ -53,7 +56,7 @@ fn tmp(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn a_recorded_run_reads_back_the_same() {
-    let path = tmp("run.jsonl");
+    let path = tmp("run.botrec");
     run_recorded(&path, 400, 0.5);
     let expected = run_collected(400, 0.5);
     assert!(expected.len() > 10 && expected.len() < 400, "interval used");
@@ -67,21 +70,14 @@ fn a_recorded_run_reads_back_the_same() {
     let lines: Vec<SnapshotLine> = expected.iter().map(snapshot_line).collect();
     assert_eq!(rec.snapshots, lines);
 
-    // the file is JSON Lines: the layout first, then one snapshot per line
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(text.lines().count(), 1 + expected.len());
-    assert!(
-        text.lines()
-            .next()
-            .unwrap()
-            .starts_with(r#"{"type":"layout""#)
-    );
-    assert!(text.ends_with('\n'));
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.starts_with(MAGIC));
+    assert_eq!(u32::from(bytes[MAGIC.len()]), FORMAT_VERSION);
 }
 
 #[test]
 fn the_same_run_gives_the_same_file() {
-    let (a, b) = (tmp("same_a.jsonl"), tmp("same_b.jsonl"));
+    let (a, b) = (tmp("same_a.botrec"), tmp("same_b.botrec"));
     run_recorded(&a, 200, 0.1);
     run_recorded(&b, 200, 0.1);
     assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
@@ -89,7 +85,7 @@ fn the_same_run_gives_the_same_file() {
 
 #[test]
 fn the_reader_streams_the_snapshots() {
-    let path = tmp("stream.jsonl");
+    let path = tmp("stream.botrec");
     run_recorded(&path, 100, 0.1);
     let mut reader = Reader::new(BufReader::new(File::open(&path).unwrap())).unwrap();
     assert_eq!(reader.layout().nodes.len(), 3);
@@ -99,89 +95,102 @@ fn the_reader_streams_the_snapshots() {
     assert_eq!(reader.count(), 49);
 }
 
-const SNAP: &str = r#"{"type":"snapshot","tick":1,"time":0.1,"robots":[],"reservations":[],"blocking":[],"overlapping":[],"deadlocks":[],"lifts":[],"doors":[]}"#;
+/// The layout of the corridor alone, and then `snapshots` of a run in it.
+fn written(snapshots: &[Snapshot]) -> Vec<u8> {
+    let layout = LayoutLine::from_graph(&common::corridor_graph());
+    let mut writer = Writer::new(Vec::new(), &layout).unwrap();
+    for s in snapshots {
+        writer.snapshot(snapshot_line(s)).unwrap();
+    }
+    writer.into_inner().unwrap()
+}
 
 #[test]
-fn a_stopped_run_is_read_up_to_the_cut_off_line() {
-    use botsim_record::read_recording_partial;
-    let partial = |text: &str| read_recording_partial(text.as_bytes());
+fn a_stopped_run_is_read_up_to_the_cut_off_record() {
+    let snapshots = run_collected(100, 0.5);
+    let two = written(&snapshots[..2]);
+    let three = written(&snapshots[..3]);
     // whole file: nothing cut off
-    let (rec, cut) = partial(&format!("{LAYOUT}\n{SNAP}\n{SNAP}\n")).unwrap();
+    let (rec, cut) = read_recording_partial(two.as_slice()).unwrap();
     assert_eq!((rec.snapshots.len(), cut), (2, false));
-    // the last line ends in the middle (several places), with or without a newline
-    for keep in [10, 60, SNAP.len() - 1] {
-        let text = format!("{LAYOUT}\n{SNAP}\n{SNAP}\n{}", &SNAP[..keep]);
-        let (rec, cut) = partial(&text).unwrap();
-        assert_eq!((rec.snapshots.len(), cut), (2, true), "cut at {keep}");
-        let (rec, cut) = partial(&format!("{text}\n\n")).unwrap();
-        assert_eq!((rec.snapshots.len(), cut), (2, true));
+    // the file ends inside the third snapshot, at every byte of it
+    for end in two.len() + 1..three.len() {
+        let (rec, cut) = read_recording_partial(&three[..end]).unwrap();
+        assert_eq!((rec.snapshots.len(), cut), (2, true), "cut at {end}");
+        // the whole-file reader stays strict
+        assert!(read_recording(&three[..end]).is_err(), "cut at {end}");
     }
-    // only the layout and a cut-off line: no snapshots, but not an error
-    let (rec, cut) = partial(&format!("{LAYOUT}\n{}", &SNAP[..20])).unwrap();
-    assert_eq!((rec.snapshots.len(), cut), (0, true));
-    // a bad line in the middle is still an error, with its line number
-    let text = format!("{LAYOUT}\n{SNAP}\n{}\n{SNAP}\n", &SNAP[..20]);
-    assert!(matches!(
-        partial(&text),
-        Err(ReadError::Line { line: 3, .. })
-    ));
-    // so is a last line that is complete but wrong (not just cut off)
-    let text = format!("{LAYOUT}\n{SNAP}\n{{\"type\":\"snapshot\",\"tick\":1}}\n");
-    assert!(matches!(
-        partial(&text),
-        Err(ReadError::Line { line: 3, .. })
-    ));
-    // the whole-file reader stays strict
-    let text = format!("{LAYOUT}\n{SNAP}\n{}", &SNAP[..20]);
-    assert!(read_recording(text.as_bytes()).is_err());
 }
 
-fn read_text(text: &str) -> Result<botsim_record::Recording, ReadError> {
-    read_recording(text.as_bytes())
+fn read_bytes(bytes: &[u8]) -> Result<botsim_record::Recording, ReadError> {
+    read_recording(bytes)
 }
-
-const LAYOUT: &str = r#"{"type":"layout","version":1,"maps":["m"],"nodes":[],"edges":[]}"#;
 
 #[test]
 fn the_reader_rejects_bad_files() {
-    assert!(matches!(read_text(""), Err(ReadError::Empty)));
-    assert!(matches!(read_text("\n \n"), Err(ReadError::Empty)));
+    let layout = written(&[]);
+    let header = MAGIC.len() + 1;
+    // a layout only is a valid recording of zero snapshots
+    assert!(read_bytes(&layout).unwrap().snapshots.is_empty());
+    assert!(matches!(read_bytes(b""), Err(ReadError::Empty)));
     assert!(matches!(
-        read_text(r#"{"type":"snapshot","tick":1}"#),
-        Err(ReadError::NotALayout { line: 1 })
+        read_bytes(&layout[..header]),
+        Err(ReadError::Empty)
     ));
     assert!(matches!(
-        read_text(r#"{"type":"layout","version":2,"maps":[],"nodes":[],"edges":[]}"#),
+        read_bytes(br#"{"type":"layout","version":1}"#),
+        Err(ReadError::OldFormat)
+    ));
+    assert!(matches!(
+        read_bytes(b"not a recording"),
+        Err(ReadError::NotARecording)
+    ));
+    let mut newer = layout.clone();
+    newer[MAGIC.len()] = 9;
+    assert!(matches!(
+        read_bytes(&newer),
         Err(ReadError::UnsupportedVersion {
-            found: 2,
-            supported: 1
+            found: 9,
+            supported: 2
         })
     ));
-    assert!(matches!(
-        read_text(r#"{"type":"layout","maps":[],"nodes":[],"edges":[]}"#),
-        Err(ReadError::Line { line: 1, .. })
-    ));
-    assert!(matches!(
-        read_text("not json"),
-        Err(ReadError::Line { line: 1, .. })
-    ));
-    // a broken snapshot is reported with its line number (blank lines count)
-    let text = format!("{LAYOUT}\n\n{{\"type\":\"snapshot\",\"tick\":1}}\n");
-    assert!(matches!(
-        read_text(&text),
-        Err(ReadError::Line { line: 3, .. })
-    ));
-    // a layout only is a valid recording of zero snapshots
-    assert!(read_text(LAYOUT).unwrap().snapshots.is_empty());
+    // a first record that is not the layout
+    let mut other = layout.clone();
+    other[header] = 6;
+    assert!(matches!(read_bytes(&other), Err(ReadError::NotALayout)));
+    // a record of an unknown kind, and one that is too short for its kind
+    for record in [[99, 0, 0, 0, 0], [6, 0, 0, 0, 0], [5, 0, 0, 0, 0]] {
+        let bytes = [layout.as_slice(), &record].concat();
+        assert!(
+            matches!(read_bytes(&bytes), Err(ReadError::Record { record: 2, .. })),
+            "{record:?}"
+        );
+    }
+    // a length far past the end asks for no memory: the record is cut off
+    let bytes = [layout.as_slice(), &[6, 255, 255, 255, 255]].concat();
+    assert!(read_recording_partial(bytes.as_slice()).unwrap().1);
 }
 
 #[test]
-fn the_geometry_is_in_the_layout_line_of_the_file() {
+fn no_damaged_byte_makes_the_reader_panic() {
+    let bytes = written(&run_collected(100, 0.5));
+    for i in 0..bytes.len() {
+        for value in [0, 1, 127, 255] {
+            let mut damaged = bytes.clone();
+            damaged[i] = value;
+            // (an error or a different recording: either is fine)
+            let _ = read_recording_partial(damaged.as_slice());
+        }
+    }
+}
+
+#[test]
+fn the_geometry_is_in_the_layout_of_the_file() {
     let geometry = botsim_record::GeometryFile::from_json_str(&common::read(
         "corridor/corridor_deadlock.geometry.json",
     ))
     .unwrap();
-    let path = tmp("geometry.jsonl");
+    let path = tmp("geometry.botrec");
     let mut w = common::corridor_world();
     let (recorder, handle) =
         Recorder::with_geometry(File::create(&path).unwrap(), geometry.clone());
@@ -207,7 +216,7 @@ fn geometry_on_an_unknown_map_writes_nothing_and_finish_reports_it() {
             "vertices":[{"x":0,"y":0},{"x":1,"y":0}]}]}"#,
     )
     .unwrap();
-    let path = tmp("bad_geometry.jsonl");
+    let path = tmp("bad_geometry.botrec");
     let mut w = common::corridor_world();
     let (recorder, handle) = Recorder::with_geometry(File::create(&path).unwrap(), geometry);
     w.set_observer(Box::new(recorder));

@@ -1,87 +1,95 @@
 # botsim-record
 
-The recording of a run: a JSON Lines file that the [viewer](../viewer/README.md)
-and the [PNG exporter](../export/README.md) replay. This crate has the line
-types and the reader; the writer is in the [`botsim` command](../runner/README.md)'s
-crate.
+The recording of a run: a binary file that the [viewer](../viewer/README.md) and
+the [PNG exporter](../export/README.md) replay. This crate has the line types, the
+`Writer` and the reader. The recorder that fills a file from a running simulation
+is in the [`botsim` command](../runner/README.md)'s crate.
 
 ```sh
-cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.toml
+cargo run --release -p botsim -- --record run.botrec scenarios/ring/ring_jobs.toml
 ```
 
 ## Using it
 
 | | |
 |---|---|
-| Write | `botsim::recorder::Recorder::new(output)` gives the recorder and a handle; attach it with `World::set_observer_at(Box::new(recorder), interval_seconds)`; call `handle.finish()` after the run to flush and to get write errors |
-| Read | `read_recording` (whole file), `Reader` (snapshot by snapshot), `read_recording_partial` (accepts a last line cut off by a stopped run) |
+| Record a run | `botsim::recorder::Recorder::new(output)` gives the recorder and a handle; attach it with `World::set_observer_at(Box::new(recorder), interval_seconds)`; call `handle.finish()` after the run to flush and to get write errors |
+| Write lines | `Writer::new(output, &layout)`, then `snapshot`, `obstacle`, `people` in the order things happen |
+| Read | `read_recording` (whole file), `Reader` (snapshot by snapshot), `read_recording_partial` (accepts a last record cut off by a stopped run) |
 
-## Format (version 1)
+## Format (version 2)
 
-Line 1 is the layout; every other line is a snapshot, an obstacle that appears or
-is removed, or the people who are there. Maps, nodes, edges and robots are referred to by their position in the
-lists.
+The file starts with the 7 bytes `botrec\0` and the version (one byte). Records
+follow, each a kind (one byte), the length of its payload (`u32`) and the payload.
+Numbers are little-endian; a text is its length (`u32`) and its UTF-8 bytes; a
+list is its length (`u32`) and its items. Maps, nodes, edges and robots are
+referred to by their position in the lists. Positions and counts are `u32`, and
+`u32::MAX` means none.
 
-**Obstacle** (`"type": "obstacle"`): `id`, `map`, `x`, `y`, `radius`, `time` and
-`present` (true: it appears, false: it is removed). It comes before the first
-snapshot in which that shows. A recording without obstacles has no such line; a
-reader made before them cannot read one that has.
+| Kind | Record | Payload |
+|---|---|---|
+| 1 | layout (the first record) | JSON, see below |
+| 2 | obstacle | JSON: `id`, `map`, `x`, `y`, `radius`, `time`, `present` |
+| 3 | robot | position in the list, id, shape (0: rectangle, 4 × `f64`; 1: circle, 3 × `f64`) |
+| 4 | person | number, id, radius (`f64`) |
+| 5 | people | time (`f64`), then blocks, one per run of people of one map: map, count, and per person number, x and y (`f32`) |
+| 6 | snapshot | see below |
 
-**People** (`"type": "people"`): `time` and `people`, each with `id`, `map`, `x`, `y`
-and `radius`. One comes before each snapshot with people in it, and one more, empty, when
-the last has gone. A recording without people has no such line. Between two lines a
-person has moved in a straight line (`people_at`).
+A robot or person record comes before the first line that uses it, and again if
+it changes. An obstacle record comes before the first snapshot in which it shows.
+A people record comes before each snapshot with people in it, and one more, empty,
+when the last has gone. Between two of them a person has moved in a straight line
+(`people_at`).
 
-**Layout** (`"type": "layout"`): `version`; `maps`; `nodes` (id, map, x, y);
-`edges` (id, start, end, length, map_transition, and, where there are any, the curves
-and the corridors per robot type); `geometry` (static shapes); `robots` (id and type); `areas`
-(optional: each area of the scenario with `name`, `keep_clear`, `factor`, its
-`nodes`, each with id, map, x and y, and its `polygons`: each with its `map` (an index
-into `maps`) and `corners` in metres; the field is left out when there are no areas). An
-older recording without `polygons` has its areas drawn as discs round their nodes.
-A kept-clear area is one an idle robot is sent away from; `factor` is the cost
-factor of its edges, 1.0 for none. A recording without `areas` shows no zones. The
-format version stays 1: the field is optional, like `geometry` and `robots`. `start_unix_ms` (optional too) is the time of
-tick 0, from the scenario's `start_time`, in milliseconds since the Unix epoch: with it
-the clock of the viewer and of the videos shows the time of day (UTC); without it, as in
-a recording made before the field, the clock counts from 00:00:00. Snapshot times are
-simulated seconds from the start either way.
+**Snapshot:** tick (`u64`), time (`f64`), the robots and the parts.
 
-**Snapshot** (`"type": "snapshot"`):
+Each robot is a byte of flags (1 last node, 2 charge, 4 charging, 8 job,
+16 waiting, 32 order, 64 released route, 128 planned route), then map, x, y,
+heading, speed (`f64`) and status (one byte), then what the flags say: last node,
+charge (`f64`), waiting (the robot waited for, and the reason), order, released
+route, planned route. A route is a list of nodes and a list of edges. The order
+and the two routes are there only when they differ from the snapshot before.
 
-| Field | |
+The parts are a byte (1 reservations, 2 blocking, 4 overlapping, 8 deadlocks,
+16 lifts, 32 doors) and then those it names, again only the ones that changed.
+
+| | |
 |---|---|
-| `tick`, `time` | step number and simulated seconds |
-| `robots` | per robot: id, map, x, y, heading, shape, status, speed, order, last_node, released and planned route; if present: `charge`, `charging`, `waiting` |
-| `reservations` | the nodes and edges each robot holds, as the controller published them |
-| `blocking` | `[waiter, blocker]` pairs, as the deadlock detector sees them |
-| `overlapping` | pairs of robots whose bodies overlap |
-| `deadlocks` | the rings of waiting robots that last |
-| `lifts`, `doors` | their state |
+| reservations | the nodes and edges each robot holds, as the controller published them |
+| blocking | `[waiter, blocker]` pairs, as the deadlock detector sees them |
+| overlapping | pairs of robots whose bodies overlap |
+| deadlocks | the rings of waiting robots that last |
+| lifts, doors | their state |
 
-`waiting` is `{"waiting_for": <robot or null>, "reason": ...}` with the reason
-`Release`, `Zone`, `Lift`, `Door` or `SafetyStop`. It is written only while a
-robot waits for others, not during its own stop.
+Status, in the order of its byte: `Idle`, `Charging`, `Driving`, `Turning`,
+`Acting`, `WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`,
+`Held`, `Obstructed`, `Broken`. `Charging` is written instead of `Idle` for a robot
+that is idle and charging; the simulator's own status stays `Idle`.
 
-`status` has the values `Idle`, `Charging`, `Driving`, `Turning`, `Acting`,
-`WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`, `Held`,
-`Obstructed` and `Broken` (broken down; a viewer made before it cannot read such a
-recording). `Charging` is written instead of `Idle` for a robot that is idle
-and charging (its `charging` flag is true); the simulator's own status stays `Idle`.
-An idle robot that is not charging, also one waiting near a charger, is `Idle`. The
-`charging` flag itself is written too. In older recordings, without the `Charging`
-value, charging robots are `Idle` with the flag set; the readers (`read_recording`,
-`read_recording_partial`) read such a robot as `Charging`, so the viewer and the
-exporter show it as charging; the file itself is not changed. An older reader does not
-know `Charging`. The format version stays 1.
+A robot's `job` says that its order is work (it picks or drops something), not a
+trip to a charger or to park. The wait reasons are `Release`, `Zone`, `Lift`,
+`Door` and `SafetyStop`; a wait is written only while a robot waits for others,
+not during its own stop. Door states are `Closed`, `Opening`, `Open`, `Closing`.
 
-Readers accept older recordings without the optional fields, and refuse another
-format version.
+**Layout:** `version`; `maps`; `nodes` (id, map, x, y); `edges` (id, start, end,
+length, map_transition, and, where there are any, the curves and the corridors per
+robot type); `geometry` (static shapes); `robots` (id and type); `areas`
+(optional: each area of the scenario with `name`, `keep_clear`, `factor`, its
+`nodes`, each with id, map, x and y, and its `polygons`: each with its `map` (an
+index into `maps`) and `corners` in metres). A kept-clear area is one an idle
+robot is sent away from; `factor` is the cost factor of its edges, 1.0 for none.
+`start_unix_ms` (optional) is the time of tick 0, from the scenario's
+`start_time`, in milliseconds since the Unix epoch: with it the clock of the
+viewer and of the videos shows the time of day (UTC); without it the clock counts
+from 00:00:00. Snapshot times are simulated seconds from the start either way.
+
+A reader refuses another format version, and a recording as JSON Lines (format
+version 1).
 
 ## Static geometry
 
 Walls and racks are not in LIF. They come from a separate file
-(`GeometryFile`, given to `botsim --geometry`) and are stored in the layout line:
+(`GeometryFile`, given to `botsim --geometry`) and are stored in the layout:
 
 ```json
 {"version": 1, "shapes": [
@@ -96,8 +104,7 @@ Walls and racks are not in LIF. They come from a separate file
 `image` is a picture on the floor, such as a floor plan: `"image": "plan.png"` names a PNG
 file (relative to the geometry file). It is stretched over the box of the shape's vertices,
 drawn under everything else, and stored in the recording. It is for looks only: a wall that
-is only in the picture stops no robot. A viewer made before it cannot read such a
-recording.
+is only in the picture stops no robot.
 
 A shape can carry a name for the viewer and the movie exporter: `label` (the text,
 written over the middle of the shape's box), `label_angle` (degrees counter-clockwise,

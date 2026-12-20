@@ -1,4 +1,4 @@
-//! `botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size 1920x1080]
+//! `botsim-export <recording.botrec> <out-dir> [--map <mapId>] [--size 1920x1080]
 //! [--fps 30] [--speed 1] [--from <s>] [--to <s>] [--no-clock] [--waits]`: draw the frames of
 //! a recording as numbered PNGs (`frame_000001.png`, ...), for a video:
 //!
@@ -10,7 +10,7 @@
 //!
 //! (the options are explained in the README of the crate)
 //!
-//! A movie file beside the recording, `<name>.movie.toml` for `<name>.jsonl`, sets
+//! A movie file beside the recording, `<name>.movie.toml` for `<name>.botrec`, sets
 //! what is drawn: `held_road = true` draws the held road, `digital_clock = true` draws the
 //! clock as digits `hh:mm:ss`, `wait_arrows = false` leaves out the red arrows from a waiting
 //! robot to its blocker (on by default), `zones = true` draws the areas of the scenario
@@ -33,7 +33,7 @@ use std::process::ExitCode;
 use botsim_export::{ExportOptions, export_frames, movie_file};
 use botsim_record::read_recording_partial;
 
-const USAGE: &str = "usage: botsim-export <recording.jsonl> <out-dir> [--map <mapId>] \
+const USAGE: &str = "usage: botsim-export <recording.botrec> <out-dir> [--map <mapId>] \
 [--size WxH] [--fps N] [--speed X] [--from <seconds>] [--to <seconds>] [--no-clock] [--waits]";
 
 #[derive(Debug)]

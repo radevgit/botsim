@@ -14,9 +14,7 @@ mod common {
     }
 }
 
-use botsim_record::{
-    GeometryError, GeometryFile, GeometryKind, LayoutLine, Outline, StaticShape, read_recording,
-};
+use botsim_record::{GeometryError, GeometryFile, GeometryKind, LayoutLine, Outline, StaticShape};
 
 const EXAMPLE: &str = "corridor/corridor_deadlock.geometry.json";
 
@@ -80,8 +78,8 @@ fn the_layout_line_carries_the_geometry_through_a_file() {
 
     // a layout line without a geometry field (no geometry) still reads
     let plain = r#"{"type":"layout","version":1,"maps":["M"],"nodes":[],"edges":[]}"#;
-    let rec = read_recording(plain.as_bytes()).unwrap();
-    assert!(rec.layout.geometry.is_empty());
+    let line: LayoutLine = serde_json::from_str(plain).unwrap();
+    assert!(line.geometry.is_empty());
 }
 
 #[test]

@@ -14,6 +14,7 @@ fn robot(id: &str, status: StatusRecord, charge: Option<f64>) -> RobotRecord {
         status,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),
@@ -27,6 +28,7 @@ fn robot(id: &str, status: StatusRecord, charge: Option<f64>) -> RobotRecord {
 fn working(id: &str, order: &str, charging: bool) -> RobotRecord {
     RobotRecord {
         order: order.into(),
+        job: !order.is_empty() && !order.starts_with("charge"),
         charging,
         ..robot(id, StatusRecord::Driving, Some(50.0))
     }

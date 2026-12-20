@@ -30,7 +30,7 @@ fn layout_line_json_round_trip() {
     let text = serde_json::to_string(&line).unwrap();
     assert!(!text.contains('\n'), "one line");
     assert!(
-        text.starts_with(r#"{"type":"layout","version":1,"#),
+        text.starts_with(r#"{"type":"layout","version":2,"#),
         "{text}"
     );
     let back: LayoutLine = serde_json::from_str(&text).unwrap();

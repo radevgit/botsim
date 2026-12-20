@@ -8,7 +8,7 @@ use botsim_export::{
 };
 use botsim_record::{
     EdgeRecord, GeometryFile, LayoutLine, NodeRecord, Recording, RobotRecord, RouteRecord,
-    ShapeRecord, SnapshotLine, StatusRecord,
+    ShapeRecord, SnapshotLine, StatusRecord, Writer,
 };
 use tiny_skia::Pixmap;
 
@@ -71,6 +71,7 @@ fn snapshots() -> Vec<SnapshotLine> {
                     status: StatusRecord::Driving,
                     speed: 5.0,
                     order: "o".into(),
+                    job: true,
                     last_node: None,
                     released: RouteRecord::default(),
                     planned: RouteRecord::default(),
@@ -349,16 +350,14 @@ fn cli(args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-/// The recording as a JSONL file, as `botsim-record` writes it.
+/// The recording as a file, as `botsim-record` writes it.
 fn write_recording(name: &str) -> PathBuf {
     let path = tmp(name);
-    let mut text = serde_json::to_string(&layout()).unwrap();
+    let mut writer = Writer::new(Vec::new(), &layout()).unwrap();
     for s in snapshots() {
-        text.push('\n');
-        text.push_str(&serde_json::to_string(&s).unwrap());
+        writer.snapshot(s).unwrap();
     }
-    text.push('\n');
-    std::fs::write(&path, text).unwrap();
+    std::fs::write(&path, writer.into_inner().unwrap()).unwrap();
     path
 }
 
@@ -450,10 +449,13 @@ fn the_cli_reports_errors_with_exit_codes() {
             "error: the recording has no map 'Z'",
         ),
         (
-            vec!["missing.jsonl", out],
-            "error: cannot read missing.jsonl",
+            vec!["missing.botrec", out],
+            "error: cannot read missing.botrec",
         ),
-        (vec![broken.to_str().unwrap(), out], "line 1"),
+        (
+            vec![broken.to_str().unwrap(), out],
+            "this is not a botsim recording",
+        ),
     ] {
         let o = cli(&args);
         assert_eq!(o.status.code(), Some(1), "{args:?}");

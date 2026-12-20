@@ -1,4 +1,4 @@
-//! `botsim-viewer <recording.jsonl>`: replay a recording in a window.
+//! `botsim-viewer <recording.botrec>`: replay a recording in a window.
 //!
 //! The picture is the one `botsim-export` draws for a video (same colours, same
 //! drawing), made for the size of the window. Below it: play / pause, a slider to
@@ -29,7 +29,7 @@ use botsim_viewer::{
 };
 use eframe::egui;
 
-const USAGE: &str = "usage: botsim-viewer [--check <scenario.toml>] <recording.jsonl>";
+const USAGE: &str = "usage: botsim-viewer [--check <scenario.toml>] <recording.botrec>";
 
 /// One finding of the layout check, placed on the floor.
 struct Mark {

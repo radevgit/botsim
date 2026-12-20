@@ -54,6 +54,7 @@ fn snapshot(status: StatusRecord) -> SnapshotLine {
             status,
             speed: 0.0,
             order: String::new(),
+            job: false,
             last_node: None,
             released: RouteRecord::default(),
             planned: RouteRecord::default(),

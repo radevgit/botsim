@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 use botsim_export::frame_path;
 use botsim_record::{
     EdgeRecord, GeometryFile, LayoutLine, NodeRecord, ReservationRecord, RobotRecord, RouteRecord,
-    ShapeRecord, SnapshotLine, StatusRecord,
+    ShapeRecord, SnapshotLine, StatusRecord, Writer,
 };
 
 /// The corridor A - B - C with its geometry.
@@ -66,6 +66,7 @@ fn snapshots() -> Vec<SnapshotLine> {
                 status: StatusRecord::Idle,
                 speed: 0.0,
                 order: String::new(),
+                job: false,
                 last_node: None,
                 released: RouteRecord::default(),
                 planned: RouteRecord::default(),
@@ -93,20 +94,18 @@ fn tmp(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// The recording `<name>.jsonl` in a folder of its own, with `movie` (if any) written
+/// The recording `<name>.botrec` in a folder of its own, with `movie` (if any) written
 /// beside it as `<name>.movie.toml`. The folder holds nothing else.
 fn recording(name: &str, movie: Option<&str>) -> PathBuf {
     let dir = tmp(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(format!("{name}.jsonl"));
-    let mut text = serde_json::to_string(&layout()).unwrap();
+    let path = dir.join(format!("{name}.botrec"));
+    let mut writer = Writer::new(Vec::new(), &layout()).unwrap();
     for s in snapshots() {
-        text.push('\n');
-        text.push_str(&serde_json::to_string(&s).unwrap());
+        writer.snapshot(s).unwrap();
     }
-    text.push('\n');
-    fs::write(&path, text).unwrap();
+    fs::write(&path, writer.into_inner().unwrap()).unwrap();
     if let Some(movie) = movie {
         fs::write(dir.join(format!("{name}.movie.toml")), movie).unwrap();
     }

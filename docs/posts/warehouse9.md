@@ -28,9 +28,9 @@ This needs botsim built from the repository (it is newer than release 0.2):
 cargo run --release -p botsim -- scenarios/warehouse9/robots_50.toml
 
 # record the day and watch it
-cargo run --release -p botsim -- --record warehouse9.jsonl --record-interval 10 \
+cargo run --release -p botsim -- --record warehouse9.botrec --record-interval 10 \
     --geometry scenarios/warehouse9/warehouse9.geometry.json scenarios/warehouse9/robots_50.toml
-cargo run --release -p botsim-viewer -- warehouse9.jsonl
+cargo run --release -p botsim-viewer -- warehouse9.botrec
 ```
 
 Use `robots_20.toml` or `robots_30.toml` for the smaller fleets.

@@ -14,8 +14,8 @@
 # The three-wheel robots cannot turn on the spot: they start where the road runs east.
 #
 # Run it from the folder that holds this file (or from scenarios/warehouse6/ in a release):
-#   botsim --record warehouse6.jsonl --record-interval 10 --geometry warehouse6.geometry.json warehouse6.toml
-# and view the recording with botsim-viewer warehouse6.jsonl.
+#   botsim --record warehouse6.botrec --record-interval 10 --geometry warehouse6.geometry.json warehouse6.toml
+# and view the recording with botsim-viewer warehouse6.botrec.
 version = 1
 
 [run]

@@ -132,8 +132,8 @@ fn the_json_round_trips_and_old_lines_still_read() {
     // a line from before the curves: no `paths`, no `robots`
     // (one line, as in a recording)
     let old = r#"{"type":"layout","version":1,"maps":["M"],"nodes":[{"id":"A","map":0,"x":0.0,"y":0.0},{"id":"B","map":0,"x":1.0,"y":0.0}],"edges":[{"id":"A-B","start":0,"end":1,"length":1.0,"map_transition":false}]}"#;
-    let rec = read_recording(old.as_bytes()).unwrap();
-    assert!(rec.layout.edges[0].paths.is_empty() && rec.layout.robots.is_empty());
+    let line: LayoutLine = serde_json::from_str(old).unwrap();
+    assert!(line.edges[0].paths.is_empty() && line.robots.is_empty());
 }
 
 #[test]

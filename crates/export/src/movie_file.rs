@@ -1,7 +1,7 @@
 //! The movie file beside a recording, read by `botsim-export` only (not by the viewer).
 //!
-//! It is `<recording>.movie.toml`: the recording's name with `.jsonl` replaced (a name
-//! without `.jsonl` gets `.movie.toml` added). Its keys:
+//! It is `<recording>.movie.toml`: the recording's name with `.botrec` replaced (a name
+//! without `.botrec` gets `.movie.toml` added). Its keys:
 //!
 //! - `held_road = true` or `false`: draw the held road (see [`Renderer::set_held`]).
 //! - `digital_clock = true` or `false`: draw the clock as seven-segment digits,
@@ -69,13 +69,13 @@ impl Default for MovieSettings {
     }
 }
 
-/// The movie file of `recording`: its name with `.jsonl` replaced by `.movie.toml`.
+/// The movie file of `recording`: its name with `.botrec` replaced by `.movie.toml`.
 pub fn movie_file_of(recording: &Path) -> PathBuf {
     let mut name = recording.as_os_str().to_os_string();
     match recording
         .as_os_str()
         .to_str()
-        .and_then(|s| s.strip_suffix(".jsonl"))
+        .and_then(|s| s.strip_suffix(".botrec"))
     {
         Some(stem) => name = OsString::from(format!("{stem}{SUFFIX}")),
         None => name.push(SUFFIX),

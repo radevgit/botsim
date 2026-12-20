@@ -1,4 +1,4 @@
-//! `botsim [--timing] [--record <file.jsonl>
+//! `botsim [--timing] [--record <file.botrec>
 //! [--record-interval <seconds>] [--geometry <geometry.json>]]
 //! [--record-inputs <file>] <scenario.toml>`:
 //! run a scenario headless and print the JSON summary on stdout. Errors go to
@@ -21,7 +21,7 @@
 //! run to run, so without the flag the output of a scenario is always identical).
 //! It cannot be used with `policy = "traffic"` yet.
 //!
-//! `--record <file.jsonl>` also writes a recording of the run (JSON Lines, see
+//! `--record <file.botrec>` also writes a recording of the run (a binary file, see
 //! `botsim-record`) for the viewer and the PNG exporter, one snapshot every
 //! `--record-interval` simulated seconds (default 0.1). The summary on stdout is
 //! the same with or without it. `--geometry` adds static geometry (walls, racks,
@@ -67,7 +67,7 @@ use botsim_server::policy::TrafficPolicy;
 use serde::Serialize;
 
 const USAGE: &str = "usage: botsim [--timing] \
-[--record <file.jsonl> [--record-interval <seconds>] [--geometry <geometry.json>]] \
+[--record <file.botrec> [--record-interval <seconds>] [--geometry <geometry.json>]] \
 [--record-inputs <file>] <scenario.toml>
        botsim --replay <file> [--messages-only]";
 

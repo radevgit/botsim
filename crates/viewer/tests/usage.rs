@@ -45,6 +45,7 @@ fn robot(status: StatusRecord, last_node: Option<usize>) -> RobotRecord {
         status,
         speed: 0.0,
         order: String::new(),
+        job: false,
         last_node,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),

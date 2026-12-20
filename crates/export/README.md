@@ -15,11 +15,11 @@ cd /path/to/botsim
 mkdir -p data    # not in git: a new checkout does not have it
 
 # 1. run a scenario and record it (and draw the static geometry: walls, racks, ...)
-cargo run --release -p botsim -- --record data/warehouse.jsonl \
+cargo run --release -p botsim -- --record data/warehouse.botrec \
     --geometry scenarios/warehouse/warehouse.geometry.json scenarios/warehouse/warehouse.toml
 
 # 2. draw the frames: 900 simulated seconds at speed 10 = 2700 frames, about 80 s
-cargo run --release -p botsim-export -- data/warehouse.jsonl data/warehouse_frames --speed 10
+cargo run --release -p botsim-export -- data/warehouse.botrec data/warehouse_frames --speed 10
 
 # 3. make the movie (H.264, plays on YouTube; -framerate must be the --fps of step 2)
 ffmpeg -framerate 30 -i data/warehouse_frames/frame_%06d.png \
@@ -44,7 +44,7 @@ run that ends in a deadlock.
 ## `botsim-export`
 
 ```
-botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
+botsim-export <recording.botrec> <out-dir> [--map <mapId>] [--size WxH]
               [--fps N] [--speed X] [--from <s>] [--to <s>] [--no-clock] [--waits]
 ```
 
@@ -56,7 +56,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 | `--speed X` | `1` | simulated seconds per video second; `10` is ten times faster than the run |
 | `--from <s>`, `--to <s>` | first / last snapshot | the part of the run to draw, in simulated seconds |
 | `--no-clock` | clock on | leave out the clock (the words `240.0 s`, or the digits of `digital_clock`) |
-| `--waits` | off |the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (release orange, zone blue, lift purple, door brown, safety stop black), and a ring in that colour round a robot whose blocker is unknown. A recording made before the wait was recorded shows neither. No legend in the frames |
+| `--waits` | off |the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (release orange, zone blue, lift purple, door brown, safety stop black), and a ring in that colour round a robot whose blocker is unknown. No legend in the frames |
 
 - Frame number k shows the simulated time `from + k × speed / fps`. Robot
   positions are interpolated between the snapshots of the recording, so the
@@ -71,8 +71,8 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 
 ### The movie file: what the frames show
 
-Beside the recording, a file `<name>.movie.toml` for `<name>.jsonl` (the name with
-`.jsonl` replaced) sets what the frames show. Its keys:
+Beside the recording, a file `<name>.movie.toml` for `<name>.botrec` (the name with
+`.botrec` replaced) sets what the frames show. Its keys:
 
 ```toml
 held_road = true      # draw the held road under the robots (default false)

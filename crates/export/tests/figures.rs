@@ -2,8 +2,7 @@
 //! place in the bottom strip of the frames (left of the digital clock).
 
 use botsim_export::{
-    Figures, Renderer, is_job, jobs_done_by_snapshot, jobs_in_progress, median_charge,
-    recorded_index,
+    Figures, Renderer, jobs_done_by_snapshot, jobs_in_progress, median_charge, recorded_index,
 };
 use botsim_record::{
     EdgeRecord, LayoutLine, NodeRecord, RobotRecord, RouteRecord, ShapeRecord, SnapshotLine,
@@ -22,6 +21,8 @@ fn robot(id: &str, order: &str, charge: Option<f64>) -> RobotRecord {
         status: StatusRecord::Driving,
         speed: 0.0,
         order: order.into(),
+        // as the simulator says for these orders: a charge trip is no job
+        job: !order.is_empty() && !order.starts_with("charge"),
         last_node: None,
         released: RouteRecord::default(),
         planned: RouteRecord::default(),
@@ -79,17 +80,24 @@ fn a_new_order_for_the_same_job_is_no_job_done() {
 }
 
 #[test]
-fn a_job_is_an_order_that_is_neither_empty_nor_a_charge() {
-    assert!(is_job("J1"));
-    assert!(!is_job(""));
-    assert!(!is_job("charge"));
-    assert!(!is_job("charge-3"));
-    let robots = [
+fn a_job_is_what_the_recording_says_is_one() {
+    let mut robots = [
         robot("A", "J1", None),
         robot("B", "", None),
         robot("C", "charge", None),
+        // a trip to park, and one that has taken a job on the way
+        robot("D", "park-1", None),
+        robot("E", "park-2", None),
     ];
-    assert_eq!(jobs_in_progress(&robots), 1);
+    robots[3].job = false;
+    assert_eq!(jobs_in_progress(&robots), 2);
+    // the parking trip that ends was no job
+    let parked = robot("D", "", None);
+    let snapshots = [
+        snapshot(0.0, vec![robots[3].clone(), robots[4].clone()]),
+        snapshot(1.0, vec![parked, robot("E", "", None)]),
+    ];
+    assert_eq!(jobs_done_by_snapshot(&snapshots), vec![0, 1]);
 }
 
 #[test]

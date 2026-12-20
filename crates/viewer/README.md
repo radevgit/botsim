@@ -13,9 +13,9 @@ workspace `Cargo.toml`, `scenarios/` and `data/`; `data/` is not in git):
 ```sh
 cd /path/to/botsim
 # record a run (and its static geometry), then open it
-cargo run --release -p botsim -- --record data/warehouse.jsonl \
+cargo run --release -p botsim -- --record data/warehouse.botrec \
     --geometry scenarios/warehouse/warehouse.geometry.json scenarios/warehouse/warehouse.toml
-cargo run --release -p botsim-viewer -- data/warehouse.jsonl
+cargo run --release -p botsim-viewer -- data/warehouse.botrec
 ```
 
 Use `--release`: a debug build is too slow to load a large recording.
@@ -28,10 +28,10 @@ Controls:
 | **Left** / **Right** | 1 s back / forward (with **Shift**: 10 s) |
 | **Home** / **End**, or **Ctrl + Left** / **Ctrl + Right** | jump to the start / the end |
 | **[** / **]** | slower / faster |
-| **W**, or the **Waits** box | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (the legend is beside the box), and a ring in that colour round a robot whose blocker is unknown; "no wait data in this recording" for a recording without it |
+| **W**, or the **Waits** box | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (the legend is beside the box), and a ring in that colour round a robot whose blocker is unknown; "no wait data in this recording" for a recording with no waits |
 | the **Held road** box | the nodes and edges each robot holds, drawn under the robots, each robot in its own colour (the same for the whole recording); with a robot selected, the others are faded and its held road is drawn strong. Off at the start. A recording made without a watcher has none, so the box shows nothing for it; the road-use heat map (**Usage**) counts the same edges |
 | **B**, or the **Blocking arrows** box | the red arrows from each waiting robot to the robot that blocks it. Off at the start. With the **Waits** box on, the coloured waits arrows are drawn instead and this box does nothing |
-| **Z**, or the **Zones** box | the areas of the scenario as light translucent discs round their nodes, under the robots: keep-clear areas light blue, areas whose edges cost more light amber, an area with neither not drawn; the name of each area in small text when the font is available. Off at the start. A recording made before the areas were recorded shows none |
+| **Z**, or the **Zones** box | the areas of the scenario as light translucent discs round their nodes, under the robots: keep-clear areas light blue, areas whose edges cost more light amber, an area with neither not drawn; the name of each area in small text when the font is available. Off at the start |
 | the **Corridors** box | the corridors of the layout as light blue bands: how far a robot's body may go to the left and right of a lane; with a robot selected, only those of its type. Off at the start |
 | **R** | the roads: with arrows, then thin lines, then off |
 | the floor menu | only for a layout with more than one floor: one floor, or **All floors** side by side in a grid (shown at the start). The grid is a view of its own: node dots, the usage heat map (one colour scale for all floors), the layout check's findings and clicks on robots and nodes work on every floor; a jump to a node rings it and stays in the grid. Zoom is in the single floor view only |
@@ -74,9 +74,7 @@ time (the colours of the table at the right, the first status at the top; `Charg
 a grey with an orange tint, after `Idle`) and is also
 the scrubber: click or drag on it to jump. Each status with a robot at that moment is at
 least 1 pixel high, so a few robots show; the column keeps its height, and the
-pixels of the minimum come from the largest band. An older recording shows its
-charging robots (idle, with the `charging` flag) as `Charging`, in the table, the strip
-and the picture. The wheel zooms, dragging moves the picture,
+pixels of the minimum come from the largest band. The wheel zooms, dragging moves the picture,
 and the **Show all** button (beside the zoom factor) shows the whole floor again. A
 click does not change the zoom.
 
@@ -94,7 +92,7 @@ as `--:--:--`.
 ## Layout check
 
 ```sh
-cargo run --release -p botsim-viewer -- --check scenarios/warehouse4/warehouse4.toml data/warehouse4.jsonl
+cargo run --release -p botsim-viewer -- --check scenarios/warehouse4/warehouse4.toml data/warehouse4.botrec
 ```
 
 With `--check <scenario.toml>` the [layout checker](../check/README.md) runs in
@@ -113,7 +111,7 @@ about its first minutes, so use the window.
 The same as text (busiest edges, waiting, groups of roads):
 
 ```sh
-cargo run --release -p botsim-viewer --example usage_report -- data/warehouse4.jsonl --to 600
+cargo run --release -p botsim-viewer --example usage_report -- data/warehouse4.botrec --to 600
 ```
 
 ## Drawing

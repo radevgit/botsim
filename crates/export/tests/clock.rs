@@ -215,13 +215,10 @@ fn the_export_has_the_clock_unless_told_not_to() {
 
 #[test]
 fn the_command_line_has_no_clock() {
-    let rec = Path::new(env!("CARGO_TARGET_TMPDIR")).join("clock_cli.jsonl");
-    let text = format!(
-        "{}\n{}\n",
-        serde_json::to_string(&layout()).unwrap(),
-        serde_json::to_string(&at_time(3.0)).unwrap()
-    );
-    std::fs::write(&rec, text).unwrap();
+    let rec = Path::new(env!("CARGO_TARGET_TMPDIR")).join("clock_cli.botrec");
+    let mut writer = botsim_record::Writer::new(Vec::new(), &layout()).unwrap();
+    writer.snapshot(at_time(3.0)).unwrap();
+    std::fs::write(&rec, writer.into_inner().unwrap()).unwrap();
     let run = |extra: &[&str], dir: &Path| {
         let o = Command::new(env!("CARGO_BIN_EXE_botsim-export"))
             .arg(&rec)

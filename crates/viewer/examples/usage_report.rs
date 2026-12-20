@@ -1,4 +1,4 @@
-//! `usage_report <recording.jsonl> [--from S] [--to S] [--count N] [--groups FILE]`: the use by
+//! `usage_report <recording.botrec> [--from S] [--to S] [--count N] [--groups FILE]`: the use by
 //! group of roads (with a groups file: `--groups`, else `scenarios/<name>/<name>.groups.json` if it
 //! exists), the busiest edges and the nodes where robots waited most, from a recording, over
 //! the whole run or the window from S to S simulated seconds (the same numbers as the viewer's
@@ -14,7 +14,7 @@ use botsim_viewer::{
 };
 
 const USAGE: &str =
-    "usage: usage_report <recording.jsonl> [--from S] [--to S] [--count N] [--groups FILE]";
+    "usage: usage_report <recording.botrec> [--from S] [--to S] [--count N] [--groups FILE]";
 
 fn main() -> ExitCode {
     let mut path: Option<String> = None;

@@ -7,9 +7,9 @@
 #
 # Run, record and make a video from the repository root:
 # (data/ is not in git; 2700 frames of 1920x1080, about 80 s to draw, a 90 s video)
-#   cargo run --release -p botsim -- --record data/warehouse.jsonl \
+#   cargo run --release -p botsim -- --record data/warehouse.botrec \
 #       --geometry scenarios/warehouse/warehouse.geometry.json scenarios/warehouse/warehouse.toml
-#   cargo run --release -p botsim-export -- data/warehouse.jsonl data/warehouse_frames --speed 10
+#   cargo run --release -p botsim-export -- data/warehouse.botrec data/warehouse_frames --speed 10
 #   ffmpeg -framerate 30 -i data/warehouse_frames/frame_%06d.png -c:v libx264 -preset slow -crf 18 \
 #     -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -colorspace bt709 \
 #     -movflags +faststart data/warehouse.mp4

@@ -86,9 +86,10 @@ fn the_header_line_of_a_recording_lists_each_area() {
     let mut recorder = recorder.with_areas(areas);
     recorder.on_layout(&graph);
     handle.finish().unwrap();
-    let text = String::from_utf8(out.0.borrow().clone()).unwrap();
-    let first = text.lines().next().unwrap();
-    let line: LayoutLine = serde_json::from_str(first).unwrap();
+    let bytes = out.0.borrow().clone();
+    let line = botsim_record::read_recording(bytes.as_slice())
+        .unwrap()
+        .layout;
     assert_eq!(line.areas.len(), 1);
     assert_eq!(line.areas[0].name, "bays");
     assert_eq!(line.areas[0].nodes[0].id, graph.nodes[0].id);

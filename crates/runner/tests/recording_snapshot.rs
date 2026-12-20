@@ -4,7 +4,7 @@ mod common;
 use botsim::recorder::snapshot_line;
 use botsim_model::graph::Graph;
 use botsim_model::waiting::WaitReason;
-use botsim_record::{RobotRecord, ShapeRecord, SnapshotLine, StatusRecord};
+use botsim_record::{ShapeRecord, SnapshotLine, StatusRecord};
 use botsim_sim::observer::{Observer, RobotStatus, Snapshot};
 use botsim_sim::waiting::Wait;
 use std::cell::RefCell;
@@ -85,22 +85,6 @@ fn an_idle_robot_that_is_not_charging_is_written_as_idle() {
 fn a_robot_that_is_not_idle_keeps_its_status_even_with_the_charging_flag() {
     let line = with_robot(RobotStatus::Driving, true);
     assert_eq!(line.robots[0].status, StatusRecord::Driving);
-}
-
-#[test]
-fn a_format_1_robot_line_without_charging_loads_unchanged() {
-    // V4 (c): a robot line as the recordings made before V4 write it (no `charging`)
-    let text = r#"{"id":"ACME/R-1","map":0,"x":1.5,"y":2.0,"heading":0.0,
-        "shape":{"circle":[0.0,0.0,0.4]},"status":"Idle","speed":0.0,"order":"",
-        "last_node":null,"released":{"nodes":[],"edges":[]},
-        "planned":{"nodes":[],"edges":[]},"waiting":null}"#;
-    let robot: RobotRecord = serde_json::from_str(&text.replace('\n', "")).unwrap();
-    assert_eq!(robot.status, StatusRecord::Idle);
-    assert!(!robot.charging);
-    assert_eq!(robot.charge, None);
-    let text = text.replace("\"Idle\"", "\"Driving\"");
-    let robot: RobotRecord = serde_json::from_str(&text.replace('\n', "")).unwrap();
-    assert_eq!(robot.status, StatusRecord::Driving);
 }
 
 #[test]

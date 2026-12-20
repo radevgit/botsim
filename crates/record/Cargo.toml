@@ -1,6 +1,6 @@
 [package]
 name = "botsim-record"
-description = "Recording of a botsim run (JSON Lines): line types and reader"
+description = "Recording of a botsim run (binary file): line types, writer and reader"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
