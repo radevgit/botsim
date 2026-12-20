@@ -14,14 +14,15 @@
 use std::f64::consts::{PI, TAU};
 
 use botsim_model::angle::angle_diff;
+use botsim_model::collision::{gap as body_distance, overlap as bodies_overlap};
 use botsim_model::graph::{Graph, Rotation};
 use botsim_model::path::Path;
 use botsim_model::safety::{FIELD_MARGIN, protective_field};
 use botsim_model::spec::{Kinematics, Shape};
-use togo::prelude::{
-    Circle, OrientedRect, Point, circle, dist_circle_orect, dist_orect_orect, overlap_circle_orect,
-    overlap_orect_orect, point,
-};
+use togo::prelude::{OrientedRect, Point, circle, point};
+
+/// The body of the robot at one sample.
+pub use botsim_model::collision::Body;
 
 use crate::types::TypeRef;
 
@@ -31,60 +32,9 @@ pub const SAMPLE_STEP: f64 = 0.25;
 /// (min x, min y, max x, max y).
 pub type Bounds = (f64, f64, f64, f64);
 
-/// The body of the robot at one sample.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Body {
-    Rect(OrientedRect),
-    Circle(Circle),
-}
-
-impl Body {
-    /// (min x, min y, max x, max y) of the body.
-    pub fn bounds(&self) -> Bounds {
-        match self {
-            Body::Rect(r) => {
-                let c = r.corners();
-                let xs = c.iter().map(|p| p.x);
-                let ys = c.iter().map(|p| p.y);
-                (
-                    xs.clone().fold(f64::INFINITY, f64::min),
-                    ys.clone().fold(f64::INFINITY, f64::min),
-                    xs.fold(f64::NEG_INFINITY, f64::max),
-                    ys.fold(f64::NEG_INFINITY, f64::max),
-                )
-            }
-            Body::Circle(c) => (c.c.x - c.r, c.c.y - c.r, c.c.x + c.r, c.c.y + c.r),
-        }
-    }
-}
-
 /// Do two boxes come within `margin` of each other (touching counts)?
 fn boxes_near(a: Bounds, b: Bounds, margin: f64) -> bool {
     !(a.2 + margin < b.0 || b.2 + margin < a.0 || a.3 + margin < b.1 || b.3 + margin < a.1)
-}
-
-/// Do two bodies overlap? Touching counts as overlap (togo's rule).
-pub fn bodies_overlap(a: &Body, b: &Body) -> bool {
-    match (a, b) {
-        (Body::Rect(a), Body::Rect(b)) => overlap_orect_orect(a, b),
-        (Body::Circle(c), Body::Rect(r)) | (Body::Rect(r), Body::Circle(c)) => {
-            overlap_circle_orect(c, r)
-        }
-        (Body::Circle(a), Body::Circle(b)) => (a.c.x - b.c.x).hypot(a.c.y - b.c.y) <= a.r + b.r,
-    }
-}
-
-/// The distance between two bodies (m); 0 if they overlap or touch.
-pub fn body_distance(a: &Body, b: &Body) -> f64 {
-    match (a, b) {
-        (Body::Rect(a), Body::Rect(b)) => dist_orect_orect(a, b),
-        (Body::Circle(c), Body::Rect(r)) | (Body::Rect(r), Body::Circle(c)) => {
-            dist_circle_orect(c, r)
-        }
-        (Body::Circle(a), Body::Circle(b)) => {
-            ((a.c.x - b.c.x).hypot(a.c.y - b.c.y) - a.r - b.r).max(0.0)
-        }
-    }
 }
 
 /// How deep two bodies overlap (m): the smallest distance one would have to be

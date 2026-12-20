@@ -18,6 +18,26 @@ pub enum Body {
     Circle(Circle),
 }
 
+impl Body {
+    /// (min x, min y, max x, max y) of the body.
+    pub fn bounds(&self) -> (f64, f64, f64, f64) {
+        match self {
+            Body::Rect(r) => {
+                let c = r.corners();
+                let xs = c.iter().map(|p| p.x);
+                let ys = c.iter().map(|p| p.y);
+                (
+                    xs.clone().fold(f64::INFINITY, f64::min),
+                    ys.clone().fold(f64::INFINITY, f64::min),
+                    xs.fold(f64::NEG_INFINITY, f64::max),
+                    ys.fold(f64::NEG_INFINITY, f64::max),
+                )
+            }
+            Body::Circle(c) => (c.c.x - c.r, c.c.y - c.r, c.c.x + c.r, c.c.y + c.r),
+        }
+    }
+}
+
 /// The shape of a robot standing at (`x`, `y`) with `heading`.
 pub fn place(shape: &Shape, x: f64, y: f64, heading: f64) -> Body {
     let (s, c) = heading.sin_cos();

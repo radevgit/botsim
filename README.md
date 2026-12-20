@@ -87,6 +87,7 @@ botsim/
 │   ├── <a href="crates/baseline">baseline/</a>      first come, first served traffic rules, kept as reference
 │   ├── <a href="crates/traffic">traffic/</a>       passing order at shared spots (policy = "traffic")
 │   ├── <a href="crates/space">space/</a>         swept robot outlines and the conflict map
+│   ├── <a href="crates/layout">layout/</a>        layout analysis for the checker and the server
 │   ├── <a href="crates/runner">runner/</a>        command line, JSON summary; connects the server and the
 │   │                  simulator (package botsim)
 │   ├── <a href="crates/check">check/</a>         static layout checker (checks: see its README)
