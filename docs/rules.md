@@ -422,6 +422,12 @@ each lift and door by its number.
   node and stops; running and waiting actions become FAILED; the instant action
   is RUNNING until all movement has stopped, then FINISHED. Order ids are kept.
   With no active order or a wrong `orderId` it fails with `NO_ORDER_TO_CANCEL`.
+- `startPause`: the robot brakes and stands, and turns no more; actions run on.
+  It is RUNNING until the robot has stopped, then FINISHED. `stopPause` lets the
+  robot go on and is finished at once; a `startPause` still RUNNING becomes
+  FAILED. botsim's own controller sends neither.
+- `stateRequest` and `factsheetRequest`: finished at once. Over MQTT a
+  `factsheetRequest` is answered with the factsheet.
 - `startCharging` and `stopCharging`: finished at once; `startCharging` fails if
   the robot has no battery or does not stand on a charger (§10a).
 - `enableZoneSet` and `deleteZoneSet` (parameter `zoneSetId`; **S62**, §7c):

@@ -20,9 +20,16 @@ pub fn is_job(order: &str) -> bool {
     !order.is_empty() && !order.starts_with("charge")
 }
 
+/// The order without the `-r` that each new order for the same job gets at its end (a
+/// new route, a step aside).
+fn job_of(order: &str) -> &str {
+    order.trim_end_matches("-r")
+}
+
 /// For each snapshot, the jobs done up to and including it. A job is done when a robot's
-/// order changes away from it (to another job, to a charge, or to nothing). The first
-/// snapshot has no earlier order, so it counts nothing. One entry per snapshot, in order.
+/// order changes away from it (to another job, to a charge, or to nothing); a new order
+/// for the same job (`job-5`, then `job-5-r`) is no change. The first snapshot has no
+/// earlier order, so it counts nothing. One entry per snapshot, in order.
 pub fn jobs_done_by_snapshot(snapshots: &[SnapshotLine]) -> Vec<usize> {
     let mut last: HashMap<&str, &str> = HashMap::new();
     let mut done = 0;
@@ -31,7 +38,7 @@ pub fn jobs_done_by_snapshot(snapshots: &[SnapshotLine]) -> Vec<usize> {
         for r in &s.robots {
             if last
                 .get(r.id.as_str())
-                .is_some_and(|&previous| is_job(previous) && previous != r.order)
+                .is_some_and(|&previous| is_job(previous) && job_of(previous) != job_of(&r.order))
             {
                 done += 1;
             }

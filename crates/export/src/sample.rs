@@ -347,10 +347,10 @@ impl Route {
     /// `None` if the lists do not fit the layout (missing edge or node, edges not joined
     /// as the lists say).
     fn of(layout: &LayoutLine, robot: &RobotRecord) -> Option<Route> {
-        let letter = series_letter(&robot.id)?;
+        let who = Follower::of(layout, &robot.id)?;
         let mut pts: Vec<[f64; 2]> = Vec::new();
-        append_plan(layout, &robot.released, letter, &mut pts)?;
-        append_plan(layout, &robot.planned, letter, &mut pts)?;
+        append_plan(layout, &robot.released, who, &mut pts)?;
+        append_plan(layout, &robot.planned, who, &mut pts)?;
         Route::from_points(pts)
     }
 
@@ -359,7 +359,7 @@ impl Route {
     /// last node), over the layout edges by the shortest way. `None` if there is no such
     /// road.
     fn between(layout: &LayoutLine, start: &RobotRecord, end: &RobotRecord) -> Option<Route> {
-        let letter = series_letter(&start.id)?;
+        let who = Follower::of(layout, &start.id)?;
         // a start at tick 0 has no last node: the node it stands on serves
         let from = match start.last_node {
             Some(n) => n,
@@ -374,7 +374,7 @@ impl Route {
             .or(end.last_node)?;
         let (nodes, edges) = shortest_path(layout, from, to)?;
         let mut pts: Vec<[f64; 2]> = Vec::new();
-        append_plan(layout, &RouteRecord { nodes, edges }, letter, &mut pts)?;
+        append_plan(layout, &RouteRecord { nodes, edges }, who, &mut pts)?;
         Route::from_points(pts)
     }
 
@@ -441,7 +441,7 @@ impl Route {
 fn append_plan(
     layout: &LayoutLine,
     plan: &RouteRecord,
-    letter: char,
+    who: Follower,
     pts: &mut Vec<[f64; 2]>,
 ) -> Option<()> {
     let (nodes, edges) = (&plan.nodes, &plan.edges);
@@ -464,7 +464,7 @@ fn append_plan(
         if k > 0 && from != nodes[k - 1] {
             return None;
         }
-        let mut piece = edge_curve(layout, edge, letter)?;
+        let mut piece = edge_curve(layout, edge, who)?;
         if from != edge.start {
             piece.reverse();
         }
@@ -539,18 +539,47 @@ fn shortest_path(layout: &LayoutLine, from: usize, to: usize) -> Option<(Vec<usi
     Some((nodes, edges))
 }
 
-/// The curve of `edge` for robots of series `letter` (the first letter of the series
-/// name, as in `ACME/Y-001`), from its start node to its end node. A path lists the
-/// types that follow it; a type no path lists drives the straight line.
-fn edge_curve(layout: &LayoutLine, edge: &EdgeRecord, letter: char) -> Option<Vec<[f64; 2]>> {
+/// What picks the curve a robot follows on an edge.
+#[derive(Clone, Copy)]
+enum Follower<'a> {
+    /// The robot's type, `manufacturer/seriesName`, as the layout line records it.
+    Type(&'a str),
+    /// For a robot the layout line gives no type (older recordings): the first letter of
+    /// its serial number, taken to be the first letter of its series name (`ACME/Y-001`
+    /// follows `ACME/Y2`).
+    Letter(char),
+}
+
+impl<'a> Follower<'a> {
+    /// The follower for the robot `id`; `None` if it has neither a type nor a letter.
+    fn of(layout: &'a LayoutLine, id: &str) -> Option<Follower<'a>> {
+        match layout.robots.iter().find(|r| r.id == id) {
+            Some(robot) => Some(Follower::Type(&robot.robot_type)),
+            None => series_letter(id).map(Follower::Letter),
+        }
+    }
+
+    /// Whether this robot follows a path that lists the type `listed`.
+    fn follows(self, listed: &str) -> bool {
+        match self {
+            Follower::Type(t) => listed == t,
+            Follower::Letter(c) => {
+                listed.split('/').nth(1).and_then(|s| s.chars().next()) == Some(c)
+            }
+        }
+    }
+}
+
+/// The curve of `edge` for the robot `who`, from its start node to its end node. A path
+/// lists the types that follow it; a type no path lists drives the straight line.
+fn edge_curve(layout: &LayoutLine, edge: &EdgeRecord, who: Follower) -> Option<Vec<[f64; 2]>> {
     if edge.map_transition {
         return None;
     }
-    let curve = edge.paths.iter().find(|p| {
-        p.types
-            .iter()
-            .any(|t| t.split('/').nth(1).and_then(|s| s.chars().next()) == Some(letter))
-    });
+    let curve = edge
+        .paths
+        .iter()
+        .find(|p| p.types.iter().any(|t| who.follows(t)));
     if let Some(p) = curve.filter(|p| p.points.len() >= 2) {
         return Some(p.points.clone());
     }
@@ -578,7 +607,7 @@ fn turn(from: f64, to: f64, u: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use botsim_record::{EdgePath, NodeRecord, RouteRecord, ShapeRecord};
+    use botsim_record::{EdgePath, LayoutRobot, NodeRecord, RouteRecord, ShapeRecord};
 
     /// A forklift (`Y`) on a quarter bow of radius 10 m, centred on the origin, from
     /// node 0 at (10, 0) to node 1 at (0, 10); the layout has one edge, 0 -> 1.
@@ -723,6 +752,33 @@ mod tests {
             "{}",
             r.heading
         );
+    }
+
+    #[test]
+    fn the_curve_is_picked_by_the_robot_type_not_by_the_serial_number() {
+        let snaps_of = |id: &str| {
+            let at = |deg: f64| {
+                let (x, y) = on_bow(deg);
+                robot(id, x, y, 0.0, StatusRecord::Driving)
+            };
+            vec![snap(1.0, vec![at(10.0)]), snap(2.0, vec![at(50.0)])]
+        };
+        let typed = |id: &str, robot_type: &str| LayoutRobot {
+            id: id.into(),
+            robot_type: robot_type.into(),
+        };
+        // serial `C-001` of series `DR`: the bow, listed for `DR`, is its road
+        let mut l = bow_layout();
+        l.edges[0].paths[0].types = vec!["ACME/DR".into()];
+        l.robots = vec![typed("ACME/C-001", "ACME/DR")];
+        let s = sample_on_roads(&l, &snaps_of("ACME/C-001"), 1.5).unwrap();
+        assert!((s.robots[0].x.hypot(s.robots[0].y) - 10.0).abs() < 1e-6);
+        // serial `Y-001` of series `Y3`: the bow of `Y2` is not its road, so it gets
+        // the chord
+        let mut l = bow_layout();
+        l.robots = vec![typed("ACME/Y-001", "ACME/Y3")];
+        let snaps = snaps_of("ACME/Y-001");
+        assert_eq!(sample_on_roads(&l, &snaps, 1.5), sample(&snaps, 1.5));
     }
 
     #[test]

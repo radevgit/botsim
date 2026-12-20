@@ -733,7 +733,8 @@ impl eframe::App for ViewerApp {
                     .on_hover_text(
                         "The corridors of the layout as light blue bands: how far a robot may \
                          deviate from its path. With a robot selected, only those of its type. \
-                         Robots do not use them yet.",
+                         Robots drive along their lanes and use the corridor only to go round \
+                         something.",
                     );
                 if self.show_corridors && !self.has_corridors {
                     ui.label("no corridor data in this recording");

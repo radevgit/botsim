@@ -68,6 +68,17 @@ fn the_first_snapshot_counts_no_job_and_no_snapshots_count_none() {
 }
 
 #[test]
+fn a_new_order_for_the_same_job_is_no_job_done() {
+    let snapshots = [
+        snapshot(0.0, vec![robot("A", "job-5", None)]),
+        snapshot(1.0, vec![robot("A", "job-5-r", None)]),
+        snapshot(2.0, vec![robot("A", "job-5-r-r", None)]),
+        snapshot(3.0, vec![robot("A", "", None)]),
+    ];
+    assert_eq!(jobs_done_by_snapshot(&snapshots), vec![0, 0, 0, 1]);
+}
+
+#[test]
 fn a_job_is_an_order_that_is_neither_empty_nor_a_charge() {
     assert!(is_job("J1"));
     assert!(!is_job(""));
