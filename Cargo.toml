@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/model", "crates/crowd", "crates/link","crates/vda", "crates/sim", "crates/scenario", "crates/router", "crates/dispatcher", "crates/server", "crates/baseline", "crates/replay", "crates/runner", "crates/record", "crates/export", "crates/viewer", "crates/check", "crates/space", "crates/traffic", "crates/mqtt", "crates/layout", "crates/analysis"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"

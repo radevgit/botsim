@@ -57,8 +57,8 @@ cargo run --release -p botsim -- --replay run.inputs
 
 ```json
 {
-  "recorded_with": "0.3.0",
-  "replayed_with": "0.3.0",
+  "recorded_with": "0.4.0",
+  "replayed_with": "0.4.0",
   "cycles": 36001,
   "same": true,
   "complete": true
