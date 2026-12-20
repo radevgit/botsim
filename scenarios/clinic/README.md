@@ -10,9 +10,9 @@ shows one floor or both side by side.
 
 The walls, doors, places, furniture and people are from floors L1 and L2 of the `clinic` map
 of [Open-RMF's demos](https://github.com/open-rmf/rmf_demos) (Apache License 2.0), converted
-to botsim's files. Furniture and people are drawn for looks only: only the walls and doors
-stop the robots. The objects outside the building are left out. The job rate and the door,
-lift and pick/drop times are assumed.
+to botsim's files. The walls, furniture and figures of people are drawn for looks only: the
+robots keep off them because the lanes do, and only the doors stop them. The objects outside the building are
+left out. The job rate and the door, lift and pick/drop times are assumed.
 
 ![The corridors of floors L1 and L2](corridors.png)
 

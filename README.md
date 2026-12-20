@@ -28,12 +28,14 @@ deadlocks           3  (25 to 60 s each, all resolved)
 - Messages: standard VDA 5050 3.0.1, no custom fields, checked against the
   official schemas
 - MQTT: with an `[mqtt]` section in the scenario, the run goes through your
-  broker ([translation details](crates/vda/README.md))
+  broker ([MQTT details](crates/mqtt/README.md))
 - Your own fleet controller: with `fleet = "external"` in `[mqtt]`, only the
   robots run here and your controller drives them over VDA 5050 3.0.1, or 2.1
   with `version = "2.1"` (example: `scenarios/mqtt/ring_robots_only.toml`)
 
 ## Quick start
+
+Needs Rust 1.95 or later.
 
 ```sh
 # run a scenario, print a JSON summary
@@ -98,7 +100,8 @@ botsim/
 
 Each crate's package is `botsim-<folder>`, except the runner, which is `botsim`.
 
-Details: [run](crates/runner/README.md), [check](crates/check/README.md),
+Details: [scenario file](crates/scenario/README.md), [rules](docs/rules.md),
+[run](crates/runner/README.md), [check](crates/check/README.md),
 [conflict map](crates/space/README.md), [viewer](crates/viewer/README.md),
 [video](crates/export/README.md).
 

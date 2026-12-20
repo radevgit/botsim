@@ -52,35 +52,6 @@ found.
   differs in the state checksum from the first cycle. Comparing the messages only
   leaves the state aside (it is not computed) and says whether every cycle gave the
   same messages, held-back reasons and reservations.
-- **Watched traffic recordings made before the held road was shown** (botsim
-  `b415c5a`, where a watcher got no reservations under the traffic rules) do not
-  replay as recorded: a watched outbox now carries the held road, which is in the
-  **messages** checksum, so the first cycle with a held road differs. Their state is
-  the same in every cycle (checked on a 600 s `m1_short` run: with the reservations
-  of each outbox taken as `Some(empty)`, the messages match the recorded checksums
-  and the state matches, in all 12,001 cycles). Unwatched recordings and baseline recordings replay unchanged.
-- **Recordings made with botsim `3df8817`,** before the traffic rules were asked
-  about a job for a robot on a parking trip: baseline recordings replay unchanged. A
-  traffic recording replays up to the first such job of which the module cannot place
-  the first part; there the decisions change (the old build sent the job all the
-  same), so messages and state differ. A recording without such a job replays
-  unchanged. What the controller keeps of a refusal is in the **state** checksum only
-  while it is there. (Checked on three M1 runs of two hours, unwatched: a baseline
-  one and a traffic one without a refusal match in all 144,001 cycles; a traffic one
-  differs from cycle 16,914, its first refused job.)
-- **RELEASE zones under the traffic rules (step Z1).** The format is unchanged: the setup
-  of a recording already holds the site's zones, and the traffic module now gives them to
-  its adapter at start and answers the robots' zone requests. So a recording of a zone run
-  made by a build before step Z1 does not replay the same on this build: the answers the
-  old build left out differ from the first answered request (checked on a ring_jobs run
-  under the traffic rules: cycle 474, t = 23.65 s, the first request of the run; the state
-  differs from cycle 1, since the module now holds the zones). Conversely, a build before
-  step Z1 replaying a new zone recording differs at that same cycle (messages only), and
-  its state from cycle 1. Recordings without zones, and baseline recordings, replay the
-  same as before (checked on m1_short and mixed_fleet under the traffic rules, and on ring_jobs
-  without zones and under the baseline). The wait reasons of a zone run also changed (step Z1,
-  I80): the held-back reasons are in the messages checksum, so a recording of a zone run made
-  before that differs from the first cycle where a robot's wait reason changes.
 - Only the traffic rules and the dispatcher that botsim has can be recorded.
 - A file that is damaged, cut off or something else gives an error, not a panic. The
   cycles before a break are replayed.

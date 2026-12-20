@@ -22,9 +22,9 @@ let report = botsim_check::run_scenario(path, &botsim_check::Options::default())
 ```
 
 The crate docs (`cargo doc -p botsim-check --open`) describe the library API.
-How to show the results in a viewer: `discover/briefs/checker_for_viewer.md`.
-The problems behind many checks were found by simulation: `docs/graph_problems.md`
-(G1 to G12).
+No input file makes it panic: unusable files are a `LoadError`, layout problems are
+findings. The problems behind many checks were found by simulation:
+[graph problems](../../docs/graph_problems.md) (G1 to G12).
 
 ## Checks
 
@@ -34,7 +34,7 @@ of the fleet (types of the scenario's factsheets), on the whole LIF file.
 
 | check (name in findings) | what it looks for | level | source |
 |---|---|---|---|
-| `structure` | edge refers to a node that exists in no layout of the file; node, edge or station id used twice | error | brief check 1 |
+| `structure` | edge refers to a node that exists in no layout of the file; node, edge or station id used twice | error | |
 | `structure` | robot type named in edge properties that is not in the fleet | warning | |
 | `structure` | edges that have no properties for a fleet type (it cannot use them) | info | |
 | `factsheet` | a factsheet the checks cannot use (e.g. unsupported kinematics) | error | |
@@ -43,18 +43,20 @@ of the fleet (types of the scenario's factsheets), on the whole LIF file.
 | `start` | scenario start nodes: node missing or not allowed for the type (error); robot cannot drive off in its start heading, start node outside the biggest connected set, start nodes less than 6 m apart (warning); start node used twice (error) | error / warning | G8 |
 | `spacing` | edges whose end nodes are closer than the longest allowed robot plus its protective field (from the factsheet's safety envelope, else the simulator's 0.3 m) | warning | G3 |
 | `length` | straight edges longer than 2.5 times the longest allowed robot (a convoy cannot form); the text gives the share of the road | warning | G4 |
-| `conflict` | pairs of edges **without a common node** whose swept robot outlines overlap, per pair of robot types (including a type with itself); overlaps shallower than `min_overlap` (0.05 m) are left out | warning | check 5, G5, G6, G11 |
-| `conflict` (node-edge) | a robot **standing on a node** (with the heading of an edge to or from it) against an edge that does not touch that node, driven by another robot; per ordered pair of robot types; the finding lists the nodes and the edges as places and the deepest case in the text | warning | check 5, G6 |
-| `clearance` | needs the geometry file (`--geometry`, or `Options::geometry` / `Inputs::geometry`): the swept outline of a robot type against walls (polyline segments), racks and shelves (filled polygons) on the same map; station outlines and `other` shapes are not obstacles; the finding gives the deepest overlap (m), hits not deeper than 1 mm or than `min_overlap` (0.05 m) are left out; shapes on a map the layout does not have are ignored (info) | warning / info | check 4, G9 (partly) |
+| `conflict` | pairs of edges **without a common node** whose swept robot outlines overlap, per pair of robot types (including a type with itself); overlaps shallower than `min_overlap` (0.05 m) are left out | warning | G5, G6, G11 |
+| `conflict` (node-edge) | a robot **standing on a node** (with the heading of an edge to or from it) against an edge that does not touch that node, driven by another robot; per ordered pair of robot types; the finding lists the nodes and the edges as places and the deepest case in the text | warning | G6 |
+| `clearance` | needs the geometry file (`--geometry`, or `Options::geometry` / `Inputs::geometry`): the swept outline of a robot type against walls (polyline segments), racks and shelves (filled polygons) on the same map; station outlines and `other` shapes are not obstacles; the finding gives the deepest overlap (m), hits not deeper than 1 mm or than `min_overlap` (0.05 m) are left out; shapes on a map the layout does not have are ignored (info) | warning / info | G9 (partly) |
 | `exits` | nodes of a type's biggest connected set that have only one edge the type may drive out of them (a held-up robot cannot be re-routed); count and share in the text, the nodes as places | info | G12 |
 | `waiting` | the scenario names waiting places (`[waiting]`, or the `wait_nodes` of kept-clear areas) and none of them is in a robot type's biggest connected set: the idle robots of that type are never sent to one and stay where their last job ended; one finding per type, the waiting places as ids | warning | |
-| `exit-block` | needs the conflict map: a **place** (a station's interaction node, or a dead-end node with one neighbour) with one edge out, whose **way out** (the only edge that may follow, up to the first node with two or more choices) a robot can block from a node where it **waits** for the place: both can stand there at once (as they arrived), the node is on the way or conflicts with it in the map, and on a shortest way from it to the place the next edge or its end node conflicts with the robot on the place, or ends at it. One finding per layout and pair of types (two under the traffic rules, see the end). It names the risk of a deadlock; whether a controller lets a robot wait there it cannot say. botsim's own traffic rules are known: for a scenario with `policy = "traffic"`, the cases they prevent (the blocking node is on the dead-end spur or the junction in front of it) are a separate `info` finding | error / warning / info | brief U6 |
+| `exit-block` | needs the conflict map: a **place** (a station's interaction node, or a dead-end node with one neighbour) with one edge out, whose **way out** (the only edge that may follow, up to the first node with two or more choices) a robot can block from a node where it **waits** for the place: both can stand there at once (as they arrived), the node is on the way or conflicts with it in the map, and on a shortest way from it to the place the next edge or its end node conflicts with the robot on the place, or ends at it. One finding per layout and pair of types (two under the traffic rules, see the end). It names the risk of a deadlock; whether a controller lets a robot wait there it cannot say. botsim's own traffic rules are known: for a scenario with `policy = "traffic"`, the cases they prevent (the blocking node is on the dead-end spur or the junction in front of it) are a separate `info` finding | error / warning / info | |
+| `place-conflict` | needs the conflict map: a robot parked on a **place** (a waiting place of a kept-clear area, or the interaction node of a `parking` or `charger` station) conflicts with a robot standing on the road node the place hangs off, or on a road node next to it. An error if that road node is on a through route, so that through traffic is held up | error / warning | |
+| `areas` | the `[[area]]` sections of the scenario: a `nodes` key, no polygon, a bad polygon or no map to say (error); no node inside the polygons (warning); else how many nodes are inside (info) | error / warning / info | |
 | `loop` | closed one-way loops (simple cycles of drivable edges, turn rules apply, up to 150 m, two-way roads excluded) that hold fewer robots (length / (robot length + protective field)) than the scenario has robots of that type; needs a scenario (robot counts) | warning | G10 |
 | `corridor` (narrow) | a LIF `corridor` with `corridorReferencePoint` `CONTOUR` that is narrower, on one side, than the robot type: the robot is out of it on the edge itself. A corridor that bounds the kinematic center cannot be too narrow | warning | |
 | `corridor` (wall) | needs the geometry file: the area the corridor lets the body into (for a corridor that bounds the kinematic center: the widths plus the body on each side) against walls, racks and shelves; `other` shapes are not obstacles, as in `clearance`. The finding gives the deepest case (m, across the edge); hits less deep than `min_overlap` are left out | warning | |
 | `shelving` | needs the geometry file: an interaction node of a station of type `rack` or `shelf` with no rack or shelf within 2.5 m on its map | warning | G9 |
-| `corner` | a node within 3 m of the corner of a turn arc (an edge with a trajectory turning 25 to 100 degrees; the corner is where the tangents at its two ends meet) that is not the arc's start or end; a node exactly at the corner (< 5 cm) is the junction's own corner node and not reported (that case is G6, found by the node-edge `conflict`). `warning` only if a robot standing on the node overlaps the swept outline of that arc (a node-edge conflict in the conflict map), else `info` (also `info` without a conflict map) | warning / info | G6b, viewer request |
-| `door` | scenario `[[door]]`: edge missing in the layout (error); a robot type wider than `passage_width` on a door edge it may drive (warning). `[[lift]]`: floor that is not a map, stop node missing or not on a floor of the lift (error). The cabin size is not in the scenario, so it is not checked | error / warning | check 3 |
+| `corner` | a node within 3 m of the corner of a turn arc (an edge with a trajectory turning 25 to 100 degrees; the corner is where the tangents at its two ends meet) that is not the arc's start or end; a node exactly at the corner (< 5 cm) is the junction's own corner node and not reported (that case is G6, found by the node-edge `conflict`). `warning` only if a robot standing on the node overlaps the swept outline of that arc (a node-edge conflict in the conflict map), else `info` (also `info` without a conflict map) | warning / info | G6b |
+| `door` | scenario `[[door]]`: edge missing in the layout (error); a robot type wider than `passage_width` on a door edge it may drive (warning). `[[lift]]`: floor that is not a map, stop node missing or not on a floor of the lift (error). The cabin size is not in the scenario, so it is not checked | error / warning | |
 
 Both kinds of `conflict` finding (edge-edge and node-edge) are classified. *Near a
 junction* (a diverge or merge: a node of one edge and a node of the other are at most
@@ -67,12 +69,12 @@ The swept outlines and the conflict map are computed by the library crate `botsi
 0.10 m, CLI `--clearance <m>`): in the map two bodies **nearer** than this count as conflicting
 (overlap too; `depth` 0 and `distance` > 0 for a near miss). The findings keep to real overlaps
 (`min_overlap`), so the clearance changes only the map. `check_all` and `check_inputs` use
-clearance 0 (as before).
+clearance 0.
 
 Also computed, not a finding: the **conflict map** (`report.conflict_map`): every pair of
 different edges on the same map whose swept outlines overlap, per pair of robot types, with
 the overlap depth and whether the two edges share a node (`pairs`), and the node-edge conflicts
-with their depth (`node_pairs`). Ids only; see the note for the viewer for the format.
+with their depth (`node_pairs`). Ids only; `--conflicts <file>` shows the format.
 
 ## How the swept outline is made
 
@@ -107,22 +109,3 @@ What comes out is expected for demonstration fragments, not a sign of wrong chec
 - `spacing` in 05, 09, 14: very short edges (0 to 0.4 m); `conflict` in 07 to 10, 16: stations whose
   nodes lie 1 to 2 m apart.
 - 15 and 17 (a rack station of three stations, an edge with a trajectory): no findings.
-
-## Not done yet
-
-- Clearance: only the deepest hit per edge (no position of the hit along the edge); depth is
-  exact for convex obstacles only.
-- Two robots on two different nodes: in the conflict map (`node_node_pairs`), but no finding yet.
-- The protective field and driving backwards in the swept outline.
-- G2 (turn arc does not fit): needs an arc radius, which the layout and the factsheet do not give
-  (open question). G5 (branch inside a siding): no separate check; the uncovered conflicts of
-  `conflict` find the overlaps it causes.
-- Lift cabin size against the robot (the scenario has none); turning ability (the factsheet has
-  no turning radius).
-- Node pairs that are not joined by an edge in the spacing check.
-
-## Rules for the code
-
-No panics on anything the input files cause: unusable files are a `LoadError`, layout
-problems are findings. Touch only this crate; `botsim-model` and `botsim-scenario` are used
-read-only.

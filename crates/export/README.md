@@ -56,7 +56,7 @@ botsim-export <recording.jsonl> <out-dir> [--map <mapId>] [--size WxH]
 | `--speed X` | `1` | simulated seconds per video second; `10` is ten times faster than the run |
 | `--from <s>`, `--to <s>` | first / last snapshot | the part of the run to draw, in simulated seconds |
 | `--no-clock` | clock on | leave out the clock (the words `240.0 s`, or the digits of `digital_clock`) |
-| `--waits` | off | the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (release orange, zone blue, lift purple, door brown, safety stop black), and a ring in that colour round a robot whose blocker is unknown. A recording made before the wait was recorded shows neither. No legend in the frames |
+| `--waits` | off |the "waiting caused by others" overlay: instead of the red blocking arrows, an arrow from each waiting robot to its blocker coloured by reason (release orange, zone blue, lift purple, door brown, safety stop black), and a ring in that colour round a robot whose blocker is unknown. A recording made before the wait was recorded shows neither. No legend in the frames |
 
 - Frame number k shows the simulated time `from + k × speed / fps`. Robot
   positions are interpolated between the snapshots of the recording, so the
@@ -95,13 +95,13 @@ in the shape of the floor (the view keeps a margin of 5% on each side; a floor o
   and other shapes lie flat. The effect is some pixels wide, so a larger `--size` shows
   it better.
 
-- `zones = true` draws each area of the scenario (Z1, from the layout line of the
+- `zones = true` draws each area of the scenario (from the layout line of the
   recording) on this floor as a light translucent disc round each of its nodes, under
   the robots. A kept-clear area is light blue; an area whose edges cost more (factor
   above 1) is light amber; a kept-clear area with a factor is blue. An area with neither
   is not drawn. The name of the area is written in small text over the middle of its
-  nodes when the font is available. A recording without `areas` (made before Z1) shows
-  no zones, even with the key on.
+  nodes when the font is available. A recording without `areas` shows no zones, even
+  with the key on.
 
 - No file, or no key: the frames as without it. The recording needs reservations for
   the held road: a recording made without a watcher has none, and shows none.
@@ -134,8 +134,9 @@ What a frame shows: static geometry (walls, racks, shelves, stations), the track
 graph (one-way edges have an arrowhead; a curved edge is drawn as its curve, and if
 robot types follow different curves on an edge, all of them are drawn dimmed), the
 held road if the movie file asks for it (each robot's held nodes and edges in its own
-colour, under the robots), the robots (body and heading, coloured by status; a charging
-robot, status `Charging` (V4), has the grey of an idle one and a steady yellow-orange
+colour, under the robots), obstacles (brown discs with a dark rim), people (pink discs),
+the robots (body and heading, coloured by status; a charging
+robot, status `Charging`, has the grey of an idle one and a steady yellow-orange
 border, a little thicker, with no blinking), red rings
 around robots in a deadlock, magenta rings around robots that overlap (in a big hall
 the roads, nodes and arrowheads are drawn at least 2, 6 and 7 pixels big, so they stay

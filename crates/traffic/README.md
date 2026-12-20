@@ -81,7 +81,7 @@ How it works and why skipped attempts and the one-search placement stay exact:
   conflicting places when the second one is added; it names them. A claim horizon does not
   change this: a part has its orders before any of it is released.
 - **No deadlock guarantee.** An order over whole routes would give one, but routes are taken
-  in parts, and robots can come to wait for each other for good (see below). With a claim
+  in parts, and robots can come to wait for each other for good. With a claim
   horizon the order covers only parts of at most H nodes (longer only for a stretch kept
   whole), so robots wait at the ends of their parts more often, and the module sees less far
   ahead what could lock them.
@@ -121,8 +121,8 @@ if let Some(answer) = traffic.release(robot, 4) {
 | `cycle_start(&[Report])` | first in every cycle | the reports that cannot be; the others are taken |
 | `release(robot, limit)` | per robot | `Release { through, reroute }` |
 | `reroute_needed(robot)` | any time | `Reroute { avoid }`: what another way should keep clear of |
-| `next_stop(robot)` | any time (R2) | `NextStop { node, edge, destination }`: the node the robot waits to enter, the edge into it, and whether it is the route's last node (on the wanted route when the taken one stops short of it); `None` if nothing beyond the released part. Who holds the node: `holder` |
-| `waiting_behind(robot, standing)` | any time (R1) | `Reroute { avoid }` for the pieces the robot waits to enter at its next node, if the robot that holds them back passes `standing`; the caller decides the time (the server does, `standing` module) |
+| `next_stop(robot)` | any time | `NextStop { node, edge, destination }`: the node the robot waits to enter, the edge into it, and whether it is the route's last node (on the wanted route when the taken one stops short of it); `None` if nothing beyond the released part. Who holds the node: `holder` |
+| `waiting_behind(robot, standing)` | any time | `Reroute { avoid }` for the pieces the robot waits to enter at its next node, if the robot that holds them back passes `standing`; the caller decides the time (the server does, `standing` module) |
 | `cut_short(robot)` | its order is refused or being cancelled | it still holds what was released |
 | `cancelled(robot, Cancel)` | a state report on the cancel | `true` once confirmed: what is beyond where it stands is free |
 | `zone_request(robot, zone_set, zone)` | a request to enter a RELEASE zone | `Granted` or `Queued` |
@@ -134,8 +134,9 @@ conflict's group by hand.
 ## Running it in botsim
 
 The scenario file says that the module runs
-([botsim-scenario](../scenario/README.md)). The example scenarios say
-`policy = "baseline"`; change that line in the file:
+([botsim-scenario](../scenario/README.md)). Most example scenarios say
+`policy = "baseline"` (the clinic, warehouse6 and warehouse9 ones say `"traffic"`); change
+that line in the file:
 
 ```toml
 policy = "traffic"
@@ -146,9 +147,9 @@ cargo run --release -p botsim -- scenarios/mixed/mixed_fleet.toml
 ```
 
 The horizon is set there too, by `claim_horizon` and `claim_whole_stretches`. The
-example scenarios say `claim_horizon = 3`, `ring_jobs.toml` among them. Its RELEASE zone
-is answered by the module under the traffic rules (step Z1): ring_jobs gives 29 of 35 jobs
-done with no horizon and with horizon 3, as without its zone.
+example scenarios with a controller say `claim_horizon = 3`, `ring_jobs.toml` among them.
+Its RELEASE zone is answered by the module under the traffic rules: ring_jobs gives 29 of
+35 jobs done with no horizon and with horizon 3, as without its zone.
 
 The adapter is [`server/src/traffic_policy.rs`](../server/src/traffic_policy.rs), behind the
 slot of the [fleet server](../server/README.md) for the traffic rules. It builds the conflict
@@ -170,42 +171,19 @@ with `route_load_weight` keep away from what others hold, and the dispatcher sen
 to a charger or parking place another one holds. What is only in a taken part, not yet
 released, does not count.
 
-## Not solved
+**RELEASE zones** are given to the module by the adapter (at start, per robot type, from the
+path each edge is driven on and the nodes inside), and zone requests are answered from it
+(`zone_request` is the answer, `zone_holders` names the robots that keep a zone from one).
+A zone piece is held until the robot has left that piece, i.e. reached its end node.
 
-- **Deadlocks remain.** In botsim's M1 measurement (12 robots, 90 runs of two hours, at
-  commit `dd988c4` with the safety field in the map) there were 19 deadlocks, and in 13 runs
-  the whole fleet stopped. No collision. Against a ring the module can only ask for another
-  way; the controller may have none, and botsim's gives none to a job with a lift or a door.
-- **The way out is not kept free.** A robot that waits next to a station with one way in and
-  out can keep the robot there from ever leaving.
-- **Two robots already standing in conflicting places** (the same node, one zone) get no new
-  route. A cancel helps only if it stops a released robot short of the conflict; otherwise
-  an operator has to move one.
-- A head-on meeting on a single lane without a passing place is not prevented
-  (`scenarios/corridor/corridor_deadlock.toml`).
-- **Adapter gaps:**
-  - RELEASE zones are given to the module by the adapter (at start, per robot type, from the
-    path each edge is driven on and the nodes inside) and zone requests are answered from it
-    (step Z1; `zone_request` is the answer, `zone_holders` names the robots that keep a zone
-    from one). Still open: two robots already standing in one zone (T31), and zone types other
-    than RELEASE.
-  - A zone piece is held until the robot has left that piece, i.e. reached its end node, not
-    when it leaves the zone's border: an edge that touches a zone is held as a whole, so a robot
-    past the zone's border on such an edge still holds it, and a robot behind it waits longer
-    than it must. (Step Z1; the module stays on the safe side.)
-  - Refused or cancelled orders (step Z2) are passed on by botsim's adapter
-    (`crates/server/src/traffic_policy.rs`, `route_dropped`). The module cuts the route at the
-    last node released to the robot, and what was released and is not left stays held until
-    the robot is proven not to drive it: a cancel confirmed (`cancelOrder` FINISHED, or FAILED
-    with NO_ORDER_TO_CANCEL, the robot not driving, on a node, with nothing left), or a new order
-    refused and never taken (the robot not driving, on the order's first node, with nothing of
-    the order left, and its state naming another order). A route never sent is freed at once.
-    The first is the module's confirmation (`cancelled`). The second goes beyond the module's
-    own wording: it needs no cancel, since the robot never took the order.
-  - Limits of the proofs: they read the robot's state only, not the refusal error (an error may
-    be stale when an order id is sent again). A robot whose state no longer lists its cancel
-    action keeps what it held, for good.
-  - The controller can only be told nodes to keep clear of.
+**Refused or cancelled orders** are passed on by the adapter (`route_dropped`). The module
+cuts the route at the last node released to the robot, and what was released and is not left
+stays held until the robot is proven not to drive it: a cancel confirmed (`cancelOrder`
+FINISHED, or FAILED with NO_ORDER_TO_CANCEL, the robot not driving, on a node, with nothing
+left), or a new order refused and never taken (the robot not driving, on the order's first
+node, with nothing of the order left, and its state naming another order). A route never sent
+is freed at once. The first is the module's confirmation (`cancelled`). The second goes beyond
+the module's own wording: it needs no cancel, since the robot never took the order.
 
 ## Tests
 

@@ -1,7 +1,9 @@
 # botsim (runner)
 
 The command line: runs a scenario headless and prints a JSON summary (jobs,
-throughput, waiting, collisions, deadlocks, where each robot ended). Without
+throughput, waiting, collisions, deadlocks, where each robot ended). With
+obstacles or people in the scenario it also has `obstacles` and `people`; if a
+robot stood still as long as the deadlock timeout, `standstill_count`. Without
 `--timing` the same scenario and files always give the same output. The scenario
 file format is in [botsim-scenario](../scenario/README.md).
 
@@ -23,7 +25,7 @@ The settings of a run are in the [scenario file](../scenario/README.md); the opt
 say what is written besides and what is replayed. The scenario's `policy` says who
 decides which robot may go: the [bundled baseline](../baseline/README.md)
 (`"baseline"`, the default) or the [traffic module](../traffic/README.md)
-(`"traffic"`; it answers RELEASE zone requests, since step Z1). How far ahead the
+(`"traffic"`; it also answers RELEASE zone requests). How far ahead the
 traffic module takes routes is the scenario's `claim_horizon`.
 
 | Option | |

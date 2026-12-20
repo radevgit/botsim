@@ -18,7 +18,8 @@ The layout graph (`Graph`), the robot types (`RobotSpec`) and the zones
 
 | Type | |
 |---|---|
-| `world::World` | the world: add robots, doors and lifts, send them messages, step, get their reports and the results |
+| `world::World` | the world: add robots, doors, lifts, obstacles, walks and breakdowns, send messages, step, get the reports and the results |
+| `obstacle::ObstacleSpec`, `people::WalkSpec` | a thing that appears and is removed; a route people walk |
 | `robot::Unread` | what was sent to a robot and could not be read, with its error |
 | `jobs::JobGenerator` | seeded random transport jobs (pickup node, drop node) |
 | `observer::Observer` | a read-only view of the run, e.g. for a recording or a viewer |
@@ -46,15 +47,22 @@ simulator and the server do not depend on each other.
 
 - **Orders:** base and horizon, order updates, rejection with the VDA 5050
   errors. Node actions are timed waits with their blocking types.
-- **Instant actions:** `cancelOrder`, `startCharging`, `stopCharging`,
-  `enableZoneSet`, `deleteZoneSet`; others are answered with an error.
+- **Instant actions:** `cancelOrder`, `startPause`, `stopPause`, `startCharging`,
+  `stopCharging`, `enableZoneSet`, `deleteZoneSet`, `stateRequest`,
+  `factsheetRequest`; others are answered with an error.
 - **Driving:** differential, omnidirectional and three-wheel robots; straight
   edges and LIF trajectories; edge orientation, rotation rules and speed limits;
   driving through nodes where it can; several maps.
 - **Safety stop:** a protective field ahead of a moving robot; it brakes for
-  another robot or an obstacle in it.
+  another robot, an obstacle or a person in it.
 - **Obstacles:** circles such as chairs that appear and are removed at set times
   (`World::add_obstacle`).
+- **People:** they walk set routes, give way to robots and step around a standing
+  one (`World::add_walk`). A robot cannot tell a person from a thing.
+- **Going round:** where an edge's corridor has room, a robot that has stood 3 s
+  before a thing asks its controller and drives round it.
+- **Breakdowns:** a robot stops and reports a fault, and may be repaired
+  (`World::add_breakdown`).
 - **Doors and lifts**, with their own command ports; one robot rides a lift at a
   time.
 - **RELEASE zones:** robots request them and do not enter before they are
@@ -68,10 +76,10 @@ simulator and the server do not depend on each other.
 
 - It does not decide anything: no routes, no job assignment, no traffic rules.
 - Collisions and deadlocks are reported, not prevented or resolved.
-- No walls, and no people that move. A robot standing at a node has no protective
-  field; one turning there sees only obstacles.
+- No walls. A robot standing at a node has no protective field; one turning there
+  looks only for obstacles and people, not for robots.
 - Zone types other than RELEASE are loaded and checked, but robots do not react
   to them. One zone set, for one map.
-- No edge actions, pause, operating modes, `factsheetRequest` or breakdowns.
+- No edge actions. The operating mode is always `AUTOMATIC`.
 
 The exact rules are in [docs/rules.md](../../docs/rules.md).

@@ -35,12 +35,12 @@ bundled one's place (`Controller::with_dispatcher` in `botsim-server`).
 `baseline::BaselineDispatcher`, kept as the reference:
 
 - Low robots go to free chargers, the nearest pair first (only if charging is
-  set). A free robot below the low limit takes no job (S1).
+  set). A free robot below the low limit takes no job.
 - The oldest job first, to the nearest robot (by route length) that is free or on
   its way to a parking place; ties go to the lower robot number. A job no such
   robot can do does not block the jobs behind it.
 - Free robots that got nothing go to free parking places, the nearest pair first.
-- Keep-clear areas (W1; the `keep_clear` method of `Control` gives them, by default none):
+- Keep-clear areas (the `keep_clear` method of `Control` gives them, by default none):
   a robot without a job, not charging, in a kept-clear area (or waiting there for a
   charger) goes to the nearest free waiting place of its area, before the parking step,
   and waits there. No charge queue: a robot below the low limit tries the chargers again

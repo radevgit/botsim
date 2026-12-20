@@ -3,7 +3,7 @@
 Replays a botsim recording in a window: where the robots are, what they do (colour
 by status), who blocks whom, where a deadlock forms. The picture is the same one
 `botsim-export` draws for a video (same colours, same drawing), made for the size
-of the window.
+of the window. Obstacles are brown discs with a dark rim, people pink discs.
 
 ![The viewer on a warehouse run: the map with robots coloured by status, the selected robot's details and the status counts on the right, the timeline below](screenshot.png)
 
@@ -32,6 +32,8 @@ Controls:
 | the **Held road** box | the nodes and edges each robot holds, drawn under the robots, each robot in its own colour (the same for the whole recording); with a robot selected, the others are faded and its held road is drawn strong. Off at the start. A recording made without a watcher has none, so the box shows nothing for it; the road-use heat map (**Usage**) counts the same edges |
 | **B**, or the **Blocking arrows** box | the red arrows from each waiting robot to the robot that blocks it. Off at the start. With the **Waits** box on, the coloured waits arrows are drawn instead and this box does nothing |
 | **Z**, or the **Zones** box | the areas of the scenario as light translucent discs round their nodes, under the robots: keep-clear areas light blue, areas whose edges cost more light amber, an area with neither not drawn; the name of each area in small text when the font is available. Off at the start. A recording made before the areas were recorded shows none |
+| the **Corridors** box | the corridors of the layout as light blue bands: how far a robot's body may go to the left and right of a lane; with a robot selected, only those of its type. Off at the start |
+| **R** | the roads: with arrows, then thin lines, then off |
 | the floor menu | only for a layout with more than one floor: one floor, or **All floors** side by side in a grid (shown at the start). The grid is a view of its own: node dots, the usage heat map (one colour scale for all floors), the layout check's findings and clicks on robots and nodes work on every floor; a jump to a node rings it and stays in the grid. Zoom is in the single floor view only |
 | **click a robot** | its details appear in the side panel; click empty floor to deselect |
 | the slider | scrub through the run |
@@ -62,7 +64,7 @@ jump, from a link or the box, only pans: the zoom stays as it is (at the whole f
 there is nothing to pan, so the view stays), and it switches floor if the node is on
 another one.
 
-The status table at the right lists every status, `Charging` (V4) directly after
+The status table at the right lists every status, `Charging` directly after
 `Idle`, with a count; an idle robot that is charging is counted as `Charging`, not as
 `Idle`. Its swatch is the robot's own look (grey with the orange border).
 A robot that has broken down is `Broken`: red, with a white X on it.
@@ -71,8 +73,8 @@ The time line at the bottom is a stacked histogram of the robot statuses over
 time (the colours of the table at the right, the first status at the top; `Charging` is
 a grey with an orange tint, after `Idle`) and is also
 the scrubber: click or drag on it to jump. Each status with a robot at that moment is at
-least 1 pixel high (V5), so a few robots show; the column keeps its height, and the
-pixels of the minimum come from the largest band. A recording made before V4 shows its
+least 1 pixel high, so a few robots show; the column keeps its height, and the
+pixels of the minimum come from the largest band. An older recording shows its
 charging robots (idle, with the `charging` flag) as `Charging`, in the table, the strip
 and the picture. The wheel zooms, dragging moves the picture,
 and the **Show all** button (beside the zoom factor) shows the whole floor again. A

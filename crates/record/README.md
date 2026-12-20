@@ -17,8 +17,8 @@ cargo run --release -p botsim -- --record run.jsonl scenarios/ring/ring_jobs.tom
 
 ## Format (version 1)
 
-Line 1 is the layout, every other line a snapshot, or an obstacle that appears or
-is removed. Maps, nodes, edges and robots are referred to by their position in the
+Line 1 is the layout; every other line is a snapshot, an obstacle that appears or
+is removed, or the people who are there. Maps, nodes, edges and robots are referred to by their position in the
 lists.
 
 **Obstacle** (`"type": "obstacle"`): `id`, `map`, `x`, `y`, `radius`, `time` and
@@ -26,17 +26,21 @@ lists.
 snapshot in which that shows. A recording without obstacles has no such line; a
 reader made before them cannot read one that has.
 
+**People** (`"type": "people"`): `time` and `people`, each with `id`, `map`, `x`, `y`
+and `radius`. One comes before each snapshot with people in it, and one more, empty, when
+the last has gone. A recording without people has no such line. Between two lines a
+person has moved in a straight line (`people_at`).
+
 **Layout** (`"type": "layout"`): `version`; `maps`; `nodes` (id, map, x, y);
-`edges` (id, start, end, length, map_transition, and the curves per robot type
-where there are any); `geometry` (static shapes); `robots` (id and type); `areas`
-(Z1, optional: each area of the scenario with `name`, `keep_clear`, `factor`, its
-`nodes`, each with id, map, x and y, and its `polygons` (A12): each with its `map` (an index
-into `maps`) and `corners` in metres; the field is left out when there are no areas). A
-recording made before A12 has no `polygons`: its areas are drawn as discs round their nodes.
-A kept-clear area is one an idle robot is sent away from (W1); `factor` is the cost
-factor of its edges (A1), 1.0 for none. A recording made before Z1 has no `areas`, so
-its viewer and exporter show no zones. The format version stays 1: the field is
-optional, like `geometry` and `robots`. `start_unix_ms` (optional too) is the time of
+`edges` (id, start, end, length, map_transition, and, where there are any, the curves
+and the corridors per robot type); `geometry` (static shapes); `robots` (id and type); `areas`
+(optional: each area of the scenario with `name`, `keep_clear`, `factor`, its
+`nodes`, each with id, map, x and y, and its `polygons`: each with its `map` (an index
+into `maps`) and `corners` in metres; the field is left out when there are no areas). An
+older recording without `polygons` has its areas drawn as discs round their nodes.
+A kept-clear area is one an idle robot is sent away from; `factor` is the cost
+factor of its edges, 1.0 for none. A recording without `areas` shows no zones. The
+format version stays 1: the field is optional, like `geometry` and `robots`. `start_unix_ms` (optional too) is the time of
 tick 0, from the scenario's `start_time`, in milliseconds since the Unix epoch: with it
 the clock of the viewer and of the videos shows the time of day (UTC); without it, as in
 a recording made before the field, the clock counts from 00:00:00. Snapshot times are
@@ -61,16 +65,14 @@ robot waits for others, not during its own stop.
 `status` has the values `Idle`, `Charging`, `Driving`, `Turning`, `Acting`,
 `WaitingForRelease`, `WaitingForZone`, `WaitingForLift`, `RidingLift`, `Held`,
 `Obstructed` and `Broken` (broken down; a viewer made before it cannot read such a
-recording). `Charging` (V4) is written instead of `Idle` for a robot that is idle
+recording). `Charging` is written instead of `Idle` for a robot that is idle
 and charging (its `charging` flag is true); the simulator's own status stays `Idle`.
 An idle robot that is not charging, also one waiting near a charger, is `Idle`. The
-`charging` flag itself is written as before. Recordings made before V4 have no
-`Charging` value, but their charging robots are `Idle` with the flag set. The readers
-(`read_recording`, `read_recording_partial`) read such a robot as `Charging` (V5), so
-the viewer and the exporter show it as charging; the file itself is not changed. Other
-robots, and robots already written as `Charging`, read unchanged. An older reader does
-not know `Charging`, so a recording with it is for the current viewer and exporter. The
-format version stays 1.
+`charging` flag itself is written too. In older recordings, without the `Charging`
+value, charging robots are `Idle` with the flag set; the readers (`read_recording`,
+`read_recording_partial`) read such a robot as `Charging`, so the viewer and the
+exporter show it as charging; the file itself is not changed. An older reader does not
+know `Charging`. The format version stays 1.
 
 Readers accept older recordings without the optional fields, and refuse another
 format version.

@@ -28,7 +28,7 @@ Examples are in [scenarios/](../../scenarios).
 | `start_time` | required | UTC, like `2026-11-20T10:00:00Z` |
 | `lif` | required | the LIF layout file |
 | `zone_set` | none | VDA 5050 zone set (the `zoneSet` object or a whole message) |
-| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it answers RELEASE zone requests, since step Z1). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
+| `policy` | `"baseline"` | who decides which robot may go: the [bundled baseline](../baseline/README.md) or `"traffic"`, the [traffic module](../traffic/README.md) (it also answers RELEASE zone requests). The `botsim` command goes by it; the run functions of its library take the rules from their caller |
 | `deadlock_timeout` | 30 | seconds a ring of waiting robots must last |
 | `safety_stop` | true | robots brake for robots and obstacles ahead |
 | `drive_through_nodes` | true | no stop at a node where it is not needed |
@@ -57,6 +57,8 @@ Examples are in [scenarios/](../../scenarios).
 | `action_time` | seconds an action takes |
 | `[robot.action_times]` | seconds per action type; `pick` and `drop` take 5 s unless listed here |
 | `loaded_speed` | top speed in m/s while the robot carries a load, from a finished `pick` to the next finished `drop`; the factsheet's `maximumSpeed` is the speed without a load. Above 0 and not above `maximumSpeed`. Default: the same speed with and without a load |
+| `trays` | totes a robot carries (at least 1, default 1); with more than one a trip takes several jobs that share a station ([rules](../../docs/rules.md)) |
+| `lift_speed` | m/s of the fork up and down its mast, at stations of type `shelf`; needs `[shelves]`. Default: the fork takes no time |
 | `zone_requests` | `"on_release"` (default) or `"on_horizon"`: when a RELEASE zone is requested |
 | `battery_wh` | battery capacity; without it no battery model |
 | `drive_wh_per_m`, `idle_w`, `work_w` | energy use (default 0); need `battery_wh` |
@@ -68,14 +70,17 @@ Without this section no jobs are created and no controller runs.
 
 | Key | |
 |---|---|
-| `rate_per_hour` | average new jobs per simulated hour |
+| `rate_per_hour` | average new jobs per simulated hour, the same all run long, or |
+| `demand_per_hour` | a list: the average new jobs per hour in each period from the start of the run. It must cover `duration`; the summary then has figures per period |
+| `demand_period` | seconds one value of `demand_per_hour` holds for (default 1800), a whole number of time steps |
+| `trip_window` | with `trays`: a trip is made of this many of the oldest waiting jobs at most (default: of all) |
 | `nodes` | jobs between these nodes (at least two), or |
 | `stations` | jobs between these LIF stations, or |
 | `pickup_stations`, `drop_stations` | jobs from the first to the second list; `both_directions = true` also makes them backwards |
 
 With none of the three, jobs go between all stations of the layout.
 
-**Kinds of job (J1).** `[[jobs.kinds]]` tables give kinds of job with their shares
+**Kinds of job.** `[[jobs.kinds]]` tables give kinds of job with their shares
 (in percent, adding up to 100). For each job the kind is drawn first, then its
 pickup and drop as the kind says. Use it with `stations` or without, not with
 `nodes`, `pickup_stations` or `drop_stations`.
@@ -105,8 +110,6 @@ to = ["RW00"]
 name = "other"
 share = 65.0
 ```
-
-Without `[[jobs.kinds]]` nothing changes: the jobs are the same as before.
 
 ### `[disturbances]`
 
@@ -168,6 +171,31 @@ draws them. One section per route.
 | `diameter` | 0.5 | metres |
 | `width` | 2.5 | metres people keep inside, around the route; at least `diameter`. A person leaves it only where a standing robot leaves no room in it |
 
+### `[shelves]`
+
+The heights of the shelves, for robots with a `lift_speed`: the height is drawn evenly
+between the two for each job.
+
+| Key | |
+|---|---|
+| `min_height` | metres, the lowest shelf: there the fork takes no time |
+| `max_height` | metres, the highest shelf |
+
+### `[mqtt]`
+
+With this section the run goes through an MQTT broker as VDA 5050
+([botsim-mqtt](../mqtt/README.md)). It cannot be used with `--timing` or
+`--record-inputs`.
+
+| Key | Default | |
+|---|---|---|
+| `host`, `port` | `127.0.0.1`, `1883` | the broker |
+| `interface` | `"vda5050"` | the `interfaceName` level the topics start with |
+| `speed` | 1 | the run goes at most this much faster than real time |
+| `fleet` | `"botsim"` | whose fleet controller drives the robots: botsim's own, with the jobs of `[jobs]`, or `"external"`, yours |
+| `version` | `"3.0.1"` | the VDA 5050 version the robots speak; `"2.1"` only with an external controller |
+| `resend_after` | never | seconds after which botsim's own controller sends an order again that the robot's states have not shown |
+
 ### `[[mqtt.outage]]`
 
 With `[mqtt]` only. A robot's connection to the broker is cut: the broker sends its last
@@ -185,9 +213,8 @@ once. For testing a controller's reconnect handling. One section per outage.
 
 With `[mqtt]` only. Single messages of a robot are lost: from `at` on, the next `count`
 messages of that kind never arrive, and the connection stays. For testing how a
-controller handles a lost order or state. One section per loss. botsim's own controller
-sends an order again that the robot's states do not show if `[mqtt]` has
-`resend_after` (seconds; default: never).
+controller handles a lost order or state. One section per loss. See `resend_after` in
+`[mqtt]`.
 
 | Key | Default | |
 |---|---|---|
@@ -214,7 +241,7 @@ sends an order again that the robot's states do not show if `[mqtt]` has
 | `travel_seconds_per_floor`, `door_open_seconds`, `door_close_seconds` | |
 | `door_hold_seconds` | optional: the door closes by itself after this long open |
 
-### `[[area]]`: an area of the layout (A1 routes, W1 keep-clear)
+### `[[area]]`: an area of the layout (route costs, keep-clear)
 
 | Key | |
 |---|---|
@@ -222,10 +249,10 @@ sends an order again that the robot's states do not show if `[mqtt]` has
 | `polygons` | the shape of the area: one or more polygons in metres on its map, each a list of at least 3 corners `[x, y]` (`polygons = [[[0.0, 0.0], [10.0, 0.0], [10.0, 5.0]], ...]`). No zero side, no zero area, not crossing itself. The nodes inside a polygon (a node on its border counts) are the area's nodes; at least one is expected, else a warning |
 | `map` | optional: the name of the map the polygons are on (as in the layout); may be left out when the layout has one map, required with several |
 | `factor` | optional, default `1.0`: at least 1.0 (not `nan`); the cost of an edge that starts or ends in the area is multiplied by it for jobs, parking trips and their re-routes (not charging trips; see `docs/rules.md`) |
-| `keep_clear` | optional, default `false` (W1): an idle robot in the area (no task, not charging, or waiting for a charger there) is sent to a waiting place outside every kept-clear area and waits there (see `docs/rules.md`) |
-| `wait_nodes` | optional (W1), only with `keep_clear = true`: the node ids of the waiting places of this area; default: the nodes outside every kept-clear area that are not on a one-way through lane. A waiting place must not be in a kept-clear area |
+| `keep_clear` | optional, default `false`: an idle robot in the area (no task, not charging, or waiting for a charger there) is sent to a waiting place outside every kept-clear area and waits there (see `docs/rules.md`) |
+| `wait_nodes` | optional, only with `keep_clear = true`: the node ids of the waiting places of this area; default: the nodes outside every kept-clear area that are not on a one-way through lane. A waiting place must not be in a kept-clear area |
 
-### `[waiting]`: the waiting places of the run (A12)
+### `[waiting]`: the waiting places of the run
 
 | Key | |
 |---|---|
@@ -236,28 +263,12 @@ kept-clear `[[area]]` is kept clear: an idle robot there is sent to a waiting pl
 rule, see `docs/rules.md`). Chargers and docks are kept clear too. Without the section nothing
 changes. A node the layout does not have, or no node, is an error that names `[waiting]`.
 
-A `nodes` key on `[[area]]` is an error: areas are polygons now (A12). A bad polygon, no polygon, an
+A `nodes` key on `[[area]]` is an error: an area is given by its polygons. A bad polygon, no polygon, an
 unknown or missing map, a factor below 1.0 or not a number, a `wait_nodes` without
 `keep_clear`, a waiting place the layout does not have or one inside a
 kept-clear area, or an unknown key is an error that names the area: nothing is loaded.
 Without `[[area]]` sections the routes are the plain ones and no robot is sent out of any
 place.
-
-Planned, not read yet (W1 does not parse it): the conditions under which a robot is wanted in
-an area, so that the same section can define safety, fire-hazard, charger, dock or door
-areas. The planned shape is a table `[area.allow]` with the conditions the robot must meet
-to be wanted there, for example:
-
-```toml
-[area.allow]                  # planned; not read in this version
-type = ["ACME/Y2"]            # only robots of these types are wanted here
-charge_at_most = 20.0         # wanted at 20 % charge or less, or while charging
-purpose = ["charge", "job"]   # wanted for these purposes
-```
-
-A robot that is not wanted in an area is sent out of it as a keep-clear area is (when idle),
-and its routes pay the factor of the area. Adding a condition later means adding a key to
-this table and a check in the dispatcher; the other keys of `[[area]]` do not change.
 
 ## What it does not do
 

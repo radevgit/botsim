@@ -539,8 +539,9 @@ each lift and door by its number.
 - The summary counts, under `people`: the robots' `stops` for people and the
   `stopped_seconds`, the `contacts_by_robot` (a moving robot ran into a person)
   and `contacts_by_person` (a person into a standing robot), and how long people
-  waited for robots (`waited_seconds`, `longest_wait_seconds`). These stops are
-  not in `safety_stops`.
+  waited for robots (`waited_seconds`, `longest_wait_seconds`): the time in which
+  a person got no farther on their way than they had been, standing, or going to
+  the side or back. These stops are not in `safety_stops`.
 - There are no obstacles, doors or walls for people, and they do not use lifts.
 - A recording carries where each person is, and the viewer draws them.
 
