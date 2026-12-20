@@ -177,6 +177,8 @@ pub struct TrafficAdapter {
     type_numbers: Vec<usize>,
     /// By controller number; `None` for a robot the module does not have.
     robots: Vec<Option<Robot>>,
+    /// By module number: the controller's number of that robot.
+    by_number: BTreeMap<usize, usize>,
     /// The controller's time at the last cycle, in seconds.
     now: f64,
     /// How long each robot has stood on its node, and how often it was asked for a
@@ -414,6 +416,7 @@ impl TrafficAdapter {
             types: Vec::new(),
             type_numbers: Vec::new(),
             robots: Vec::new(),
+            by_number: BTreeMap::new(),
             now: 0.0,
             standing: Standing::default(),
             bows: Vec::new(),
@@ -551,6 +554,7 @@ impl TrafficAdapter {
                 order_before,
                 pending: None,
             });
+            self.by_number.insert(number, robot);
         }
     }
 
@@ -1035,9 +1039,7 @@ impl TrafficAdapter {
 
     /// The controller's number of the robot the module numbers `number`.
     fn controller_of(&self, number: usize) -> Option<usize> {
-        self.robots
-            .iter()
-            .position(|r| r.as_ref().is_some_and(|r| r.number == number))
+        self.by_number.get(&number).copied()
     }
 }
 
@@ -1118,6 +1120,7 @@ impl TrafficPolicy for TrafficAdapter {
             })
             .collect();
         self.robots = setup.robots.iter().map(|_| None).collect();
+        self.by_number.clear();
         self.add_zones(graph, setup.zones);
     }
 
@@ -1498,6 +1501,8 @@ impl TrafficPolicy for TrafficAdapter {
             types: _,
             type_numbers: _,
             robots,
+            // (follows from `robots`)
+            by_number: _,
             specs: _,
             zone_sets: _,
             answered,

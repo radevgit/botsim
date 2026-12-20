@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 use std::sync::OnceLock;
 
+use super::routes::Routes;
 use crate::graph::{BadProgress, OrderGraph};
 use crate::groups::Route;
 use crate::spots::{Piece, Spots};
@@ -31,7 +32,7 @@ pub(super) type Rings = BTreeMap<usize, BTreeSet<usize>>;
 pub(super) struct Read {
     pub(super) graph: OrderGraph,
     /// By robot number.
-    pub(super) routes: Vec<Route>,
+    pub(super) routes: Routes,
     /// The robots that kept a robot's last route from being taken whole.
     pub(super) refused_by: BTreeMap<usize, Vec<usize>>,
     /// The whole route of each robot of which only a part, or nothing beyond what

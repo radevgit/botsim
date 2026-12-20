@@ -283,6 +283,16 @@ impl Spots {
         Some(self.numbers_conflict(a, p, b, q))
     }
 
+    /// How many types the conflict map lists.
+    pub(crate) fn types(&self) -> usize {
+        self.types
+    }
+
+    /// The node or edge of this number.
+    pub(crate) fn piece(&self, number: usize) -> Option<&Piece> {
+        self.pieces.get(number)
+    }
+
     /// Does the conflict map list a type of this number?
     pub fn has_type(&self, robot_type: usize) -> bool {
         robot_type < self.types

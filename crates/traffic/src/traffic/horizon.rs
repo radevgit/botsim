@@ -203,7 +203,14 @@ impl Traffic {
         // nobody while all is well
         let mut blocked = BTreeSet::new();
         let mut by = BTreeSet::new();
-        for (other, theirs) in self.watched.routes.iter().enumerate() {
+        let near = self
+            .watched
+            .routes
+            .near(&self.spots, route, graph.first_open_piece(new));
+        for other in near.unwrap_or_default() {
+            let Some(theirs) = self.watched.routes.get(other) else {
+                continue;
+            };
             if other == new {
                 continue;
             }

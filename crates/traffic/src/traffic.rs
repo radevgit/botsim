@@ -68,6 +68,7 @@ use crate::spots::{Piece, SetupError, Spots};
 pub(crate) mod by_loop;
 mod horizon;
 mod rings;
+mod routes;
 
 pub use horizon::Claims;
 #[cfg(test)]
@@ -569,9 +570,7 @@ impl Traffic {
         if !further {
             let read = self.watched.change();
             read.graph = graph;
-            if let Some(taken) = read.routes.get_mut(robot) {
-                *taken = old;
-            }
+            read.routes.set(robot, old);
             read.wanted.insert(robot, whole);
             match refused {
                 Some(refused) => self.refused.insert(robot, refused),
@@ -628,9 +627,7 @@ impl Traffic {
             return false;
         };
         let read = self.watched.change();
-        if let Some(route) = read.routes.get_mut(robot) {
-            route.cut(released);
-        }
+        read.routes.cut(robot, released);
         read.wanted.remove(&robot);
         let cut = read.graph.cut(robot);
         self.changed();
@@ -657,9 +654,7 @@ impl Traffic {
         };
         let read = self.watched.change();
         read.graph.stop(robot, node)?;
-        if let Some(route) = read.routes.get_mut(robot) {
-            route.cut(node);
-        }
+        read.routes.cut(robot, node);
         read.wanted.remove(&robot);
         self.changed();
         Ok(true)
@@ -960,12 +955,24 @@ impl Traffic {
     ) -> Option<Vec<usize>> {
         let inside = self.spots.zone(zone_set_id, zone_id)?;
         let pieces: BTreeSet<&Piece> = inside.values().flatten().collect();
-        Some(
+        let holds = |other: usize| self.watched.held(other).any(|p| pieces.contains(p));
+        // only a robot whose route comes into the zone can hold a piece in it
+        let near: BTreeSet<usize> = pieces
+            .iter()
+            .flat_map(|&piece| self.watched.routes.on(piece))
+            .collect();
+        let found: Vec<usize> = near
+            .into_iter()
+            .filter(|&other| other != robot && holds(other))
+            .collect();
+        #[cfg(test)]
+        assert_eq!(
+            found,
             (0..self.watched.routes.len())
-                .filter(|&other| other != robot)
-                .filter(|&other| self.watched.held(other).any(|p| pieces.contains(p)))
-                .collect(),
-        )
+                .filter(|&other| other != robot && holds(other))
+                .collect::<Vec<_>>()
+        );
+        Some(found)
     }
 
     /// The holder query: the robot that holds this node or edge, which is released
@@ -974,8 +981,14 @@ impl Traffic {
     pub fn holder(&self, piece: &Piece) -> Option<usize> {
         // releases of this module give a piece to one robot; should reports say
         // otherwise, the lowest number is named
-        (0..self.watched.routes.len())
-            .find(|&robot| self.watched.held(robot).any(|held| held == piece))
+        let holds = |robot: usize| self.watched.held(robot).any(|held| held == piece);
+        let holder = self.watched.routes.on(piece).find(|&robot| holds(robot));
+        #[cfg(test)]
+        assert_eq!(
+            holder,
+            (0..self.watched.routes.len()).find(|&robot| holds(robot))
+        );
+        holder
     }
 
     /// For every node and edge that has one, the robot [`holder`](Traffic::holder)
@@ -1062,7 +1075,11 @@ impl Traffic {
         let robot = graph.add_robot(&route);
         let mut waiting = Vec::new();
         let mut released_there = Vec::new();
-        for (other, theirs) in self.watched.routes.iter().enumerate() {
+        let near = self.watched.routes.near(&self.spots, &route, 0);
+        for other in near.unwrap_or_default() {
+            let Some(theirs) = self.watched.routes.get(other) else {
+                continue;
+            };
             let theirs_pass = |piece| Pass {
                 robot: other,
                 piece,
@@ -1157,9 +1174,7 @@ impl Traffic {
                 read.wanted.entry(behind).or_insert(uncut);
             }
             read.graph.end_at_node(behind, node);
-            if let Some(route) = read.routes.get_mut(behind) {
-                route.cut(node);
-            }
+            read.routes.cut(behind, node);
             cut = true;
         }
         if cut {
@@ -1265,9 +1280,7 @@ impl Traffic {
         } else {
             read.wanted.remove(&robot);
         }
-        if let Some(old) = read.routes.get_mut(robot) {
-            *old = taken;
-        }
+        read.routes.set(robot, taken);
         self.refused.remove(&robot);
         self.watched.note_refused_by(robot, by);
     }
@@ -1308,9 +1321,7 @@ impl Traffic {
                     stands.cut(0);
                     let read = self.watched.change();
                     read.graph.restart(robot, 0);
-                    if let Some(old) = read.routes.get_mut(robot) {
-                        *old = stands;
-                    }
+                    read.routes.set(robot, stands);
                     self.refused.insert(robot, reroute.clone());
                     read.wanted.insert(robot, route);
                 }
@@ -1400,7 +1411,14 @@ impl Traffic {
         let mut refused = false;
         let mut blocked = BTreeSet::new();
         let mut by = BTreeSet::new();
-        for (other, theirs) in self.watched.routes.iter().enumerate() {
+        let near = self
+            .watched
+            .routes
+            .near(&self.spots, route, graph.first_open_piece(new));
+        for other in near.unwrap_or_default() {
+            let Some(theirs) = self.watched.routes.get(other) else {
+                continue;
+            };
             if other == new {
                 continue;
             }
