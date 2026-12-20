@@ -1,0 +1,14 @@
+[package]
+name = "botsim-layout"
+description = "Analysis of a robot layout: ways a type can drive, dead-end stubs, junctions and merges"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors = ["radevgit"]
+
+[dependencies]
+botsim-model = { path = "../model" }
+botsim-space = { path = "../space" }
+vdma-lif = "0.1.0"

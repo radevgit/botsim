@@ -709,6 +709,7 @@ name = "botsim-check"
 version = "0.3.0"
 dependencies = [
  "aabb 0.8.0",
+ "botsim-layout",
  "botsim-model",
  "botsim-record",
  "botsim-scenario",
@@ -742,6 +743,15 @@ dependencies = [
  "serde_json",
  "tiny-skia 0.12.0",
  "toml 1.2.3+spec-1.1.0",
+ "vdma-lif",
+]
+
+[[package]]
+name = "botsim-layout"
+version = "0.3.0"
+dependencies = [
+ "botsim-model",
+ "botsim-space",
  "vdma-lif",
 ]
 
@@ -832,8 +842,8 @@ dependencies = [
 name = "botsim-server"
 version = "0.3.0"
 dependencies = [
- "botsim-check",
  "botsim-dispatcher",
+ "botsim-layout",
  "botsim-link",
  "botsim-model",
  "botsim-router",

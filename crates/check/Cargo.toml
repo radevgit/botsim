@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+botsim-layout = { path = "../layout" }
 botsim-model = { path = "../model" }
 botsim-scenario = { path = "../scenario" }
 botsim-record = { path = "../record" }
