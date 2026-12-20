@@ -52,8 +52,7 @@ fn config() -> Config {
     Config {
         graph: line(),
         robots: vec![FleetRobot::from_factsheet(&f).unwrap()],
-        zones: None,
-        zone_set: None,
+        zones: Vec::new(),
         lifts: Vec::new(),
         doors: Vec::new(),
         areas: Vec::new(),

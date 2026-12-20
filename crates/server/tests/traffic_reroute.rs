@@ -165,7 +165,7 @@ fn a_refused_reroute_past_the_common_part_holds_until_the_cancel_is_over() {
         graph: &g,
         types: &types,
         robots: &robots,
-        zones: None,
+        zones: &[],
     });
     let way = [a, b, c, d, f];
     let detour = [a, b, c, e, f];

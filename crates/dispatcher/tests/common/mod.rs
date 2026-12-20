@@ -272,7 +272,8 @@ impl Rig {
         kinematics: Kinematics,
         areas: &[botsim_model::area::Area],
     ) -> Rig {
-        let types = vec![TypeRouting::new(&graph, kinematics, "ACME", "X1", areas)];
+        let x1 = graph.type_idx("ACME", "X1");
+        let types = vec![TypeRouting::new(&graph, kinematics, x1, areas)];
         let mut dispatcher = BaselineDispatcher::new();
         dispatcher.start(&graph, robots);
         let script = Script {

@@ -29,7 +29,7 @@ use crate::setup::{self, Setup};
 pub const MAGIC: [u8; 8] = *b"BOTSIMIN";
 
 /// The number of the format this build writes and reads.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 
 /// The botsim version of this build.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

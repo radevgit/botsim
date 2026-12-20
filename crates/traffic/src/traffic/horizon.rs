@@ -358,7 +358,7 @@ pub(super) fn closing(refused: Refused, new: usize, old: usize, first_new: Optio
 mod tests {
     use super::*;
     use crate::spots::Spots;
-    use crate::testing::{SMALL, empty_map, layout, node, route};
+    use crate::testing::{SMALL, empty_map, layout, node, route, route_of};
     use crate::traffic::{NotAdded, Reroute};
 
     /// The module over a layout that has what these routes use, with this horizon.
@@ -497,10 +497,11 @@ mod tests {
     #[test]
     fn a_stretch_whose_way_out_is_taken_is_not_entered() {
         let layout: [&[&str]; 3] = [&THERE, &WAY_BACK, &SIDE];
-        let stands = Route::new(SMALL, &["E"], &[]).expect("route");
         for whole in [false, true] {
             let mut t = traffic(&layout, 1, whole);
-            assert_eq!(t.add(stands.clone()), Ok(0));
+            // (the names of the pieces get their numbers from the layout)
+            let stands = route_of(SMALL, &["E"], &[]).expect("route");
+            assert_eq!(t.add(stands), Ok(0));
             let added = t.add(route(&THERE));
             if whole {
                 let why = Box::new(NotAdded::Reroute(Reroute {

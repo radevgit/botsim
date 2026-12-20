@@ -116,7 +116,7 @@ fn check_group(
             ));
             continue;
         };
-        if !g.node_allows(ni, &t.manufacturer, &t.series) {
+        if !g.node_allows(ni, a.robot_type) {
             out.push(finding(
                 Level::Error,
                 format!(
@@ -137,7 +137,7 @@ fn check_group(
         if !outs.is_empty()
             && !outs
                 .iter()
-                .any(|&e| g.can_start(heading, None, e, t.kinematics, &t.manufacturer, &t.series))
+                .any(|&e| g.can_start(heading, None, e, t.kinematics, a.robot_type))
         {
             cannot_leave.push((node, heading));
         }

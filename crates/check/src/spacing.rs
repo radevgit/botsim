@@ -41,7 +41,7 @@ pub fn check(lif: &Lif, types: &[TypeRef]) -> Vec<Finding> {
         }
         let longest = types
             .iter()
-            .filter(|t| graph.edge_allows(e, &t.manufacturer, &t.series))
+            .filter(|t| graph.edge_allows(e, graph.type_idx(&t.manufacturer, &t.series)))
             .max_by(|a, b| needed(a).total_cmp(&needed(b)));
         if let Some(t) = longest {
             let needed = needed(t);

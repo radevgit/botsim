@@ -67,10 +67,7 @@ fn cycles(a: &Analysis, t: &TypeRef, max_length: f64) -> (Vec<Cycle>, bool) {
             }
             let f = outs[*pos];
             *pos += 1;
-            if f < start
-                || !a.usable[f]
-                || !g.can_follow(e, f, t.kinematics, &t.manufacturer, &t.series)
-            {
+            if f < start || !a.usable[f] || !g.can_follow(e, f, t.kinematics, a.robot_type) {
                 continue;
             }
             if f == start {

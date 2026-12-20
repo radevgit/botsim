@@ -33,10 +33,9 @@ use botsim_dispatcher::Dispatcher;
 use botsim_link::message::{FromRobot, Millis, ToRobot};
 use botsim_link::zone_set::ZoneSet;
 use botsim_model::job::Job;
-use botsim_model::zones::Zones;
 use botsim_replay::Recorder;
 use botsim_server::controller::Controller;
-use botsim_server::cycle::{Config, FleetRobot, Inbox, Message, Outbox};
+use botsim_server::cycle::{Config, FleetRobot, Inbox, Message, Outbox, SiteZones};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
 use botsim_server::policy::TrafficPolicy;
@@ -51,32 +50,39 @@ use crate::vda_route::report::Untranslated;
 /// place in that order; should the factsheet of one not be read, it and the
 /// robots after it are left out.
 pub fn config(world: &World) -> Config {
-    config_with(world, |zones| {
-        Some(Arc::new(botsim_vda::zone_set_of_setup(zones)))
-    })
+    config_with(world, |set| Some(set.clone()))
 }
 
-/// [`config`], with the message of the site's zones made by `zone_set`.
+/// [`config`], with the message of each of the site's zone sets made by
+/// `message`; a set it gives no message for is not sent.
 pub(crate) fn config_with(
     world: &World,
-    zone_set: impl FnOnce(&Zones) -> Option<Arc<ZoneSet>>,
+    mut message: impl FnMut(&Arc<ZoneSet>) -> Option<Arc<ZoneSet>>,
 ) -> Config {
     let graph = world.graph().clone();
     let robots: Vec<FleetRobot> = world
         .robot_ids()
         .map_while(|id| FleetRobot::from_factsheet(&world.factsheet(id).ok()?).ok())
         .collect();
-    let zones = world.zones().cloned();
-    // (with no such map the controller leaves the zones out altogether)
-    let zone_set = zones
-        .as_ref()
-        .filter(|zones| zones.map < graph.maps.len())
-        .and_then(zone_set);
+    let zones = world
+        .zones()
+        .into_iter()
+        .map(|set| {
+            // (with no such map the controller leaves the set out altogether)
+            let sent = (set.map < graph.maps.len()).then(|| message(set));
+            match sent.flatten() {
+                Some(set) => SiteZones { set, send: true },
+                None => SiteZones {
+                    set: set.clone(),
+                    send: false,
+                },
+            }
+        })
+        .collect();
     Config {
         graph,
         robots,
         zones,
-        zone_set,
         lifts: world
             .lift_specs()
             .into_iter()

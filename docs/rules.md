@@ -1064,8 +1064,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   is not split by leg: it uses the
   plain costs if its pickup or drop is in an area. A robot standing in an area pays on the
   edges it drives out of it (their start is in the area). There is no cap on the extra cost
-  and no check for a detour being long: a route may go a long way round. A replay file
-  cannot hold areas: recording a run with them is an error. The recording carries each area's
+  and no check for a detour being long: a route may go a long way round. The recording
+  carries each area's
   polygons; the viewer draws them (a recording made with node areas keeps the discs).
   Applies to every traffic and baseline policy that plans with the router.
 - **Keep-clear areas (W1; `keep_clear = true` on an `[[area]]`, `botsim-scenario`,
@@ -1087,8 +1087,8 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   are not moved. A robot that has left is not sent back, and a robot standing at a waiting
   place is not sent to a parking place by the parking step. With no free waiting place the
   robot stays where it is and is counted (`no_free_waiting` in the summary, once until it
-  gets a task). A replay file cannot hold areas (as A1). The `allow` conditions (on type,
-  charge, purpose) are not in this version: see the scenario README for the planned form.
+  gets a task). The `allow` conditions (on type, charge, purpose) are not in this version:
+  see the scenario README for the planned form.
 - **Re-route behind a standing robot (R1, fix B; constants in `botsim-server`
   `standing`).** Under the traffic rules only (`TrafficAdapter`, when a release is
   answered): a robot that has stood on its node for **60 s** (`STANDING_SECONDS`) and

@@ -1,11 +1,15 @@
+use std::sync::Arc;
+
+use botsim_link::zone_set::ZoneSet as SiteZoneSet;
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
-use botsim_model::zones::Zones;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::robot::Reception::Accepted;
+use botsim_sim::robot_zones::RobotZones;
 use botsim_sim::world::World;
 use botsim_sim::zone_requests::ZoneRequestTiming::{self, OnHorizon, OnRelease};
+use botsim_vda::zone_set_of_setup;
 use vda5050::factsheet::Factsheet;
 use vda5050::order::Order;
 use vda5050::responses::{GrantType, Responses};
@@ -39,13 +43,13 @@ fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> String {
     )
 }
 
-fn zones(zones: &[String]) -> Zones {
+fn zones(zones: &[String]) -> Arc<SiteZoneSet> {
     let set: ZoneSet = serde_json::from_str(&format!(
         r#"{{"mapId":"M","zoneSetId":"zs1","zones":[{}]}}"#,
         zones.join(",")
     ))
     .unwrap();
-    Zones::new(&graph(), set).unwrap()
+    Arc::new(zone_set_of_setup(&graph(), &set).unwrap())
 }
 
 /// A RELEASE zone on the way from A to B (x 4 … 7).
@@ -137,6 +141,7 @@ fn an_edge_enters_a_release_zone_when_it_starts_outside_and_reaches_it() {
         ),
     ]);
     // zone 0 is the RELEASE zone (4..7 × -1..1), zone 1 is not a RELEASE zone
+    let z = RobotZones::from_setup(&z);
     assert_eq!(
         z.release_zones_entered((0.0, 0.0), (10.0, 0.0)),
         vec![0],

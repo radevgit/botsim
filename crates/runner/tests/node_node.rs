@@ -120,12 +120,13 @@ fn a_policy_is_given_the_pairs_of_nodes_too_close_for_two_robots() {
 
     let given = heard(&dir, true);
     assert_eq!(given.len(), 1, "{given:?}");
-    assert_eq!(
-        (given[0].type_a.as_str(), given[0].type_b.as_str()),
-        ("ACME/X1", "ACME/X1")
-    );
+    // the one type of the fleet, and the nodes by their numbers in the layout
+    assert_eq!((given[0].type_a, given[0].type_b), (0, 0));
+    let scenario = Scenario::load(&dir.join("scenario-true.toml")).unwrap();
+    let world = scenario.build_world(&dir).unwrap();
+    let node = |id| world.graph().node_idx(id).unwrap();
     assert!(
-        given[0].pairs.contains(&("P".into(), "Q".into())),
+        given[0].pairs.contains(&(node("P"), node("Q"))),
         "{given:?}"
     );
     // without the swept-area reservation: none

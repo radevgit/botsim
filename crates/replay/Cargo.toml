@@ -17,7 +17,6 @@ botsim-server = { path = "../server" }
 botsim-space = { path = "../space" }
 # (the layout in a recording is read as the layout of a run is: floats exactly)
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
-vda5050 = "0.2.0"
 vdma-lif = "0.1.0"
 
 [dev-dependencies]

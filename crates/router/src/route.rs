@@ -8,7 +8,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use botsim_model::graph::{EdgeIdx, Graph, NodeIdx, Rotation};
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx, Rotation, TypeIdx};
 use botsim_model::spec::Kinematics;
 
 /// How a robot gets to the node where a route starts (S73): it matters for the first
@@ -29,44 +29,37 @@ pub enum Arrival {
 #[derive(Debug, Clone)]
 pub struct Turns {
     kinematics: Kinematics,
-    manufacturer: String,
-    series: String,
+    robot_type: TypeIdx,
 }
 
 impl Turns {
     /// The turn rules of a robot type in this layout; `None` if the type is not
     /// restricted anywhere (an omnidirectional robot, or a differential robot where
     /// the layout bars no rotation), so a plain search by node is enough.
-    pub fn for_type(
-        graph: &Graph,
-        kinematics: Kinematics,
-        manufacturer: &str,
-        series: &str,
-    ) -> Option<Turns> {
+    pub fn for_type(graph: &Graph, kinematics: Kinematics, robot_type: TypeIdx) -> Option<Turns> {
         let restricted = match kinematics {
             Kinematics::Omnidirectional => false,
             Kinematics::ThreeWheel => true,
             Kinematics::Differential => (0..graph.edges.len()).any(|e| {
-                graph.edge_allows(e, manufacturer, series) && {
-                    let (start, end) = graph.edge_rotation(e, manufacturer, series);
+                graph.edge_allows(e, robot_type) && {
+                    let (start, end) = graph.edge_rotation(e, robot_type);
                     start != Rotation::Both || end != Rotation::Both
                 }
             }),
         };
-        restricted.then(|| Turns {
+        restricted.then_some(Turns {
             kinematics,
-            manufacturer: manufacturer.to_string(),
-            series: series.to_string(),
+            robot_type,
         })
     }
 
     /// May the robot drive `next` after arriving the way `arrival` says?
     fn allows(&self, graph: &Graph, arrival: Arrival, next: EdgeIdx) -> bool {
-        let (k, m, s) = (self.kinematics, &self.manufacturer, &self.series);
+        let (k, t) = (self.kinematics, self.robot_type);
         match arrival {
             Arrival::Free => true,
-            Arrival::Edge(prev) => graph.can_follow(prev, next, k, m, s),
-            Arrival::Heading(h) => graph.can_start(h, None, next, k, m, s),
+            Arrival::Edge(prev) => graph.can_follow(prev, next, k, t),
+            Arrival::Heading(h) => graph.can_start(h, None, next, k, t),
         }
     }
 }
@@ -84,9 +77,9 @@ pub struct Mover<'a> {
 
 /// The distance a robot of this type drives on each edge (S74): the length of the
 /// curve where the edge has a trajectory for the type, else the straight distance.
-pub fn travel_lengths(graph: &Graph, manufacturer: &str, series: &str) -> Vec<f64> {
+pub fn travel_lengths(graph: &Graph, robot_type: TypeIdx) -> Vec<f64> {
     (0..graph.edges.len())
-        .map(|e| graph.edge_travel_length(e, manufacturer, series))
+        .map(|e| graph.edge_travel_length(e, robot_type))
         .collect()
 }
 

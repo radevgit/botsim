@@ -49,7 +49,8 @@ fn graph(ab: &str, bx: &str) -> Graph {
 fn graph_says(ab: &str, bx: &str, kinematics: Kinematics, next: &str) -> bool {
     let g = graph(ab, bx);
     let e = |id: &str| g.edge_idx(id).unwrap();
-    g.can_follow(e("A-B"), e(&format!("B-{next}")), kinematics, "ACME", "X1")
+    let x1 = g.type_idx("ACME", "X1");
+    g.can_follow(e("A-B"), e(&format!("B-{next}")), kinematics, x1)
 }
 
 #[test]
@@ -74,7 +75,8 @@ fn the_answers_in_a_few_plain_cases() {
 fn can_start_looks_at_the_heading_the_robot_has() {
     let g = graph("", "");
     let a_b = g.edge_idx("A-B").unwrap();
-    let ask = |heading: f64, k: Kinematics| g.can_start(heading, None, a_b, k, "ACME", "X1");
+    let x1 = g.type_idx("ACME", "X1");
+    let ask = |heading: f64, k: Kinematics| g.can_start(heading, None, a_b, k, x1);
     assert!(ask(0.0, Kinematics::ThreeWheel));
     assert!(ask(0.01, Kinematics::ThreeWheel)); // within about a degree
     assert!(!ask(0.1, Kinematics::ThreeWheel));
@@ -84,13 +86,7 @@ fn can_start_looks_at_the_heading_the_robot_has() {
     // unless the layout allows no rotation at the start node
     let g = graph(r#""rotationAtStartNodeAllowed":"NONE""#, "");
     let a_b = g.edge_idx("A-B").unwrap();
-    assert!(!g.can_start(
-        1.0,
-        Some(Rotation::Both),
-        a_b,
-        Kinematics::Differential,
-        "ACME",
-        "X1"
-    ));
-    assert!(g.can_start(0.0, None, a_b, Kinematics::Differential, "ACME", "X1"));
+    let x1 = g.type_idx("ACME", "X1");
+    assert!(!g.can_start(1.0, Some(Rotation::Both), a_b, Kinematics::Differential, x1));
+    assert!(g.can_start(0.0, None, a_b, Kinematics::Differential, x1));
 }

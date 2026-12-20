@@ -388,7 +388,7 @@ pub fn run_with(
     world: World,
     measure_time: bool,
 ) -> Result<Summary, ScenarioError> {
-    let make = |w: &World| set_up(scenario, connect::controller(w));
+    let make = |w: &World| set_up(scenario, w, connect::controller(w));
     run_controller(scenario, world, measure_time, make, on_the_spot, None)
         .map(|(summary, _)| summary)
 }
@@ -472,7 +472,7 @@ fn over_mqtt<P: TrafficPolicy>(
         scenario,
         world,
         false,
-        |w| set_up(scenario, vda_route::with_controller(w, make)),
+        |w| set_up(scenario, w, vda_route::with_controller(w, make)),
         |c, w, new| broker.step(c, w, new).map_err(Stopped::Broker),
         None,
     )
@@ -540,7 +540,7 @@ pub fn run_with_policy(
     world: World,
     policy: Box<dyn TrafficPolicy>,
 ) -> Result<Summary, ScenarioError> {
-    let make = |w: &World| set_up(scenario, connect::with_policy(w, policy));
+    let make = |w: &World| set_up(scenario, w, connect::with_policy(w, policy));
     run_controller(scenario, world, false, make, on_the_spot, None).map(|(summary, _)| summary)
 }
 
@@ -575,12 +575,14 @@ pub fn run_recorded(
         return Err("a scenario without [jobs] has no controller to record".into());
     }
     let InputRecording { lif, rules, output } = recording;
+    let config = connect::config(&world);
+    let calls = set_up_calls(scenario, &config);
     let setup = Setup {
         lif,
-        config: connect::config(&world),
+        config,
         rules,
         dispatch: Dispatch::Baseline,
-        calls: set_up_calls(scenario),
+        calls,
     };
     let recorder = Recorder::new(output, &setup).map_err(|e| e.to_string())?;
     // (made from what was written down, as a replay makes it)
@@ -603,7 +605,7 @@ pub fn run_recorded(
 }
 
 /// The set-up calls the scenario makes on its controller, in their order.
-fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
+fn set_up_calls(scenario: &Scenario, config: &Config) -> Vec<Call> {
     let mut calls = vec![
         Call::LoadWeight(scenario.route_load_weight),
         Call::WaitWeight(scenario.route_wait_weight),
@@ -632,7 +634,7 @@ fn set_up_calls(scenario: &Scenario) -> Vec<Call> {
     if scenario.conflict_reservation
         && let Some(path) = &scenario.source
     {
-        let (edges, nodes, node_nodes) = conflict_input(scenario, path);
+        let (edges, nodes, node_nodes) = conflict_input(scenario, path, config);
         calls.push(Call::Conflicts(edges));
         calls.push(Call::NodeConflicts(nodes));
         calls.push(Call::NodeNodeConflicts(node_nodes));
@@ -679,9 +681,15 @@ fn energy_call(scenario: &Scenario) -> Option<Call> {
     })
 }
 
-/// `connected` with the scenario's set-up calls made on its controller.
-fn set_up<P: TrafficPolicy>(scenario: &Scenario, mut connected: Connected<P>) -> Connected<P> {
-    apply(&mut connected.controller, &set_up_calls(scenario));
+/// `connected`, made for `world`, with the scenario's set-up calls made on its
+/// controller.
+fn set_up<P: TrafficPolicy>(
+    scenario: &Scenario,
+    world: &World,
+    mut connected: Connected<P>,
+) -> Connected<P> {
+    let calls = set_up_calls(scenario, &connect::config(world));
+    apply(&mut connected.controller, &calls);
     connected
 }
 
@@ -922,17 +930,14 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             })
             .collect(),
         zone_set: world.zones().map(|z| ZoneSetSummary {
-            zone_set_id: z.zone_set_id.clone(),
+            zone_set_id: z.id.as_str().to_string(),
             map_id: world.graph().maps[z.map].clone(),
             zones: z
                 .zones
                 .iter()
                 .map(|zone| ZoneEntry {
-                    zone_id: zone.zone_id.clone(),
-                    zone_type: serde_json::to_value(&zone.kind)
-                        .ok()
-                        .and_then(|v| v["zoneType"].as_str().map(str::to_string))
-                        .unwrap_or_default(),
+                    zone_id: zone.id.as_str().to_string(),
+                    zone_type: zone.kind.name().to_string(),
                 })
                 .collect(),
         }),
@@ -963,9 +968,14 @@ type ConflictLists = (
 /// The conflict map of the layout for the fleet (`botsim-space`): edge pairs whose
 /// swept outlines overlap or come nearer than the scenario's `conflict_clearance`
 /// and that have no node in common (the node reservation covers the others), nodes
-/// against edges, and all pairs of nodes too close for a robot on each. Empty if the
-/// scenario's files cannot be read again or the layout is not a graph.
-fn conflict_input(scenario: &Scenario, scenario_file: &std::path::Path) -> ConflictLists {
+/// against edges, and all pairs of nodes too close for a robot on each, all by the
+/// numbers of the controller made from `config`. Empty if the scenario's files
+/// cannot be read again or the layout is not a graph.
+fn conflict_input(
+    scenario: &Scenario,
+    scenario_file: &std::path::Path,
+    config: &Config,
+) -> ConflictLists {
     let none = (Vec::new(), Vec::new(), Vec::new());
     let base = scenario_file.parent().unwrap_or(std::path::Path::new("."));
     let read = |path: &std::path::Path| std::fs::read_to_string(path).ok();
@@ -995,47 +1005,72 @@ fn conflict_input(scenario: &Scenario, scenario_file: &std::path::Path) -> Confl
     let Some(map) = botsim_space::compute(&lif, &types, &options) else {
         return none;
     };
+    // from the map's names to the controller's numbers; what names a type that is
+    // not in the fleet, or a node or edge that is not in the layout, is left out
+    let graph = &config.graph;
+    let fleet = config.robot_types();
+    let type_no = |name: &str| fleet.iter().position(|t| t == name);
+    let node_ids: std::collections::HashMap<&str, usize> = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.id.as_str(), i))
+        .collect();
+    let edge_ids: std::collections::HashMap<&str, usize> = graph
+        .edges
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id.as_str(), i))
+        .collect();
+    let node = |id: &str| node_ids.get(id).copied();
+    let edge = |id: &str| edge_ids.get(id).copied();
     let edges = map
         .pairs
         .into_iter()
-        .map(|p| ConflictInput {
-            type_a: p.type_a,
-            type_b: p.type_b,
-            edges: p
-                .conflicts
-                .into_iter()
-                .filter(|c| !c.shares_node && c.junction_nodes.is_some())
-                .map(|c| (c.edge_a, c.edge_b))
-                .collect(),
+        .filter_map(|p| {
+            Some(ConflictInput {
+                type_a: type_no(&p.type_a)?,
+                type_b: type_no(&p.type_b)?,
+                edges: p
+                    .conflicts
+                    .into_iter()
+                    .filter(|c| !c.shares_node && c.junction_nodes.is_some())
+                    .filter_map(|c| Some((edge(&c.edge_a)?, edge(&c.edge_b)?)))
+                    .collect(),
+            })
         })
         .collect();
     // a robot standing on a node against an edge that does not touch it
     let nodes = map
         .node_pairs
         .into_iter()
-        .map(|p| NodeConflictInput {
-            type_node: p.type_node,
-            type_edge: p.type_edge,
-            pairs: p
-                .conflicts
-                .into_iter()
-                .filter(|c| c.junction_nodes.is_some())
-                .map(|c| (c.node, c.edge))
-                .collect(),
+        .filter_map(|p| {
+            Some(NodeConflictInput {
+                type_node: type_no(&p.type_node)?,
+                type_edge: type_no(&p.type_edge)?,
+                pairs: p
+                    .conflicts
+                    .into_iter()
+                    .filter(|c| c.junction_nodes.is_some())
+                    .filter_map(|c| Some((node(&c.node)?, edge(&c.edge)?)))
+                    .collect(),
+            })
         })
         .collect();
     // two robots on two nodes
     let node_nodes = map
         .node_node_pairs
         .into_iter()
-        .map(|p| NodeNodeConflictInput {
-            type_a: p.type_a,
-            type_b: p.type_b,
-            pairs: p
-                .conflicts
-                .into_iter()
-                .map(|c| (c.node_a, c.node_b))
-                .collect(),
+        .filter_map(|p| {
+            Some(NodeNodeConflictInput {
+                type_a: type_no(&p.type_a)?,
+                type_b: type_no(&p.type_b)?,
+                pairs: p
+                    .conflicts
+                    .into_iter()
+                    .filter_map(|c| Some((node(&c.node_a)?, node(&c.node_b)?)))
+                    .collect(),
+            })
         })
         .collect();
     (edges, nodes, node_nodes)

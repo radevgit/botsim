@@ -11,12 +11,12 @@ use botsim_dispatcher::{
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
-use botsim_model::zones::Zones;
 use botsim_server::controller::Controller;
 use botsim_server::cycle::{Inbox, Message, Outbox, robot_no};
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::world::World;
 use botsim_vda::translator::{RobotMessage, Translator};
+use botsim_vda::zone_set_of_setup;
 use serde_json::{Value, json};
 
 mod setup;
@@ -29,12 +29,12 @@ use vda_port::VdaWorld;
 const START: i64 = 1_795_168_800_000;
 
 /// A RELEASE zone and an ACTION zone with parameters, away from the robot.
-fn zones(g: &Graph) -> Zones {
+fn zone_set() -> vda5050::zone_set::ZoneSet {
     let square = |x: f64| {
         json!([{"x": x, "y": 5.0}, {"x": x + 2.0, "y": 5.0},
                {"x": x + 2.0, "y": 7.0}, {"x": x, "y": 7.0}])
     };
-    let set = serde_json::from_value(json!({
+    serde_json::from_value(json!({
         "mapId": "M", "zoneSetId": "zs",
         "zones": [
             {"zoneId": "r", "zoneType": "RELEASE", "releaseLossBehavior": "STOP",
@@ -45,17 +45,16 @@ fn zones(g: &Graph) -> Zones {
              "duringActions": [], "exitActions": []},
         ],
     }))
-    .unwrap();
-    Zones::new(g, set).unwrap()
+    .unwrap()
 }
 
 /// A world with the robot ACME/R-001 on N0 of the line.
 fn world() -> World {
     let g = line();
     let n0 = g.node_idx("N0").unwrap();
-    let z = zones(&g);
+    let z = zone_set_of_setup(&g, &zone_set()).unwrap();
     let mut w = World::new(g, DT, START).unwrap();
-    w.set_site_zones(z);
+    w.set_site_zones(Arc::new(z));
     w.add_robot(id(1), robot_spec(), ActionTimes::new(1.0), n0, 0.0)
         .unwrap();
     w
@@ -133,14 +132,7 @@ fn zones_orders_answers_and_cancel_are_written_as_before() {
     // the site's zone set, to a robot that has none
     let message = state_with(&mut w, json!({}));
     let out = cycle(&mut c, &w, &message, Vec::new());
-    let z = zones(w.graph());
-    let set = vda5050::zone_set::ZoneSet {
-        map_id: "M".into(),
-        zone_set_id: z.zone_set_id.clone(),
-        zone_set_descriptor: None,
-        zones: z.zones.clone(),
-    };
-    let expected = as_in_0_1(&w, 0, json!({"zoneSet": set}));
+    let expected = as_in_0_1(&w, 0, json!({"zoneSet": zone_set()}));
     let expected = serde_json::from_value(expected).unwrap();
     assert_eq!(written(&w, &out), [RobotMessage::ZoneSet(expected)]);
 

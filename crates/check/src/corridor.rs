@@ -70,13 +70,14 @@ pub fn widths(lif: &Lif, types: &[TypeRef]) -> Vec<Finding> {
     let mut out = Vec::new();
     for t in types {
         let (left, right) = sides(t);
+        let robot_type = graph.type_idx(&t.manufacturer, &t.series);
         let mut short = Vec::new();
         for e in 0..graph.edges.len() {
-            if !graph.edge_allows(e, &t.manufacturer, &t.series) {
+            if !graph.edge_allows(e, robot_type) {
                 continue;
             }
             let Some(c) = graph.edges[e]
-                .props_for(&t.manufacturer, &t.series)
+                .props_for(robot_type)
                 .and_then(|p| p.corridor)
             else {
                 continue;
@@ -119,13 +120,14 @@ pub fn walls(
     let mut out = Vec::new();
     for t in types {
         let (body_left, body_right) = sides(t);
+        let robot_type = graph.type_idx(&t.manufacturer, &t.series);
         let mut hits = Vec::new();
         for e in 0..graph.edges.len() {
-            if !graph.edge_allows(e, &t.manufacturer, &t.series) {
+            if !graph.edge_allows(e, robot_type) {
                 continue;
             }
             let Some(c) = graph.edges[e]
-                .props_for(&t.manufacturer, &t.series)
+                .props_for(robot_type)
                 .and_then(|p| p.corridor)
             else {
                 continue;
@@ -136,7 +138,7 @@ pub fn walls(
                 CorridorReference::KinematicCenter => (c.left + body_left, c.right + body_right),
             };
             let map = graph.nodes[graph.edges[e].start].map;
-            let path = graph.edge_path(e, &t.manufacturer, &t.series);
+            let path = graph.edge_path(e, robot_type);
             let mut deepest: Option<(f64, usize)> = None;
             let pieces = pieces(&path, piece);
             for (i, &(a, b)) in pieces.iter().enumerate() {

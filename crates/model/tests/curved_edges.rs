@@ -61,14 +61,15 @@ fn the_travel_length_of_an_edge_is_the_length_of_its_curve_for_the_type_that_has
     // quarter circle of radius 5: 5π/2 = 7.854 m on a chord of 7.071 m (S74)
     let g = graph(&format!(",{ARC}"), true);
     let e = g.edge_idx("A-B").unwrap();
-    let curved = g.edge_travel_length(e, "ACME", "X1");
+    let x1 = g.type_idx("ACME", "X1");
+    let curved = g.edge_travel_length(e, x1);
     assert!((curved - 5.0 * FRAC_PI_2).abs() < 1e-3, "{curved}");
     // type Y2 drives the straight chord on the same edge
-    let straight = g.edge_travel_length(e, "ACME", "Y2");
+    let straight = g.edge_travel_length(e, g.type_idx("ACME", "Y2"));
     assert!((straight - 50.0_f64.sqrt()).abs() < 1e-9, "{straight}");
     // an edge without a curve: the distance between the nodes
     let bc = g.edge_idx("B-C").unwrap();
-    assert!((g.edge_travel_length(bc, "ACME", "X1") - 7.0).abs() < 1e-9);
+    assert!((g.edge_travel_length(bc, x1) - 7.0).abs() < 1e-9);
 }
 
 #[test]

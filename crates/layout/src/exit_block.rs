@@ -100,7 +100,7 @@ fn way_out(a: &Analysis, t: &TypeRef, place: usize) -> Option<(Vec<usize>, Vec<u
             .filter(|&f| {
                 a.usable[f]
                     && g.edges[f].end != back
-                    && g.can_follow(e, f, t.kinematics, &t.manufacturer, &t.series)
+                    && g.can_follow(e, f, t.kinematics, a.robot_type)
             })
             .collect();
         let [f] = next[..] else {
@@ -191,7 +191,7 @@ impl<'a> Typed<'a> {
         let lengths = (0..g.edges.len())
             .map(|e| {
                 if a.usable[e] {
-                    g.edge_travel_length(e, &t.manufacturer, &t.series)
+                    g.edge_travel_length(e, a.robot_type)
                 } else {
                     f64::INFINITY
                 }
@@ -203,7 +203,7 @@ impl<'a> Typed<'a> {
             }
             into[edge.end].push(e);
             for &f in g.out_edges(edge.end) {
-                if a.usable[f] && g.can_follow(e, f, t.kinematics, &t.manufacturer, &t.series) {
+                if a.usable[f] && g.can_follow(e, f, t.kinematics, a.robot_type) {
                     preds[f].push(e);
                 }
             }
@@ -222,7 +222,7 @@ impl<'a> Typed<'a> {
     /// ends, or after a lift ride where the edges into the lift end.
     fn arrival_headings(&self, e: usize) -> Vec<f64> {
         let g = &self.a.graph;
-        let end = |f: usize| g.edge_directions(f, &self.t.manufacturer, &self.t.series).1;
+        let end = |f: usize| g.edge_directions(f, self.a.robot_type).1;
         if !g.edges[e].map_transition {
             return vec![end(e)];
         }

@@ -50,7 +50,6 @@ use botsim_model::errors::ErrorType;
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
 use botsim_model::spec::RobotSpec;
 use botsim_model::swerve::Object;
-use botsim_model::zones::Zones;
 
 /// How close (metres) the robot must be to the first node of a new order.
 pub const START_NODE_TOLERANCE: f64 = 0.1;
@@ -285,19 +284,19 @@ impl Robot {
     /// this robot's type (LIF `mobileRobotTypeNodeProperties` and
     /// `mobileRobotTypeEdgeProperties`), as text for the error.
     fn not_allowed(&self, graph: &Graph, route: &crate::order_route::OrderRoute) -> Option<String> {
-        let (m, s) = (&self.spec.manufacturer, &self.spec.series_name);
+        let robot_type = graph.type_idx(&self.spec.manufacturer, &self.spec.series_name);
         // (the numbers of a route are in the layout)
         let node = route
             .plan_nodes
             .iter()
-            .find(|n| !graph.node_allows(n.node, m, s));
+            .find(|n| !graph.node_allows(n.node, robot_type));
         if let Some(n) = node {
             return Some(format!("node '{}'", graph.nodes[n.node].id));
         }
         route
             .plan_edges
             .iter()
-            .find(|e| !graph.edge_allows(e.edge, m, s))
+            .find(|e| !graph.edge_allows(e.edge, robot_type))
             .map(|e| format!("edge '{}'", graph.edges[e.edge].id))
     }
 
@@ -353,8 +352,8 @@ impl Robot {
     /// had sent it and enabled it (a shortcut for set-up and tests; the real way
     /// is [`Robot::take_zone_set`] and the `enableZoneSet` instant action). It
     /// will state RELEASE zone requests (see [`crate::zone_requests`]), by `timing`.
-    pub fn set_zones(&mut self, zones: Zones, timing: ZoneRequestTiming) {
-        let zones = RobotZones::from_setup(&zones);
+    pub fn set_zones(&mut self, zones: &ZoneSet, timing: ZoneRequestTiming) {
+        let zones = RobotZones::from_setup(zones);
         self.zone_timing = timing;
         self.zone_sets.clear();
         self.zone_sets.push(StoredZoneSet {

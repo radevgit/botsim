@@ -1,7 +1,7 @@
 //! Line 1 of a recording: the layout.
 
 use botsim_model::area::Area;
-use botsim_model::graph::Graph;
+use botsim_model::graph::{Graph, TypeIdx};
 use serde::{Deserialize, Serialize};
 
 use crate::{FORMAT_VERSION, GeometryError, GeometryFile, StaticShape};
@@ -183,15 +183,20 @@ fn edge_corridors(graph: &Graph, index: usize) -> Vec<EdgeCorridor> {
         .filter_map(|props| {
             let corridor = props.corridor?;
             Some(EdgeCorridor {
-                types: props
-                    .robot_types
-                    .iter()
-                    .map(|(m, s)| format!("{m}/{s}"))
-                    .collect(),
+                types: type_names(graph, &props.robot_types),
                 left: corridor.left,
                 right: corridor.right,
             })
         })
+        .collect()
+}
+
+/// The robot types as the recording names them: `manufacturer/seriesName`.
+fn type_names(graph: &Graph, types: &[TypeIdx]) -> Vec<String> {
+    types
+        .iter()
+        .filter_map(|&t| graph.type_key(t))
+        .map(|(m, s)| format!("{m}/{s}"))
         .collect()
 }
 
@@ -207,8 +212,7 @@ fn edge_paths(graph: &Graph, index: usize) -> Vec<EdgePath> {
     edge.types
         .iter()
         .filter_map(|props| {
-            let (manufacturer, series) = props.robot_types.first()?;
-            let path = graph.edge_path(index, manufacturer, series);
+            let path = graph.edge_path(index, *props.robot_types.first()?);
             // a straight line needs its two ends only
             let steps = if path.is_straight() {
                 1
@@ -221,11 +225,7 @@ fn edge_paths(graph: &Graph, index: usize) -> Vec<EdgePath> {
                     [x, y]
                 })
                 .collect();
-            let types = props
-                .robot_types
-                .iter()
-                .map(|(m, s)| format!("{m}/{s}"))
-                .collect();
+            let types = type_names(graph, &props.robot_types);
             Some(EdgePath { types, points })
         })
         .collect()

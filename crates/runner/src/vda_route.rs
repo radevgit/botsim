@@ -32,7 +32,6 @@ use botsim_link::instant::InstantAction;
 use botsim_link::message::{FromRobot, ToRobot, ToRobotBody};
 use botsim_link::zone_set::ZoneSet;
 use botsim_model::robot::{RobotId, RobotNo};
-use botsim_model::zones::Zones;
 use botsim_server::controller::Controller;
 use botsim_server::cycle::{Config, Inbox, robot_no};
 use botsim_server::policy::TrafficPolicy;
@@ -45,8 +44,8 @@ use botsim_vda::translator::{RobotMessage, Translator};
 use crate::connect::{Connected, config_with};
 use crate::vda_route::report::{Reason, Subject, Untranslated, What};
 
-/// [`crate::connect::config`] on the route: the site's zone set is read with the
-/// checks of a message, and left out of [`Config::zone_set`] if it is refused.
+/// [`crate::connect::config`] on the route: a zone set of the site is read with
+/// the checks of a message, and not sent if it is refused.
 pub fn config(world: &World) -> Config {
     VdaRoute::new(world).0
 }
@@ -96,7 +95,7 @@ impl VdaRoute {
             translator: Translator::new(Arc::new(world.graph().clone())),
             report: Untranslated::default(),
         };
-        let config = config_with(world, |zones| route.site_zone_set(zones, tick));
+        let config = config_with(world, |set| route.site_zone_set(set, tick));
         for (i, robot) in config.robots.iter().enumerate() {
             let no = robot_no(i);
             if let Err(error) = route.translator.add_robot(no, robot.id.clone()) {
@@ -113,20 +112,18 @@ impl VdaRoute {
         &self.report
     }
 
-    /// The message with the site's zones.
-    fn site_zone_set(&mut self, zones: &Zones, tick: u64) -> Option<Arc<ZoneSet>> {
-        let map_id = self.translator.graph().maps.get(zones.map)?.clone();
-        let set = vda5050::zone_set::ZoneSet {
-            map_id,
-            zone_set_id: zones.zone_set_id.clone(),
-            zone_set_descriptor: None,
-            zones: zones.zones.clone(),
-        };
-        match self.translator.zone_set_content_from_vda(&set) {
+    /// The message with one of the site's zone sets: written as VDA 5050 and
+    /// read again.
+    fn site_zone_set(&mut self, set: &ZoneSet, tick: u64) -> Option<Arc<ZoneSet>> {
+        let read = self
+            .translator
+            .zone_set_content_to_vda(set)
+            .and_then(|vda| self.translator.zone_set_content_from_vda(&vda));
+        match read {
             Ok(set) => Some(Arc::new(set)),
             Err(issue) => {
                 let case = (What::SiteZoneSet, Subject::Site);
-                let name = || zones.zone_set_id.clone();
+                let name = || set.id.as_str().to_string();
                 let reason = Reason::Translator(issue);
                 self.report.note(case, true, reason, tick, name);
                 None

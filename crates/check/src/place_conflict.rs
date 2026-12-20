@@ -131,8 +131,7 @@ fn through(a: &Analysis, t: &TypeRef, road: &str, place: &str) -> bool {
         .collect();
     ins.iter().any(|&e| {
         outs.iter().any(|&f| {
-            g.edges[e].start != g.edges[f].end
-                && g.can_follow(e, f, t.kinematics, &t.manufacturer, &t.series)
+            g.edges[e].start != g.edges[f].end && g.can_follow(e, f, t.kinematics, a.robot_type)
         })
     })
 }

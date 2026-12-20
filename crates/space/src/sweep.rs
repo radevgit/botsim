@@ -183,7 +183,7 @@ pub fn sweep(graph: &Graph, edge: usize, t: &TypeRef, step: f64) -> Option<Sweep
     if graph.edges.get(edge)?.map_transition {
         return None;
     }
-    let path = graph.edge_path(edge, &t.manufacturer, &t.series);
+    let path = graph.edge_path(edge, graph.type_idx(&t.manufacturer, &t.series));
     Some(path_sweep(&path, t, step))
 }
 
@@ -280,7 +280,7 @@ pub fn field_sweep(graph: &Graph, edge: usize, t: &TypeRef, step: f64) -> Option
     if graph.edges.get(edge)?.map_transition {
         return None;
     }
-    let path = graph.edge_path(edge, &t.manufacturer, &t.series);
+    let path = graph.edge_path(edge, graph.type_idx(&t.manufacturer, &t.series));
     let longest = FIELD_MARGIN.min(t.length.max(CORNER_STEP));
     let spacing = if step > 0.0 {
         step.min(longest)
@@ -349,12 +349,13 @@ pub fn node_bodies(graph: &Graph, node: usize, t: &TypeRef) -> Vec<Body> {
     let Some(n) = graph.nodes.get(node) else {
         return Vec::new();
     };
-    if !graph.node_allows(node, &t.manufacturer, &t.series) {
+    let robot_type = graph.type_idx(&t.manufacturer, &t.series);
+    if !graph.node_allows(node, robot_type) {
         return Vec::new();
     }
-    let usable = |e: usize| graph.edge_allows(e, &t.manufacturer, &t.series);
-    let directions = |e: usize| graph.edge_directions(e, &t.manufacturer, &t.series);
-    let rotation = |e: usize| graph.edge_rotation(e, &t.manufacturer, &t.series);
+    let usable = |e: usize| graph.edge_allows(e, robot_type);
+    let directions = |e: usize| graph.edge_directions(e, robot_type);
+    let rotation = |e: usize| graph.edge_rotation(e, robot_type);
     // (heading, what the edge allows at this node)
     let mut arrivals: Vec<(f64, Option<Rotation>)> = Vec::new();
     let mut departures: Vec<(f64, Rotation)> = Vec::new();

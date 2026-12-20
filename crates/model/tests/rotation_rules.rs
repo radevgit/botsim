@@ -47,12 +47,12 @@ fn the_layout_rules_are_read_and_combine_as_a_boolean_and() {
     );
     let (ab, bc) = (g.edge_idx("A-B").unwrap(), g.edge_idx("B-C").unwrap());
     assert_eq!(
-        g.edge_rotation(ab, "ACME", "X1"),
+        g.edge_rotation(ab, g.type_idx("ACME", "X1")),
         (Rotation::None, Rotation::Cw)
     );
     // nothing said: both ways
     assert_eq!(
-        g.edge_rotation(bc, "ACME", "X1"),
+        g.edge_rotation(bc, g.type_idx("ACME", "X1")),
         (Rotation::Both, Rotation::Both)
     );
 

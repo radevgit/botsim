@@ -2,14 +2,17 @@
 //! when the path it drives on enters it, not when the straight chord between the
 //! two nodes does (the request is made by the path, as the robot drives it).
 
+use std::sync::Arc;
+
+use botsim_link::zone_set::ZoneSet as SiteZoneSet;
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
-use botsim_model::zones::Zones;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::robot::Reception::Accepted;
 use botsim_sim::world::World;
 use botsim_sim::zone_requests::ZoneRequestTiming::OnRelease;
+use botsim_vda::zone_set_of_setup;
 use vda5050::factsheet::Factsheet;
 use vda5050::order::Order;
 use vda5050::zone_set::ZoneSet;
@@ -53,17 +56,17 @@ fn id() -> RobotId {
 }
 
 /// One RELEASE zone with these corners (x0, y0) – (x1, y1), in zone set zs1.
-fn zone(x0: f64, y0: f64, x1: f64, y1: f64) -> Zones {
+fn zone(x0: f64, y0: f64, x1: f64, y1: f64) -> Arc<SiteZoneSet> {
     let set: ZoneSet = serde_json::from_str(&format!(
         r#"{{"mapId":"M","zoneSetId":"zs1","zones":[{{"zoneId":"gate","zoneType":"RELEASE",
         "vertices":[{{"x":{x0},"y":{y0}}},{{"x":{x1},"y":{y0}}},{{"x":{x1},"y":{y1}}},{{"x":{x0},"y":{y1}}}]}}]}}"#
     ))
     .unwrap();
-    Zones::new(&graph(), set).unwrap()
+    Arc::new(zone_set_of_setup(&graph(), &set).unwrap())
 }
 
 /// R-1 on A, the zone set given, the order A → B with its edge released.
-fn request_made(z: Zones) -> Vec<String> {
+fn request_made(z: Arc<SiteZoneSet>) -> Vec<String> {
     let g = graph();
     let a = g.node_idx("A").unwrap();
     let mut w = World::new(g, DT, 0).unwrap();

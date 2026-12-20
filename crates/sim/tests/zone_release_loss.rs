@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::unix_ms_from_iso8601;
-use botsim_model::zones::Zones;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::world::World;
+use botsim_vda::zone_set_of_setup;
 use vda5050::factsheet::Factsheet;
 use vda5050::order::Order;
 use vda5050::responses::{GrantType, Responses};
@@ -44,7 +46,7 @@ fn world(loss: Option<&str>) -> World {
     ))
     .unwrap();
     let g = graph();
-    let zones = Zones::new(&g, set).unwrap();
+    let zones = Arc::new(zone_set_of_setup(&g, &set).unwrap());
     let a = g.node_idx("A").unwrap();
     let mut w = World::new(g, DT, 0).unwrap(); // tick 0 is 1970-01-01T00:00:00Z
     w.set_zones(zones);
@@ -327,7 +329,7 @@ fn continue_with_the_order_ending_inside_the_zone_drops_the_warning() {
     )
     .unwrap();
     let g = graph();
-    let zones = Zones::new(&g, set).unwrap();
+    let zones = Arc::new(zone_set_of_setup(&g, &set).unwrap());
     let a = g.node_idx("A").unwrap();
     let mut w = World::new(g, DT, 0).unwrap();
     w.set_zones(zones);

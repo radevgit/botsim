@@ -376,6 +376,7 @@ fn build_segments(
     mut prev: Prev,
 ) -> Result<(Vec<Segment>, NodeIdx), DriveError> {
     let kinematics = spec.kinematics;
+    let robot_type = graph.type_idx(&spec.manufacturer, &spec.series_name);
     let mut segments = Vec::with_capacity(route.len());
     let mut at = start;
     for re in route {
@@ -416,7 +417,7 @@ fn build_segments(
         // The path: the trajectory of the edge for this robot's type, or the straight
         // line (S69). Also guards the division by the length when the pose is
         // computed in `step`.
-        let path = Arc::new(graph.edge_path(re.edge, &spec.manufacturer, &spec.series_name));
+        let path = Arc::new(graph.edge_path(re.edge, robot_type));
         let length = path.length();
         if !(e.length.is_finite() && e.length > 0.0 && length.is_finite() && length > 0.0) {
             return Err(DriveError::ZeroLengthEdge { edge: e.id.clone() });
@@ -437,8 +438,7 @@ fn build_segments(
         // this edge allows at its start node, both (LIF §8.3.13.1). The shorter way
         // is taken if allowed, else the other one; if neither, the edge cannot be
         // driven after the edge before it, and the order is refused.
-        let (start_rotation, end_rotation) =
-            graph.edge_rotation(re.edge, &spec.manufacturer, &spec.series_name);
+        let (start_rotation, end_rotation) = graph.edge_rotation(re.edge, robot_type);
         let mut turn_ccw = None;
         let three_wheel = kinematics == Kinematics::ThreeWheel;
         if !keeps_heading {
@@ -502,7 +502,7 @@ fn build_segments(
             follow,
             reversed: !keeps_heading && angle_diff(start_dir, heading).abs() > FRAC_PI_2,
             ride: None,
-            max_speed: graph.edge_max_speed(re.edge, &spec.manufacturer, &spec.series_name),
+            max_speed: graph.edge_max_speed(re.edge, robot_type),
             curve_speed,
             turn_ccw,
             end_rotation: Some(end_rotation),
@@ -773,14 +773,13 @@ impl Driver {
     /// Take the shape of the plan's unreleased edges from the layout.
     fn look_at_horizon(&mut self, graph: &Graph) {
         let edges = self.plan.as_ref().map_or(&[][..], |p| &p.edges);
+        let robot_type = graph.type_idx(&self.spec.manufacturer, &self.spec.series_name);
         self.horizon = edges
             .iter()
             .skip(self.segments.len())
             .map_while(|e| {
                 let ride = graph.edges.get(e.edge)?.map_transition;
-                (!ride).then(|| {
-                    graph.edge_path(e.edge, &self.spec.manufacturer, &self.spec.series_name)
-                })
+                (!ride).then(|| graph.edge_path(e.edge, robot_type))
             })
             .collect();
     }

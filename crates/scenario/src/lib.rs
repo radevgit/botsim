@@ -204,7 +204,7 @@ use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::unix_ms_from_utc;
-use botsim_model::zones::{Zones, check_zone, contains_point};
+use botsim_model::zones::{check_zone, contains_point};
 use botsim_sim::actions::{ActionTimes, ShelfLift};
 use botsim_sim::battery::{Battery, BatterySpec};
 use botsim_sim::disturbances::{Disturbances, StopSpec, check_duration_variation};
@@ -213,6 +213,7 @@ use botsim_sim::jobs::{JobGenerator, JobKind, KindRoute, Rng};
 use botsim_sim::lift::{LiftSpec, LiftStop};
 use botsim_sim::world::World;
 use botsim_sim::zone_requests::ZoneRequestTiming;
+use botsim_vda::zone_set_of_setup;
 use serde::Deserialize;
 use vda5050::factsheet::Factsheet;
 use vda5050::zone_set::ZoneSet;
@@ -1046,14 +1047,15 @@ pub fn road_heading(
     manufacturer: &str,
     series: &str,
 ) -> Option<f64> {
-    let usable = |e: &&botsim_model::graph::EdgeIdx| graph.edge_allows(**e, manufacturer, series);
+    let robot_type = graph.type_idx(manufacturer, series);
+    let usable = |e: &&botsim_model::graph::EdgeIdx| graph.edge_allows(**e, robot_type);
     let edges = graph.out_edges(node);
     let e = edges
         .iter()
         .filter(usable)
         .find(|&&e| !graph.edges[e].map_transition)
         .or_else(|| edges.iter().find(usable))?;
-    Some(graph.edge_directions(*e, manufacturer, series).0)
+    Some(graph.edge_directions(*e, robot_type).0)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1784,10 +1786,11 @@ impl Scenario {
             Some(file) => {
                 let path = base_dir.join(file);
                 let set = load_zone_set(&path)?;
-                Some(Zones::new(&graph, set).map_err(|e| ScenarioError::Input {
+                let set = zone_set_of_setup(&graph, &set).map_err(|e| ScenarioError::Input {
                     path: path.clone(),
                     message: e.to_string(),
-                })?)
+                })?;
+                Some(Arc::new(set))
             }
             None => None,
         };

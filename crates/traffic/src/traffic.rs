@@ -928,7 +928,7 @@ impl Traffic {
         let route = self.watched.routes.get(robot)?;
         let inside = self.spots.zone(zone_set_id, zone_id)?;
         let granted = inside
-            .get(route.type_name())
+            .get(&route.type_number())
             .is_some_and(|inside| self.watched.held(robot).any(|piece| inside.contains(piece)));
         Some(if granted {
             ZoneAnswer::Granted
@@ -942,7 +942,7 @@ impl Traffic {
         &mut self,
         zone_set_id: &str,
         zone_id: &str,
-        inside: &BTreeMap<String, Vec<Piece>>,
+        inside: &BTreeMap<usize, Vec<Piece>>,
     ) -> Result<(), SetupError> {
         self.spots.add_zone(zone_set_id, zone_id, inside)?;
         self.changes += 1;
@@ -1183,7 +1183,7 @@ impl Traffic {
         let Some(held) = self.watched.routes.get(robot) else {
             return Err(NotAdded::UnknownRobot(robot));
         };
-        if held.type_name() != route.type_name() || !route.pieces().starts_with(held.pieces()) {
+        if held.type_number() != route.type_number() || !route.pieces().starts_with(held.pieces()) {
             return Err(NotAdded::OtherRoute);
         }
         let route = self.numbered(route);
@@ -1227,7 +1227,7 @@ impl Traffic {
         };
         let mut held = held.clone();
         held.cut(released);
-        if held.type_name() != route.type_name() || !route.pieces().starts_with(held.pieces()) {
+        if held.type_number() != route.type_number() || !route.pieces().starts_with(held.pieces()) {
             return Err(NotAdded::OtherRoute);
         }
         let route = self.numbered(route);
@@ -1288,7 +1288,8 @@ impl Traffic {
         if !graph.restart(robot, route.pieces().len() / 2) {
             return Err(NotAdded::NotAtEnd);
         }
-        if old.type_name() != route.type_name() || old.pieces().last() != route.pieces().first() {
+        if old.type_number() != route.type_number() || old.pieces().last() != route.pieces().first()
+        {
             return Err(NotAdded::OtherRoute);
         }
         // a robot that is refused above can be offered its order again and again
@@ -1562,7 +1563,9 @@ fn reroute(route: &Route, pieces: impl IntoIterator<Item = usize>) -> NotAdded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{LARGE, SMALL, edge, empty_map, layout, node, route};
+    use crate::testing::{
+        LARGE, SMALL, SMALL_NAME, edge, empty_map, layout, node, route, route_of,
+    };
     use botsim_space::{ConflictMap, NodeConflict, NodeTypePair};
     use std::num::NonZeroUsize;
 
@@ -2129,7 +2132,7 @@ mod tests {
         // does not start where it stands
         assert_eq!(t.new_order(0, route(&a)), Err(NotAdded::OtherRoute));
         // another robot type
-        let large = Route::new(LARGE, &["N", "W"], &["N-W"]).expect("route");
+        let large = route_of(LARGE, &["N", "W"], &["N-W"]).expect("route");
         assert_eq!(t.new_order(0, large), Err(NotAdded::OtherRoute));
         assert_eq!(
             t.new_order(0, route(&["N", "Z"])),
@@ -2517,8 +2520,10 @@ mod tests {
     fn zone_holders_name_the_others_that_hold_a_piece_inside_the_zone() {
         let a = ["A0", "A1", "A2", "A3"];
         let b = ["B0", "B1", "B2", "B3"];
+        // (the names of the pieces get their numbers from the layout)
+        layout(&[&a, &b]);
         let inside = BTreeMap::from([(
-            SMALL.to_string(),
+            SMALL,
             vec![
                 node("A1"),
                 edge("A1-A2"),
@@ -2558,6 +2563,8 @@ mod tests {
         // two lanes through one zone, from node 1 to node 2
         let a = ["A0", "A1", "A2", "A3"];
         let b = ["B0", "B1", "B2", "B3"];
+        // (the names of the pieces get their numbers from the layout)
+        layout(&[&a, &b]);
         let inside = [
             node("A1"),
             edge("A1-A2"),
@@ -2567,7 +2574,7 @@ mod tests {
             node("B2"),
         ];
         let mut spots = Spots::new(&layout(&[&a, &b]), &empty_map()).expect("setup");
-        let inside = BTreeMap::from([(SMALL.to_string(), inside.to_vec())]);
+        let inside = BTreeMap::from([(SMALL, inside.to_vec())]);
         assert_eq!(spots.add_zone("S", "Z", &inside), Ok(()));
         let mut t = Traffic::new(spots);
         assert_eq!(t.add(route(&a)), Ok(0));
@@ -2848,8 +2855,8 @@ mod tests {
         };
         let mut map = empty_map();
         map.node_pairs.push(NodeTypePair {
-            type_node: SMALL.into(),
-            type_edge: SMALL.into(),
+            type_node: SMALL_NAME.into(),
+            type_edge: SMALL_NAME.into(),
             conflicts: vec![near("P", "Q-K"), near("Q", "P-M")],
         });
         let t = all_standing(&[&["P", "M"], &["Q", "K"]], &map);
@@ -3015,8 +3022,8 @@ mod tests {
         };
         let mut map = empty_map();
         map.node_pairs.push(NodeTypePair {
-            type_node: SMALL.into(),
-            type_edge: SMALL.into(),
+            type_node: SMALL_NAME.into(),
+            type_edge: SMALL_NAME.into(),
             conflicts: vec![near("D-M"), near("D-N")],
         });
         let ways: [&[&str]; 3] = [&["A", "B", "T"], &["B", "C", "U"], &["C", "A", "V"]];
@@ -3186,8 +3193,8 @@ mod tests {
         };
         let mut map = empty_map();
         map.node_pairs.push(NodeTypePair {
-            type_node: SMALL.into(),
-            type_edge: SMALL.into(),
+            type_node: SMALL_NAME.into(),
+            type_edge: SMALL_NAME.into(),
             conflicts: vec![near("N", "W-P"), near("P", "V-N")],
         });
         let mut t = traffic(&[&a, &b], &map);

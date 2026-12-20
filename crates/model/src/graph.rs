@@ -27,9 +27,21 @@ pub type MapIdx = usize;
 /// (`manufacturer`, `seriesName`).
 pub type RobotTypeKey = (String, String);
 
-/// Is the type (`manufacturer`, `series`) in the list?
-fn lists_type(list: &[RobotTypeKey], manufacturer: &str, series: &str) -> bool {
-    list.iter().any(|(m, s)| m == manufacturer && s == series)
+/// The number of a robot type in a [`Graph`]; [`Graph::type_idx`] gives it. The
+/// graph's questions about a type take this number, so no names are compared in
+/// searches. Graphs built from the same layouts number the types alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TypeIdx(usize);
+
+/// The number of a type in `types`; a new one is added at the end.
+fn number_type(types: &mut Vec<RobotTypeKey>, manufacturer: &str, series: &str) -> TypeIdx {
+    let known = types
+        .iter()
+        .position(|(m, s)| m == manufacturer && s == series);
+    TypeIdx(known.unwrap_or_else(|| {
+        types.push((manufacturer.to_string(), series.to_string()));
+        types.len() - 1
+    }))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +53,7 @@ pub struct GraphNode {
     pub y: f64,
     /// The robot types that may use the node (LIF `mobileRobotTypeNodeProperties`);
     /// a type that is not listed may not.
-    pub robot_types: Vec<RobotTypeKey>,
+    pub robot_types: Vec<TypeIdx>,
 }
 
 /// Which ways a robot may turn on the spot at a node (LIF `rotationAtStartNodeAllowed`
@@ -100,7 +112,7 @@ impl From<vdma_lif::edge::RotationAllowed> for Rotation {
 /// `mobileRobotTypeEdgeProperties` entry).
 #[derive(Debug, Clone, PartialEq)]
 pub struct EdgeTypeProps {
-    pub robot_types: Vec<RobotTypeKey>,
+    pub robot_types: Vec<TypeIdx>,
     /// Permitted maximum speed in m/s (> 0); no limit if `None`.
     pub maximum_speed: Option<f64>,
     /// Rotation allowed at the start node of the edge (LIF default: both ways).
@@ -163,12 +175,12 @@ pub struct GraphEdge {
 }
 
 impl GraphEdge {
-    /// The properties of this edge for a robot type; `None` if the type may not
-    /// use the edge.
-    pub fn props_for(&self, manufacturer: &str, series: &str) -> Option<&EdgeTypeProps> {
+    /// The properties of this edge for a robot type (the first entry that lists
+    /// it); `None` if the type may not use the edge.
+    pub fn props_for(&self, robot_type: TypeIdx) -> Option<&EdgeTypeProps> {
         self.types
             .iter()
-            .find(|p| lists_type(&p.robot_types, manufacturer, series))
+            .find(|p| p.robot_types.contains(&robot_type))
     }
 }
 
@@ -296,6 +308,9 @@ pub struct Graph {
     /// The stations of all layouts, in file order (S60).
     pub stations: Vec<GraphStation>,
     station_by_id: HashMap<String, usize>,
+    /// The robot types the layouts name, by their number: in order of first
+    /// appearance (nodes, then edges).
+    robot_types: Vec<RobotTypeKey>,
 }
 
 impl Graph {
@@ -331,17 +346,18 @@ impl Graph {
                     g.maps.len() - 1
                 }
             };
+            let robot_types = n
+                .mobile_robot_type_node_properties
+                .iter()
+                .flat_map(|p| &p.mobile_robot_types)
+                .map(|t| number_type(&mut g.robot_types, &t.manufacturer, &t.series_name))
+                .collect();
             g.nodes.push(GraphNode {
                 id: n.node_id.clone(),
                 map,
                 x: n.node_position.x,
                 y: n.node_position.y,
-                robot_types: n
-                    .mobile_robot_type_node_properties
-                    .iter()
-                    .flat_map(|p| &p.mobile_robot_types)
-                    .map(|t| (t.manufacturer.clone(), t.series_name.clone()))
-                    .collect(),
+                robot_types,
             });
             g.out_edges.push(Vec::new());
         }
@@ -398,7 +414,7 @@ impl Graph {
                     robot_types: p
                         .mobile_robot_types
                         .iter()
-                        .map(|t| (t.manufacturer.clone(), t.series_name.clone()))
+                        .map(|t| number_type(&mut g.robot_types, &t.manufacturer, &t.series_name))
                         .collect(),
                     maximum_speed: p.maximum_speed,
                     orientation: p
@@ -478,44 +494,49 @@ impl Graph {
         self.station_by_id.get(id).copied()
     }
 
+    /// The number of the robot type (`manufacturer`, `series`). A type that the
+    /// layouts do not name gets a number that no node and no edge lists. All such
+    /// types get the same number, so it does not tell the types of a fleet apart.
+    pub fn type_idx(&self, manufacturer: &str, series: &str) -> TypeIdx {
+        TypeIdx(
+            self.robot_types
+                .iter()
+                .position(|(m, s)| m == manufacturer && s == series)
+                .unwrap_or(self.robot_types.len()),
+        )
+    }
+
+    /// The names behind a type number; `None` for a type the layouts do not name.
+    pub fn type_key(&self, robot_type: TypeIdx) -> Option<&RobotTypeKey> {
+        self.robot_types.get(robot_type.0)
+    }
+
     /// May a robot of this type stand on the node?
-    pub fn node_allows(&self, node: NodeIdx, manufacturer: &str, series: &str) -> bool {
-        lists_type(&self.nodes[node].robot_types, manufacturer, series)
+    pub fn node_allows(&self, node: NodeIdx, robot_type: TypeIdx) -> bool {
+        self.nodes[node].robot_types.contains(&robot_type)
     }
 
     /// The orientation the LIF gives robots of this type on the edge (see
     /// [`EdgeTypeProps::orientation`]); `None` if it gives none or the type may not
     /// use the edge.
-    pub fn edge_orientation(
-        &self,
-        edge: EdgeIdx,
-        manufacturer: &str,
-        series: &str,
-    ) -> Option<EdgeOrientation> {
-        self.edges[edge]
-            .props_for(manufacturer, series)?
-            .orientation
+    pub fn edge_orientation(&self, edge: EdgeIdx, robot_type: TypeIdx) -> Option<EdgeOrientation> {
+        self.edges[edge].props_for(robot_type)?.orientation
     }
 
     /// May a robot of this type drive the edge? The edge must list the type, and
     /// the type must be allowed on both end nodes.
-    pub fn edge_allows(&self, edge: EdgeIdx, manufacturer: &str, series: &str) -> bool {
+    pub fn edge_allows(&self, edge: EdgeIdx, robot_type: TypeIdx) -> bool {
         let e = &self.edges[edge];
-        e.props_for(manufacturer, series).is_some()
-            && self.node_allows(e.start, manufacturer, series)
-            && self.node_allows(e.end, manufacturer, series)
+        e.props_for(robot_type).is_some()
+            && self.node_allows(e.start, robot_type)
+            && self.node_allows(e.end, robot_type)
     }
 
     /// The rotation this type may do at the start and at the end node of the edge
     /// (both ways if the layout says nothing, or the type may not use the edge).
-    pub fn edge_rotation(
-        &self,
-        edge: EdgeIdx,
-        manufacturer: &str,
-        series: &str,
-    ) -> (Rotation, Rotation) {
+    pub fn edge_rotation(&self, edge: EdgeIdx, robot_type: TypeIdx) -> (Rotation, Rotation) {
         self.edges[edge]
-            .props_for(manufacturer, series)
+            .props_for(robot_type)
             .map_or((Rotation::Both, Rotation::Both), |p| {
                 (p.rotation_at_start, p.rotation_at_end)
             })
@@ -523,12 +544,9 @@ impl Graph {
 
     /// The path a robot of this type follows on the edge: its trajectory sampled,
     /// or the straight line between the nodes (S69). Lift rides have none.
-    pub fn edge_path(&self, edge: EdgeIdx, manufacturer: &str, series: &str) -> Path {
+    pub fn edge_path(&self, edge: EdgeIdx, robot_type: TypeIdx) -> Path {
         let e = &self.edges[edge];
-        match e
-            .props_for(manufacturer, series)
-            .and_then(|p| p.trajectory.as_ref())
-        {
+        match e.props_for(robot_type).and_then(|p| p.trajectory.as_ref()) {
             Some(curve) => curve.to_path(),
             None => {
                 let (a, b) = (&self.nodes[e.start], &self.nodes[e.end]);
@@ -540,12 +558,9 @@ impl Graph {
     /// The direction the edge starts in and the direction it ends in (radians), for
     /// this type: from the curve's control points, or the straight line. Cheap (no
     /// sampling), unlike [`Graph::edge_path`].
-    pub fn edge_directions(&self, edge: EdgeIdx, manufacturer: &str, series: &str) -> (f64, f64) {
+    pub fn edge_directions(&self, edge: EdgeIdx, robot_type: TypeIdx) -> (f64, f64) {
         let e = &self.edges[edge];
-        match e
-            .props_for(manufacturer, series)
-            .and_then(|p| p.trajectory.as_ref())
-        {
+        match e.props_for(robot_type).and_then(|p| p.trajectory.as_ref()) {
             Some(curve) => curve.end_tangents(),
             None => {
                 let (a, b) = (&self.nodes[e.start], &self.nodes[e.end]);
@@ -570,22 +585,14 @@ impl Graph {
         prev: EdgeIdx,
         next: EdgeIdx,
         kinematics: Kinematics,
-        manufacturer: &str,
-        series: &str,
+        robot_type: TypeIdx,
     ) -> bool {
         if self.edges[prev].map_transition || self.edges[next].map_transition {
             return true;
         }
-        let heading = self.edge_directions(prev, manufacturer, series).1;
-        let (_, end_rotation) = self.edge_rotation(prev, manufacturer, series);
-        self.can_start(
-            heading,
-            Some(end_rotation),
-            next,
-            kinematics,
-            manufacturer,
-            series,
-        )
+        let heading = self.edge_directions(prev, robot_type).1;
+        let (_, end_rotation) = self.edge_rotation(prev, robot_type);
+        self.can_start(heading, Some(end_rotation), next, kinematics, robot_type)
     }
 
     /// Can a robot that heads `heading` (radians) at the start node of `edge` drive
@@ -597,13 +604,12 @@ impl Graph {
         end_rotation: Option<Rotation>,
         edge: EdgeIdx,
         kinematics: Kinematics,
-        manufacturer: &str,
-        series: &str,
+        robot_type: TypeIdx,
     ) -> bool {
         if self.edges[edge].map_transition || kinematics == Kinematics::Omnidirectional {
             return true;
         }
-        let (start_dir, _) = self.edge_directions(edge, manufacturer, series);
+        let (start_dir, _) = self.edge_directions(edge, robot_type);
         let diff = angle_diff(heading, start_dir);
         if kinematics == Kinematics::ThreeWheel {
             return diff.abs() <= THREE_WHEEL_TOLERANCE;
@@ -611,7 +617,7 @@ impl Graph {
         if diff.abs() <= 1e-9 {
             return true;
         }
-        let (start_rotation, _) = self.edge_rotation(edge, manufacturer, series);
+        let (start_rotation, _) = self.edge_rotation(edge, robot_type);
         let allowed = end_rotation.map_or(start_rotation, |r| r.and(start_rotation));
         allowed.allows(true) || allowed.allows(false)
     }
@@ -619,21 +625,18 @@ impl Graph {
     /// The distance a robot of this type drives on the edge (S74): the length of
     /// the curve for an edge with a trajectory, else the straight distance between
     /// the nodes ([`GraphEdge::length`]). Samples the curve, so compute it once.
-    pub fn edge_travel_length(&self, edge: EdgeIdx, manufacturer: &str, series: &str) -> f64 {
+    pub fn edge_travel_length(&self, edge: EdgeIdx, robot_type: TypeIdx) -> f64 {
         let e = &self.edges[edge];
-        match e
-            .props_for(manufacturer, series)
-            .and_then(|p| p.trajectory.as_ref())
-        {
+        match e.props_for(robot_type).and_then(|p| p.trajectory.as_ref()) {
             Some(curve) => curve.to_path().length(),
             None => e.length,
         }
     }
 
     /// The speed limit (m/s) of the edge for this type, if it has one.
-    pub fn edge_max_speed(&self, edge: EdgeIdx, manufacturer: &str, series: &str) -> Option<f64> {
+    pub fn edge_max_speed(&self, edge: EdgeIdx, robot_type: TypeIdx) -> Option<f64> {
         self.edges[edge]
-            .props_for(manufacturer, series)
+            .props_for(robot_type)
             .and_then(|p| p.maximum_speed)
     }
 

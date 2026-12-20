@@ -80,15 +80,17 @@
 //!
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use botsim_layout::junctions::{junctions, merges};
 use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::response::Grant;
 use botsim_link::state::{ActionStatus, ErrorKind, RequestStatus, State, ZoneRequestType};
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::errors::ErrorType;
-use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx, TypeIdx};
 use botsim_model::reservation::Reservation;
-use botsim_model::zones::{AreaKind, Zones, contains_point, touches};
+use botsim_model::zones::{AreaKind, contains_point, touches};
 use botsim_space::{MapOptions, TypeRef};
 use botsim_traffic::{
     Cancel, NotAdded, Piece, Report, Route, Spots, Traffic, ZoneAnswer as Answer,
@@ -164,17 +166,15 @@ use module::{Held, Module};
 #[derive(Debug)]
 pub struct TrafficAdapter {
     module: Module,
-    /// The layout's node ids, by node index.
-    nodes: Vec<String>,
-    /// The layout's edges by edge index: id and the node it ends at.
-    edges: Vec<(String, NodeIdx)>,
-    node_by_id: BTreeMap<String, NodeIdx>,
-    /// By edge id: the node the edge ends at.
-    edge_by_id: BTreeMap<String, NodeIdx>,
-    /// By edge id: the edge's index.
-    edge_index: BTreeMap<String, EdgeIdx>,
+    /// How many nodes the layout has.
+    node_count: usize,
+    /// By edge index: the node the edge ends at.
+    edge_ends: Vec<NodeIdx>,
     /// By controller number: the type, `manufacturer/seriesName`.
     types: Vec<String>,
+    /// By controller number: the type's number in the module (`usize::MAX` for a
+    /// type the conflict map does not have).
+    type_numbers: Vec<usize>,
     /// By controller number; `None` for a robot the module does not have.
     robots: Vec<Option<Robot>>,
     /// The controller's time at the last cycle, in seconds.
@@ -188,16 +188,16 @@ pub struct TrafficAdapter {
     /// The robot types of the conflict map: name, manufacturer and series (the
     /// path a robot of the type drives on an edge comes from these).
     specs: Vec<(String, String, String)>,
-    /// The zone set of the site, if it has RELEASE zones in the module.
-    zone_set: Option<String>,
+    /// The ids of the site's zone sets.
+    zone_sets: Vec<String>,
     /// The answers sent last, by robot and request: GRANTED or QUEUED.
     answered: BTreeMap<(usize, RequestId), Grant>,
     /// By controller number: the robots that keep the zone of a waiting robot out,
     /// at the last answer.
     zone_kept: BTreeMap<usize, Vec<usize>>,
-    /// The RELEASE zones given to the module, by zone id: the pieces inside each,
-    /// by robot type name.
-    zone_inside: Vec<(String, BTreeMap<String, BTreeSet<Piece>>)>,
+    /// The RELEASE zones given to the module, by zone set id and zone id: the
+    /// pieces inside each, by the robot type's number in the module.
+    zone_inside: Vec<(String, String, BTreeMap<usize, BTreeSet<Piece>>)>,
     /// By controller number: the route the controller gave up whose pieces the module
     /// still holds, until the robot is proven not to drive them (see
     /// `settle` below).
@@ -211,7 +211,7 @@ pub struct TrafficAdapter {
     swerves: BTreeMap<usize, Allowed>,
     /// The node-edge conflicts of the map: a robot on the node is in the way of one
     /// that drives the edge ([`TrafficPolicy::in_the_way`]).
-    node_edge: BTreeSet<(String, String)>,
+    node_edge: BTreeSet<(NodeIdx, EdgeIdx)>,
     /// By controller number: the robots asked to step aside (yield) for a robot that
     /// waits behind them, and the nodes the step must keep off (the waiting robot's
     /// route and the nodes it needs). Kept until the robot is on its node and asked.
@@ -273,27 +273,29 @@ const YIELD_HORIZON: usize = 2;
 fn add_stub_zones(
     module: &mut Module,
     lif: &Lif,
+    graph: &Graph,
     types: &[TypeRef],
     map: &botsim_space::ConflictMap,
 ) -> Result<Vec<(String, BTreeSet<Piece>)>, String> {
-    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
-    let graph = Graph::from_lif(lif).map_err(|e| format!("{e:?}"))?;
     let mut zones = Vec::new();
     for stub in botsim_layout::exit_block::stubs(lif, types, map) {
         // (only the spur itself: the conflicts the checker adds are kept off by the normal
         // rules, so a robot that passes them is not held by the zone)
-        let Some((nodes, edges)) = botsim_layout::exit_block::spur(&graph, &stub.place) else {
+        let Some((nodes, edges)) = botsim_layout::exit_block::spur(graph, &stub.place) else {
             continue;
         };
         let pieces: BTreeSet<Piece> = nodes
-            .into_iter()
-            .map(Piece::Node)
-            .chain(edges.into_iter().map(Piece::Edge))
-            .collect();
-        let inside: BTreeMap<String, Vec<Piece>> = names
             .iter()
-            .map(|name| (name.clone(), pieces.iter().cloned().collect()))
+            .filter_map(|id| graph.node_idx(id))
+            .map(Piece::Node)
+            .chain(
+                edges
+                    .iter()
+                    .filter_map(|id| graph.edge_idx(id))
+                    .map(Piece::Edge),
+            )
             .collect();
+        let inside = for_all_types(types, &pieces.iter().cloned().collect::<Vec<_>>());
         module
             .change()
             .add_zone(STUB_ZONE_SET, &stub.place, &inside)
@@ -301,6 +303,20 @@ fn add_stub_zones(
         zones.push((stub.place, pieces));
     }
     Ok(zones)
+}
+
+/// The same pieces inside for every one of these robot types (by its number in the
+/// module: its place in the list).
+fn for_all_types(types: &[TypeRef], pieces: &[Piece]) -> BTreeMap<usize, Vec<Piece>> {
+    (0..types.len()).map(|t| (t, pieces.to_vec())).collect()
+}
+
+/// The node of this id as a piece of the module.
+fn node_piece(graph: &Graph, id: &str) -> Result<Piece, String> {
+    graph
+        .node_idx(id)
+        .map(Piece::Node)
+        .ok_or_else(|| format!("the layout has no node {id}"))
 }
 
 /// The zone set the junctions of the layout are given in ([`add_junction_zones`]).
@@ -312,18 +328,18 @@ const JUNCTION_ZONE_SET: &str = "botsim-junctions";
 fn add_junction_zones(
     module: &mut Module,
     lif: &Lif,
+    graph: &Graph,
     types: &[TypeRef],
     map: &botsim_space::ConflictMap,
 ) -> Result<usize, String> {
     let groups = junctions(lif, types, map)?;
-    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
     for group in &groups {
-        let pieces: Vec<Piece> = group.iter().cloned().map(Piece::Node).collect();
-        let zone_id = group.join("+");
-        let inside: BTreeMap<String, Vec<Piece>> = names
+        let pieces = group
             .iter()
-            .map(|name| (name.clone(), pieces.clone()))
-            .collect();
+            .map(|id| node_piece(graph, id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let zone_id = group.join("+");
+        let inside = for_all_types(types, &pieces);
         module
             .change()
             .add_zone(JUNCTION_ZONE_SET, &zone_id, &inside)
@@ -342,22 +358,19 @@ const MERGE_ZONE_SET: &str = "botsim-merges";
 fn add_merge_zones(
     module: &mut Module,
     lif: &Lif,
+    graph: &Graph,
     types: &[TypeRef],
     map: &botsim_space::ConflictMap,
 ) -> Result<usize, String> {
     let found = merges(lif, map)?;
-    let names: Vec<String> = types.iter().map(|t| t.name.clone()).collect();
     for (a, b, c) in &found {
-        let pieces = vec![
-            Piece::Node(a.clone()),
-            Piece::Node(b.clone()),
-            Piece::Node(c.clone()),
+        let pieces = [
+            node_piece(graph, a)?,
+            node_piece(graph, b)?,
+            node_piece(graph, c)?,
         ];
         let zone_id = format!("{a}+{b}+{c}");
-        let inside: BTreeMap<String, Vec<Piece>> = names
-            .iter()
-            .map(|name| (name.clone(), pieces.clone()))
-            .collect();
+        let inside = for_all_types(types, &pieces);
         module
             .change()
             .add_zone(MERGE_ZONE_SET, &zone_id, &inside)
@@ -385,27 +398,27 @@ impl TrafficAdapter {
             .ok_or("no conflict map: the layout cannot be turned into a graph")?;
         let spots = Spots::new(lif, &map).map_err(|e| e.to_string())?;
         let mut module = Module::new(Traffic::new(spots));
-        let stub_zones = add_stub_zones(&mut module, lif, &named, &map)?;
-        add_junction_zones(&mut module, lif, &named, &map)?;
-        add_merge_zones(&mut module, lif, &named, &map)?;
+        // (the same numbers of nodes and edges as the graph the server hands over)
+        let graph = Graph::from_lif(lif).map_err(|e| format!("{e:?}"))?;
+        let stub_zones = add_stub_zones(&mut module, lif, &graph, &named, &map)?;
+        add_junction_zones(&mut module, lif, &graph, &named, &map)?;
+        add_merge_zones(&mut module, lif, &graph, &named, &map)?;
         let specs = named
             .iter()
             .map(|t| (t.name.clone(), t.manufacturer.clone(), t.series.clone()))
             .collect();
         Ok(TrafficAdapter {
             module,
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            node_by_id: BTreeMap::new(),
-            edge_by_id: BTreeMap::new(),
-            edge_index: BTreeMap::new(),
+            node_count: 0,
+            edge_ends: Vec::new(),
             types: Vec::new(),
+            type_numbers: Vec::new(),
             robots: Vec::new(),
             now: 0.0,
             standing: Standing::default(),
             bows: Vec::new(),
             specs,
-            zone_set: None,
+            zone_sets: Vec::new(),
             answered: BTreeMap::new(),
             zone_kept: BTreeMap::new(),
             zone_inside: Vec::new(),
@@ -417,7 +430,7 @@ impl TrafficAdapter {
                 .node_pairs
                 .iter()
                 .flat_map(|p| p.conflicts.iter())
-                .map(|c| (c.node.clone(), c.edge.clone()))
+                .filter_map(|c| Some((graph.node_idx(&c.node)?, graph.edge_idx(&c.edge)?)))
                 .collect(),
             yield_asks: BTreeMap::new(),
             claims: BTreeMap::new(),
@@ -456,12 +469,12 @@ impl TrafficAdapter {
     /// before it, or further back, not behind `floor`, while a robot standing there
     /// would be in the way of one that drives the stub.
     fn before_mouth(&self, route: &Plan, mouth: usize, floor: usize) -> usize {
-        let Some(entry) = route.edges.get(mouth).and_then(|&e| self.edges.get(e)) else {
+        let Some(&entry) = route.edges.get(mouth) else {
             return mouth - 1;
         };
-        let entry = Piece::Edge(entry.0.clone());
+        let entry = Piece::Edge(entry);
         let in_the_way = |node: usize| {
-            let Some(name) = route.nodes.get(node).and_then(|&n| self.nodes.get(n)) else {
+            let Some(&standing) = route.nodes.get(node) else {
                 return false;
             };
             self.stub_zones
@@ -469,7 +482,7 @@ impl TrafficAdapter {
                 .filter(|(_, pieces)| pieces.contains(&entry))
                 .flat_map(|(_, pieces)| pieces)
                 .any(|piece| match piece {
-                    Piece::Edge(edge) => self.node_edge.contains(&(name.clone(), edge.clone())),
+                    Piece::Edge(edge) => self.node_edge.contains(&(standing, *edge)),
                     Piece::Node(_) => false,
                 })
         };
@@ -495,19 +508,14 @@ impl TrafficAdapter {
     /// `None` if the plan names what the layout does not have.
     fn route(&self, robot: usize, plan: &Plan, cut: Option<usize>) -> Option<Route> {
         let last = cut.unwrap_or(plan.edges.len()).min(plan.edges.len());
-        let nodes: Option<Vec<&str>> = plan
-            .nodes
-            .iter()
-            .take(last + 1)
-            .map(|&n| self.nodes.get(n).map(String::as_str))
-            .collect();
-        let edges: Option<Vec<&str>> = plan
-            .edges
-            .iter()
-            .take(last)
-            .map(|&e| self.edges.get(e).map(|(id, _)| id.as_str()))
-            .collect();
-        Route::new(self.types.get(robot)?, &nodes?, &edges?)
+        let nodes = &plan.nodes[..plan.nodes.len().min(last + 1)];
+        let edges = &plan.edges[..last];
+        if nodes.iter().any(|&n| n >= self.node_count)
+            || edges.iter().any(|&e| e >= self.edge_ends.len())
+        {
+            return None;
+        }
+        Route::new(*self.type_numbers.get(robot)?, nodes, edges)
     }
 
     /// The nodes the controller shall keep clear of; `None` if there is none to
@@ -516,11 +524,11 @@ impl TrafficAdapter {
         let avoid: HashSet<NodeIdx> = wish
             .avoid
             .iter()
-            .filter_map(|piece| match piece {
-                Piece::Node(id) => self.node_by_id.get(id),
-                Piece::Edge(id) => self.edge_by_id.get(id),
+            .filter_map(|piece| match *piece {
+                Piece::Node(node) => (node < self.node_count).then_some(node),
+                // (an edge: keep clear of the node it ends at)
+                Piece::Edge(edge) => self.edge_ends.get(edge).copied(),
             })
-            .copied()
             .collect();
         (!avoid.is_empty()).then_some(Reroute {
             avoid,
@@ -710,12 +718,10 @@ impl TrafficAdapter {
     /// the stub's mouth (that node is outside the stub zone, the edge after it inside).
     /// Empty if the node is no such mouth, or no other robot holds the stub.
     fn mouth_holders(&self, number: usize, route: &Plan, node: usize) -> Vec<usize> {
-        let mouth = route.nodes.get(node).and_then(|&n| self.nodes.get(n));
-        let edge = route.edges.get(node).and_then(|&e| self.edges.get(e));
-        let (Some(mouth), Some((edge, _))) = (mouth, edge) else {
+        let (Some(&mouth), Some(&edge)) = (route.nodes.get(node), route.edges.get(node)) else {
             return Vec::new();
         };
-        let (mouth, edge) = (Piece::Node(mouth.clone()), Piece::Edge(edge.clone()));
+        let (mouth, edge) = (Piece::Node(mouth), Piece::Edge(edge));
         let traffic = self.module.get();
         let mut holders = BTreeSet::new();
         for (zone, pieces) in &self.stub_zones {
@@ -769,8 +775,8 @@ impl TrafficAdapter {
     /// ([`TrafficAdapter::stays`]).
     fn holders_ahead(&self, number: usize, route: &Plan, at: usize) -> Vec<usize> {
         let mut holders = self.stub_holders(number, route, at);
-        if let Some(next) = route.nodes.get(at + 1).and_then(|&n| self.nodes.get(n))
-            && let Some(holder) = self.module.get().holder(&Piece::Node(next.clone()))
+        if let Some(&next) = route.nodes.get(at + 1)
+            && let Some(holder) = self.module.get().holder(&Piece::Node(next))
             && holder != number
             && !holders.contains(&holder)
             && self.stays(number, holder)
@@ -804,10 +810,8 @@ impl TrafficAdapter {
                 continue;
             }
             for piece in zone_pieces {
-                if let Piece::Node(name) = piece
-                    && let Some(n) = self.nodes.iter().position(|m| m == name)
-                {
-                    nodes.insert(n);
+                if let Piece::Node(node) = piece {
+                    nodes.insert(*node);
                 }
             }
         }
@@ -818,11 +822,11 @@ impl TrafficAdapter {
     /// its next edge.
     fn next_pieces(&self, route: &Plan, at: usize) -> Vec<Piece> {
         let mut pieces = Vec::new();
-        if let Some(name) = route.nodes.get(at + 1).and_then(|&n| self.nodes.get(n)) {
-            pieces.push(Piece::Node(name.clone()));
+        if let Some(&node) = route.nodes.get(at + 1) {
+            pieces.push(Piece::Node(node));
         }
         if let Some(&edge) = route.edges.get(at) {
-            pieces.push(Piece::Edge(self.edges[edge].0.clone()));
+            pieces.push(Piece::Edge(edge));
         }
         pieces
     }
@@ -889,10 +893,9 @@ impl TrafficAdapter {
         if stop.destination {
             return None;
         }
-        let Piece::Node(id) = &stop.node else {
+        let Piece::Node(bow) = stop.node else {
             return None;
         };
-        let bow = self.node_by_id.get(id).copied()?;
         if !self.bows.get(bow).copied().unwrap_or(false) {
             return None;
         }
@@ -923,16 +926,12 @@ impl TrafficAdapter {
                 let Some(&robot) = numbers.get(&number) else {
                     continue;
                 };
-                match piece {
-                    Piece::Node(id) => {
-                        if let Some(&node) = self.node_by_id.get(id) {
-                            held.nodes.insert(node, robot);
-                        }
+                match *piece {
+                    Piece::Node(node) => {
+                        held.nodes.insert(node, robot);
                     }
-                    Piece::Edge(id) => {
-                        if let Some(&edge) = self.edge_index.get(id) {
-                            held.edges.insert(edge, robot);
-                        }
+                    Piece::Edge(edge) => {
+                        held.edges.insert(edge, robot);
                     }
                 }
             }
@@ -944,37 +943,37 @@ impl TrafficAdapter {
 impl TrafficAdapter {
     /// Give the module the site's RELEASE zones: for each zone and robot type, the
     /// pieces on which a robot of that type is inside it ([`inside_pieces`]).
-    fn add_zones(&mut self, graph: &Graph, zones: Option<&Zones>) {
-        let Some(zones) = zones else {
-            return;
-        };
-        self.zone_set = Some(zones.zone_set_id.clone());
-        for area in zones.areas() {
-            if !matches!(area.kind, AreaKind::Release { .. }) {
-                continue;
+    fn add_zones(&mut self, graph: &Graph, zones: &[Arc<ZoneSet>]) {
+        for set in zones {
+            let set_id = set.id.as_str();
+            self.zone_sets.push(set_id.to_string());
+            for area in set.areas() {
+                if !matches!(area.kind, AreaKind::Release { .. }) {
+                    continue;
+                }
+                let inside: BTreeMap<usize, Vec<Piece>> = self
+                    .specs
+                    .iter()
+                    .enumerate()
+                    .map(|(number, (_, manufacturer, series))| {
+                        let robot_type = graph.type_idx(manufacturer, series);
+                        let pieces = inside_pieces(graph, set.map, &area.corners, robot_type);
+                        (number, pieces)
+                    })
+                    .collect();
+                // It cannot fail here: the numbers are the map's own robot types, the
+                // pieces are the layout's (the same as the graph's), and
+                // `ZoneSet::check` has checked the zone ids to be unique. The check is
+                // kept for a change of those.
+                let added = self.module.change().add_zone(set_id, &area.id, &inside);
+                debug_assert!(added.is_ok(), "zone {}: {added:?}", area.id);
+                let inside = inside
+                    .into_iter()
+                    .map(|(number, pieces)| (number, pieces.into_iter().collect()))
+                    .collect();
+                self.zone_inside
+                    .push((set_id.to_string(), area.id.clone(), inside));
             }
-            let inside: BTreeMap<String, Vec<Piece>> = self
-                .specs
-                .iter()
-                .map(|(name, manufacturer, series)| {
-                    let pieces =
-                        inside_pieces(graph, zones.map, &area.corners, manufacturer, series);
-                    (name.clone(), pieces)
-                })
-                .collect();
-            // It cannot fail here: the names are the map's own robot types, the pieces
-            // are the layout's (the same as the graph's), and `Zones::new` has checked
-            // the zone ids to be unique. The check is kept for a change of those.
-            let added = self
-                .module
-                .change()
-                .add_zone(&zones.zone_set_id, &area.id, &inside);
-            debug_assert!(added.is_ok(), "zone {}: {added:?}", area.id);
-            let inside = inside
-                .into_iter()
-                .map(|(name, pieces)| (name, pieces.into_iter().collect()))
-                .collect();
-            self.zone_inside.push((area.id.clone(), inside));
         }
     }
 
@@ -1060,7 +1059,7 @@ fn cancel_over(state: &State, cancel: &str) -> bool {
     })
 }
 
-/// The pieces of the layout on which a robot of one type (`manufacturer`, `series`)
+/// The pieces of the layout on which a robot of one type (`robot_type`)
 /// is inside the zone with these corners on map `map`: a node whose point is inside
 /// (border included), and an edge whose driven path has a point inside. The path is
 /// the one the simulated robot follows on the edge, so this is the simulator's own
@@ -1069,13 +1068,12 @@ fn inside_pieces(
     graph: &Graph,
     map: usize,
     corners: &[(f64, f64)],
-    manufacturer: &str,
-    series: &str,
+    robot_type: TypeIdx,
 ) -> Vec<Piece> {
     let mut pieces = Vec::new();
-    for node in &graph.nodes {
+    for (index, node) in graph.nodes.iter().enumerate() {
         if node.map == map && contains_point(corners, node.x, node.y) {
-            pieces.push(Piece::Node(node.id.clone()));
+            pieces.push(Piece::Node(index));
         }
     }
     for (index, edge) in graph.edges.iter().enumerate() {
@@ -1084,13 +1082,13 @@ fn inside_pieces(
         if start.map != map && end.map != map {
             continue;
         }
-        let path = graph.edge_path(index, manufacturer, series);
+        let path = graph.edge_path(index, robot_type);
         if path
             .points()
             .windows(2)
             .any(|w| touches(corners, w[0], w[1]))
         {
-            pieces.push(Piece::Edge(edge.id.clone()));
+            pieces.push(Piece::Edge(index));
         }
     }
     pieces
@@ -1099,11 +1097,8 @@ fn inside_pieces(
 impl TrafficPolicy for TrafficAdapter {
     fn start(&mut self, setup: &Setup) {
         let graph = setup.graph;
-        self.nodes = graph.nodes.iter().map(|n| n.id.clone()).collect();
-        self.edges = graph.edges.iter().map(|e| (e.id.clone(), e.end)).collect();
-        self.node_by_id = self.nodes.iter().cloned().zip(0..).collect();
-        self.edge_by_id = self.edges.iter().cloned().collect();
-        self.edge_index = graph.edges.iter().map(|e| e.id.clone()).zip(0..).collect();
+        self.node_count = graph.nodes.len();
+        self.edge_ends = graph.edges.iter().map(|e| e.end).collect();
         self.bows = botsim_router::types::charger_bows(graph);
         // (the numbers of the holders go by what is set here)
         self.module.change();
@@ -1111,6 +1106,16 @@ impl TrafficPolicy for TrafficAdapter {
             .robots
             .iter()
             .map(|r| setup.types.get(r.type_idx).cloned().unwrap_or_default())
+            .collect();
+        self.type_numbers = self
+            .types
+            .iter()
+            .map(|name| {
+                self.specs
+                    .iter()
+                    .position(|(n, _, _)| n == name)
+                    .unwrap_or(usize::MAX)
+            })
             .collect();
         self.robots = setup.robots.iter().map(|_| None).collect();
         self.add_zones(graph, setup.zones);
@@ -1203,10 +1208,10 @@ impl TrafficPolicy for TrafficAdapter {
     fn may_step_back(&self, robot: usize, node: NodeIdx) -> bool {
         // a robot that stepped aside may not step back onto a node a stub holds for
         // another robot (the stub is where two robots would swap places)
-        let (Some(Some(known)), Some(name)) = (self.robots.get(robot), self.nodes.get(node)) else {
+        let Some(Some(known)) = self.robots.get(robot) else {
             return true;
         };
-        let piece = Piece::Node(name.clone());
+        let piece = Piece::Node(node);
         !self
             .stub_zones
             .iter()
@@ -1220,10 +1225,7 @@ impl TrafficPolicy for TrafficAdapter {
     }
 
     fn in_the_way(&self, node: NodeIdx, edge: EdgeIdx) -> bool {
-        let (Some(node), Some((edge, _))) = (self.nodes.get(node), self.edges.get(edge)) else {
-            return false;
-        };
-        self.node_edge.contains(&(node.clone(), edge.clone()))
+        self.node_edge.contains(&(node, edge))
     }
 
     fn claim_limit(&mut self, robot: usize, limit: Option<usize>) {
@@ -1332,18 +1334,21 @@ impl TrafficPolicy for TrafficAdapter {
         if matches!(self.robots.get(robot), Some(Some(_))) {
             return;
         }
-        let (Some(type_name), Some(node)) = (self.types.get(robot), self.nodes.get(node)) else {
+        let Some(&type_number) = self.type_numbers.get(robot) else {
             return;
         };
-        if let Some(stands) = Route::new(type_name, &[node.as_str()], &[]) {
+        if node >= self.node_count {
+            return;
+        }
+        if let Some(stands) = Route::new(type_number, &[node], &[]) {
             self.enter(robot, stands, None);
         }
     }
 
     fn zone_answers(&mut self, fleet: &Fleet) -> Vec<ZoneAnswer> {
-        let Some(set) = self.zone_set.clone() else {
+        if self.zone_sets.is_empty() {
             return Vec::new();
-        };
+        }
         let mut answers = Vec::new();
         // the requests still stated, by robot and request id
         let mut live: BTreeSet<(usize, RequestId)> = BTreeSet::new();
@@ -1359,7 +1364,8 @@ impl TrafficPolicy for TrafficAdapter {
             };
             let number = robot.number;
             for q in known.report.state.zone_requests.iter().flatten() {
-                if q.kind != ZoneRequestType::Access || q.zone_set.as_str() != set {
+                let set = q.zone_set.as_str();
+                if q.kind != ZoneRequestType::Access || !self.zone_sets.iter().any(|s| s == set) {
                     continue;
                 }
                 let key = (i, q.id.clone());
@@ -1368,7 +1374,7 @@ impl TrafficPolicy for TrafficAdapter {
                     continue;
                 }
                 let zone = q.zone.as_str();
-                match self.module.get().zone_request(number, &set, zone) {
+                match self.module.get().zone_request(number, set, zone) {
                     Some(Answer::Granted) => {
                         if self.answered.get(&key) != Some(&Grant::Granted) {
                             self.answered.insert(key, Grant::Granted);
@@ -1383,7 +1389,7 @@ impl TrafficPolicy for TrafficAdapter {
                         let kept = self
                             .module
                             .get()
-                            .zone_holders(number, &set, zone)
+                            .zone_holders(number, set, zone)
                             .unwrap_or_default();
                         let kept: Vec<usize> = kept
                             .into_iter()
@@ -1423,30 +1429,33 @@ impl TrafficPolicy for TrafficAdapter {
         let Some(Some(known)) = self.robots.get(robot) else {
             return ZoneWait::Unknown;
         };
-        let (Some(set), Some(type_name)) = (self.zone_set.as_ref(), self.types.get(robot)) else {
+        let Some(type_number) = self.type_numbers.get(robot) else {
             return ZoneWait::Unknown;
         };
+        if self.zone_sets.is_empty() {
+            return ZoneWait::Unknown;
+        }
         // the edge it drives next, if that is inside a zone
         let Some(&edge) = route.edges.get(at) else {
             return ZoneWait::Free;
         };
-        let piece = Piece::Edge(self.edges[edge].0.clone());
+        let piece = Piece::Edge(edge);
         let traffic = self.module.get();
         // every zone the edge is inside: the robot may drive it only when each of
         // them is granted to it, so one that is queued holds it back
-        let queued: Vec<&String> = self
+        let queued: Vec<(&String, &String)> = self
             .zone_inside
             .iter()
-            .filter(|(_, inside)| {
+            .filter(|(_, _, inside)| {
                 inside
-                    .get(type_name)
+                    .get(type_number)
                     .is_some_and(|pieces| pieces.contains(&piece))
             })
-            .filter(|(zone, _)| {
+            .filter(|(set, zone, _)| {
                 traffic.zone_request(known.number, set, zone)
                     == Some(botsim_traffic::ZoneAnswer::Queued)
             })
-            .map(|(zone, _)| zone)
+            .map(|(set, zone, _)| (set, zone))
             .collect();
         if queued.is_empty() {
             return ZoneWait::Free;
@@ -1454,7 +1463,7 @@ impl TrafficPolicy for TrafficAdapter {
         // the robots holding a piece inside any of them
         let holders: Vec<usize> = queued
             .iter()
-            .flat_map(|zone| {
+            .flat_map(|(set, zone)| {
                 traffic
                     .zone_holders(known.number, set, zone)
                     .unwrap_or_default()
@@ -1484,15 +1493,13 @@ impl TrafficPolicy for TrafficAdapter {
             // (of this, only the module: its holders follow from it)
             module,
             // (fixed by the setup)
-            nodes: _,
-            edges: _,
-            node_by_id: _,
-            edge_by_id: _,
-            edge_index: _,
+            node_count: _,
+            edge_ends: _,
             types: _,
+            type_numbers: _,
             robots,
             specs: _,
-            zone_set: _,
+            zone_sets: _,
             answered,
             zone_kept,
             zone_inside: _,
@@ -1576,9 +1583,9 @@ impl TrafficPolicy for TrafficAdapter {
             .holders()
             .into_iter()
             .filter_map(|(piece, number)| {
-                let holding = match piece {
-                    Piece::Node(id) => Holding::Node(*self.node_by_id.get(id)?),
-                    Piece::Edge(id) => Holding::Edge(*self.edge_index.get(id)?),
+                let holding = match *piece {
+                    Piece::Node(node) => Holding::Node(node),
+                    Piece::Edge(edge) => Holding::Edge(edge),
                 };
                 Some((*numbers.get(&number)?, holding))
             });
@@ -1794,7 +1801,7 @@ mod tests {
             graph: &graph,
             types: &types,
             robots: &robots,
-            zones: None,
+            zones: &[],
         });
         (graph, adapter)
     }
@@ -1995,7 +2002,7 @@ mod tests {
         let (graph, mut a) = scene(true, true, &["A", "B", "D", "F"]);
         let (waiter, holder) = (number(&a, 0), number(&a, 1));
         assert_eq!(
-            a.module.get().holder(&Piece::Node("B".into())),
+            a.module.get().holder(&Piece::Node(node(&graph, "B"))),
             Some(holder),
             "the holder holds the bow"
         );
@@ -2018,7 +2025,7 @@ mod tests {
         let (graph, mut a) = scene_with(true, true, true, &["A", "B", "D", "F"]);
         let (waiter, holder) = (number(&a, 0), number(&a, 1));
         assert_eq!(
-            a.module.get().holder(&Piece::Node("B".into())),
+            a.module.get().holder(&Piece::Node(node(&graph, "B"))),
             Some(holder),
             "the holder holds the bow"
         );

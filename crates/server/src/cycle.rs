@@ -100,7 +100,6 @@ use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::{Kinematics, RobotSpec, Shape, SpecError};
 use botsim_model::waiting::HeldBack;
-use botsim_model::zones::Zones;
 use vda5050::factsheet::Factsheet;
 
 use crate::doors::Door;
@@ -113,6 +112,16 @@ pub fn robot_no(index: usize) -> RobotNo {
     RobotNo::new(u32::try_from(index).unwrap_or(u32::MAX), 0)
 }
 
+/// One zone set of the site.
+#[derive(Debug, Clone)]
+pub struct SiteZones {
+    /// The set, which has been checked against the layout ([`ZoneSet::check`]).
+    pub set: Arc<ZoneSet>,
+    /// The controller sends it to every robot and enables it. Without, no robot is
+    /// ready for a task: it would drive into zones that it does not know.
+    pub send: bool,
+}
+
 /// The site and the fleet: what stays the same during a run.
 ///
 /// A lift stop that names a node or a door of the lift that is not there is left
@@ -122,13 +131,9 @@ pub struct Config {
     /// The layout.
     pub graph: Graph,
     pub robots: Vec<FleetRobot>,
-    /// The site's zones, if it has any: where they are, for the zone rules.
-    pub zones: Option<Zones>,
-    /// The message with the same zones, which the controller sends to every robot.
-    /// With [`Config::zones`] but without this, no robot is ready for a task: it
-    /// would drive into zones that it does not know. Not looked at without
-    /// [`Config::zones`].
-    pub zone_set: Option<Arc<ZoneSet>>,
+    /// The zone sets of the site, one for each map that has zones; a robot keeps
+    /// one of them enabled, so a site with more than one gets no robot ready.
+    pub zones: Vec<SiteZones>,
     pub lifts: Vec<Lift>,
     pub doors: Vec<Door>,
     /// The areas that routes avoid for trips that do not need them (A1; see
@@ -148,6 +153,25 @@ pub struct FleetRobot {
     pub kinematics: Kinematics,
     /// The body outline.
     pub shape: Shape,
+}
+
+impl Config {
+    /// The robot types as `manufacturer/seriesName`, in the order their first
+    /// robot has in [`Config::robots`]: a type's number is its place here
+    /// ([`Setup::types`](crate::policy::Setup::types), the conflict lists).
+    pub fn robot_types(&self) -> Vec<String> {
+        let mut types: Vec<(&str, &str)> = Vec::new();
+        for robot in &self.robots {
+            let found = (robot.id.manufacturer.as_str(), robot.series.as_str());
+            if !types.contains(&found) {
+                types.push(found);
+            }
+        }
+        types
+            .iter()
+            .map(|(manufacturer, series)| format!("{manufacturer}/{series}"))
+            .collect()
+    }
 }
 
 impl FleetRobot {

@@ -1,11 +1,10 @@
-//! Zones of a map (VDA 5050 `zoneSet`): loaded and checked.
+//! Zones of a map (VDA 5050 `zoneSet`): the checks and the geometry.
 //!
-//! [`Zones`] is the zone set of a site's configuration, in the data types of the
-//! `vda5050` crate ([`ZoneSet`], [`Zone`], [`ZoneKind`]). The checks and the
-//! geometry also work on plain corner points ([`check_zone`], [`contains_point`],
-//! [`enters`]), and [`Area`] is a zone in plain data. Checks made when a zone set
-//! is loaded:
-//! - its `mapId` is a map of the layout;
+//! They work on plain corner points ([`check_zone`], [`contains_point`],
+//! [`enters`]), and [`Area`] is what a robot or the traffic rules use of a zone.
+//! A whole zone set is `botsim_link::zone_set::ZoneSet`; its `check` makes these
+//! checks:
+//! - its map is a map of the layout;
 //! - zone ids are unique;
 //! - every polygon has at least 3 vertices, all finite, no zero-length side,
 //!   a non-zero area, and does not cross itself;
@@ -14,14 +13,9 @@
 //!
 //! A zone is a filled shape; **a point on its border is inside**.
 //!
-//! One zone set is for one map. Several maps would need one zone set each (not
-//! supported yet).
+//! One zone set is for one map.
 
 use std::fmt;
-
-use vda5050::zone_set::{Vertex, Zone, ZoneKind, ZoneReleaseLossBehavior, ZoneSet};
-
-use crate::graph::{Graph, MapIdx};
 
 /// VDA 5050 `releaseLossBehavior` of a release zone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -112,99 +106,6 @@ impl fmt::Display for ZoneError {
 
 impl std::error::Error for ZoneError {}
 
-/// The checked zones of one map.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Zones {
-    pub map: MapIdx,
-    pub zone_set_id: String,
-    pub zones: Vec<Zone>,
-}
-
-impl Zones {
-    /// Check `set` against the layout.
-    pub fn new(graph: &Graph, set: ZoneSet) -> Result<Zones, ZoneError> {
-        let map = graph
-            .map_idx(&set.map_id)
-            .ok_or_else(|| ZoneError::UnknownMap(set.map_id.clone()))?;
-        for (i, z) in set.zones.iter().enumerate() {
-            if set.zones[..i].iter().any(|o| o.zone_id == z.zone_id) {
-                return Err(ZoneError::DuplicateZone(z.zone_id.clone()));
-            }
-            check(&z.zone_id, &z.vertices, parameter(&z.kind))?;
-        }
-        Ok(Zones {
-            map,
-            zone_set_id: set.zone_set_id,
-            zones: set.zones,
-        })
-    }
-
-    pub fn zone(&self, zone_id: &str) -> Option<&Zone> {
-        self.zones.iter().find(|z| z.zone_id == zone_id)
-    }
-
-    /// Is the point inside the zone (or on its border)?
-    pub fn contains(zone: &Zone, x: f64, y: f64) -> bool {
-        inside(&zone.vertices, x, y)
-    }
-
-    /// The `RELEASE` zones that a straight move from `a` to `b` **enters**: it
-    /// starts outside the zone and reaches its inside or border.
-    pub fn release_zones_entered(&self, a: (f64, f64), b: (f64, f64)) -> Vec<usize> {
-        (0..self.zones.len())
-            .filter(|&i| matches!(self.zones[i].kind, ZoneKind::Release { .. }))
-            .filter(|&i| entered(&self.zones[i].vertices, a, b))
-            .collect()
-    }
-
-    /// Indices of the zones that contain the point (in this zone set's map).
-    pub fn at(&self, x: f64, y: f64) -> Vec<usize> {
-        (0..self.zones.len())
-            .filter(|&i| inside(&self.zones[i].vertices, x, y))
-            .collect()
-    }
-
-    /// The zones in plain data, in their order.
-    pub fn areas(&self) -> Vec<Area> {
-        self.zones
-            .iter()
-            .map(|z| Area {
-                id: z.zone_id.clone(),
-                corners: z.vertices.iter().map(|v| (v.x, v.y)).collect(),
-                kind: match &z.kind {
-                    ZoneKind::Release {
-                        release_loss_behavior,
-                    } => AreaKind::Release {
-                        loss: release_loss_behavior.map(loss),
-                    },
-                    _ => AreaKind::Other,
-                },
-            })
-            .collect()
-    }
-}
-
-fn loss(l: ZoneReleaseLossBehavior) -> LossBehavior {
-    match l {
-        ZoneReleaseLossBehavior::Stop => LossBehavior::Stop,
-        ZoneReleaseLossBehavior::Continue => LossBehavior::Continue,
-        ZoneReleaseLossBehavior::Evacuate => LossBehavior::Evacuate,
-    }
-}
-
-/// The parameter of a zone type that is checked.
-fn parameter(kind: &ZoneKind) -> Option<Parameter> {
-    match *kind {
-        ZoneKind::SpeedLimit { maximum_speed } => Some(Parameter::MaximumSpeed(maximum_speed)),
-        ZoneKind::Priority { priority_factor } => Some(Parameter::PriorityFactor(priority_factor)),
-        ZoneKind::Penalty { penalty_factor } => Some(Parameter::PenaltyFactor(penalty_factor)),
-        ZoneKind::Directed { direction, .. } | ZoneKind::Bidirected { direction, .. } => {
-            Some(Parameter::Direction(direction))
-        }
-        _ => None,
-    }
-}
-
 /// The checks of one zone: its polygon, then the parameter of its type. That the
 /// ids of a zone set differ is for the caller.
 pub fn check_zone(
@@ -212,18 +113,22 @@ pub fn check_zone(
     corners: &[(f64, f64)],
     parameter: Option<Parameter>,
 ) -> Result<(), ZoneError> {
-    check(id, corners, parameter)
-}
-
-/// Is the point inside the polygon (or on its border)?
-pub fn contains_point(corners: &[(f64, f64)], x: f64, y: f64) -> bool {
-    inside(corners, x, y)
+    check_polygon(id, corners)?;
+    match parameter {
+        Some(p) => check_parameter(id, p),
+        None => Ok(()),
+    }
 }
 
 /// Does a straight move from `a` to `b` enter the polygon: it starts outside and
 /// reaches its inside or border?
 pub fn enters(corners: &[(f64, f64)], a: (f64, f64), b: (f64, f64)) -> bool {
-    entered(corners, a, b)
+    if contains_point(corners, a.0, a.1) {
+        return false; // already inside: not an entry
+    }
+    let n = corners.len();
+    contains_point(corners, b.0, b.1)
+        || (0..n).any(|k| segments_meet(a, b, corners[k], corners[(k + 1) % n]))
 }
 
 /// Does a path, given by its corner points in order, enter the polygon: its first
@@ -239,37 +144,11 @@ pub fn enters_path(corners: &[(f64, f64)], points: &[(f64, f64)]) -> bool {
     }
 }
 
-/// A corner of a polygon, in either form.
-trait Corner {
-    fn point(&self) -> (f64, f64);
-}
-
-impl Corner for (f64, f64) {
-    fn point(&self) -> (f64, f64) {
-        *self
-    }
-}
-
-impl Corner for Vertex {
-    fn point(&self) -> (f64, f64) {
-        (self.x, self.y)
-    }
-}
-
-fn check<C: Corner>(id: &str, v: &[C], parameter: Option<Parameter>) -> Result<(), ZoneError> {
-    check_polygon(id, v)?;
-    match parameter {
-        Some(p) => check_parameter(id, p),
-        None => Ok(()),
-    }
-}
-
-fn check_polygon<C: Corner>(id: &str, v: &[C]) -> Result<(), ZoneError> {
+fn check_polygon(id: &str, v: &[(f64, f64)]) -> Result<(), ZoneError> {
     let id = || id.to_string();
     if v.len() < 3 {
         return Err(ZoneError::TooFewVertices(id()));
     }
-    let v: Vec<(f64, f64)> = v.iter().map(Corner::point).collect();
     if v.iter().any(|p| !(p.0.is_finite() && p.1.is_finite())) {
         return Err(ZoneError::BadVertex(id()));
     }
@@ -292,7 +171,7 @@ fn check_polygon<C: Corner>(id: &str, v: &[C]) -> Result<(), ZoneError> {
         }
     }
     // after the crossing test: a bow tie has a signed area of 0 as well
-    if area2(&v) == 0.0 {
+    if area2(v) == 0.0 {
         return Err(ZoneError::NoArea(id()));
     }
     Ok(())
@@ -357,32 +236,23 @@ fn segments_meet(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> 
         || (d4 == 0.0 && within(c, d, b))
 }
 
-/// See [`enters`].
-fn entered<C: Corner>(v: &[C], a: (f64, f64), b: (f64, f64)) -> bool {
-    if inside(v, a.0, a.1) {
-        return false; // already inside: not an entry
-    }
-    let n = v.len();
-    inside(v, b.0, b.1) || (0..n).any(|k| segments_meet(a, b, v[k].point(), v[(k + 1) % n].point()))
-}
-
 /// Does the straight piece from `a` to `b` have a point inside the polygon (or on
 /// its border)? The same rule as [`contains_point`]: a piece that only touches the
 /// border counts.
 pub fn touches(corners: &[(f64, f64)], a: (f64, f64), b: (f64, f64)) -> bool {
-    inside(corners, a.0, a.1) || inside(corners, b.0, b.1) || {
+    contains_point(corners, a.0, a.1) || contains_point(corners, b.0, b.1) || {
         let n = corners.len();
         (0..n).any(|k| segments_meet(a, b, corners[k], corners[(k + 1) % n]))
     }
 }
 
-/// Point in polygon by ray casting; a point on the border counts as inside.
-fn inside<C: Corner>(v: &[C], x: f64, y: f64) -> bool {
+/// Is the point inside the polygon (or on its border)? By ray casting.
+pub fn contains_point(corners: &[(f64, f64)], x: f64, y: f64) -> bool {
     let p = (x, y);
-    let n = v.len();
+    let n = corners.len();
     let mut inside = false;
     for i in 0..n {
-        let (a, b) = (v[i].point(), v[(i + 1) % n].point());
+        let (a, b) = (corners[i], corners[(i + 1) % n]);
         if cross(a, b, p) == 0.0 && within(a, b, p) {
             return true; // on the border
         }

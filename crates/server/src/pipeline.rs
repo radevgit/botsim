@@ -39,7 +39,7 @@ use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::response::Response;
 use botsim_link::state::{ActionStatus, Error, ErrorKind, ErrorLevel, RequestStatus, State};
 use botsim_model::errors::ErrorType;
-use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx, TypeIdx};
 use botsim_model::job::Job;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
@@ -685,7 +685,7 @@ fn carry_on_robot<P: TrafficPolicy>(
             from,
             rt,
             orientation_of(reads.site, robot.type_idx),
-            Some(names_of(reads.site, robot.type_idx)),
+            Some(layout_type_of(reads.site, robot.type_idx)),
         );
         sent_to.order_seq += 1;
         match msg {
@@ -795,10 +795,10 @@ pub(crate) fn idle<P: TrafficPolicy>(
     }
 }
 
-/// Step 12: give every robot the site's zone set (S62): send the `zoneSet`
-/// message; when the robot's state shows it (disabled), send the `enableZoneSet`
-/// instant action. Each is sent once; the controller reads the answer from the
-/// state (which may be old, with a message delay).
+/// Step 12: give every robot the site's zone sets (S62), one after the other: send
+/// the `zoneSet` message; when the robot's state shows it (disabled), send the
+/// `enableZoneSet` instant action. Each is sent once; the controller reads the
+/// answer from the state (which may be old, with a message delay).
 pub(crate) fn zone_sets(
     time: Millis,
     site: &Site,
@@ -807,28 +807,39 @@ pub(crate) fn zone_sets(
     sent: &mut [Outgoing],
     out: &mut Vec<Message>,
 ) {
-    let Some(zs) = &site.zone_set else {
+    if site.zones.is_empty() {
         return;
-    };
+    }
     for (i, known) in reports.known.iter().enumerate() {
         if !known.new {
             continue;
         }
-        let enabled = site.zone_set_enabled(&known.report.state);
+        let state = &known.report.state;
+        // the first set the robot has not enabled yet, and its place among those sent
+        let next = site
+            .zones
+            .iter()
+            .filter(|z| z.send)
+            .map(|z| (&z.set, Site::zone_set_enabled(state, &z.set.id)))
+            .enumerate()
+            .find(|(_, (_, enabled))| *enabled != Some(true));
+        let Some((place, (zs, enabled))) = next else {
+            continue;
+        };
         let no = fixed[i].no;
         let sent = &mut sent[i];
-        if enabled.is_none() && !sent.zone_set_sent {
+        if enabled.is_none() && sent.zone_sets_sent <= place {
             let body = ToRobotBody::ZoneSet(zs.clone());
             out.push(message(no, sent.zone_set_seq, time, body));
             sent.zone_set_seq += 1;
-            sent.zone_set_sent = true;
-        } else if enabled == Some(false) && !sent.enable_sent {
+            sent.zone_sets_sent = place + 1;
+        } else if enabled == Some(false) && sent.enables_sent <= place {
             let id = ActionId::new(format!("enable-{}", zs.id));
             let kind = InstantKind::EnableZoneSet {
                 zone_set: zs.id.clone(),
             };
             send_instant(out, time, no, sent, kind, id);
-            sent.enable_sent = true;
+            sent.enables_sent = place + 1;
         }
     }
 }
@@ -1193,7 +1204,7 @@ impl<P: TrafficPolicy> Orders<'_, P> {
             0,
             released_through,
             orientation_of(self.reads.site, robot.type_idx),
-            Some(names_of(self.reads.site, robot.type_idx)),
+            Some(layout_type_of(self.reads.site, robot.type_idx)),
         );
         sent_to.order_seq += 1;
         match msg {
@@ -1347,7 +1358,7 @@ impl<P: TrafficPolicy> Control for Orders<'_, P> {
             from,
             from,
             orientation_of(self.reads.site, robot.type_idx),
-            Some(names_of(self.reads.site, robot.type_idx)),
+            Some(layout_type_of(self.reads.site, robot.type_idx)),
         );
         // the traffic rules are asked before anything is changed
         if msg.is_some() {
@@ -1563,19 +1574,18 @@ fn order_prefix(purpose: Purpose) -> &'static str {
     }
 }
 
-/// For an omnidirectional type, the names by which the orders to its robots get
-/// the layout's edge orientations.
-fn orientation_of(site: &Site, type_idx: usize) -> Option<(&str, &str)> {
+/// For an omnidirectional type, its number in the layout: the orders to its
+/// robots get the layout's edge orientations by it.
+fn orientation_of(site: &Site, type_idx: usize) -> Option<TypeIdx> {
     site.types[type_idx]
         .omnidirectional
-        .then(|| names_of(site, type_idx))
+        .then(|| layout_type_of(site, type_idx))
 }
 
-/// The names by which the layout knows a robot type: the orders to its robots get
-/// their corridors by them.
-fn names_of(site: &Site, type_idx: usize) -> (&str, &str) {
-    let name = &site.type_names[type_idx];
-    (name.manufacturer.as_str(), name.series.as_str())
+/// The number by which the layout knows a robot type: the orders to its robots
+/// get their corridors by it.
+fn layout_type_of(site: &Site, type_idx: usize) -> TypeIdx {
+    site.types[type_idx].robot_type
 }
 
 /// Is `report` at least as new as `kept`, another report of the same robot? By
@@ -2154,7 +2164,7 @@ fn send_fresh_order<P: TrafficPolicy>(
         0,
         released_through,
         orientation_of(reads.site, robot.type_idx),
-        Some(names_of(reads.site, robot.type_idx)),
+        Some(layout_type_of(reads.site, robot.type_idx)),
     );
     writes.sent[i].order_seq += 1;
     let Some(msg) = msg else {
@@ -2287,7 +2297,8 @@ mod tests {
 
     fn aside_from_a_with(g: &Graph, held: &[&str], doors: &DoorDesk) -> Option<String> {
         let held: Vec<NodeIdx> = held.iter().filter_map(|id| g.node_idx(id)).collect();
-        let routing = TypeRouting::new(g, Kinematics::Differential, "ACME", "X1", &[]);
+        let x1 = g.type_idx("ACME", "X1");
+        let routing = TypeRouting::new(g, Kinematics::Differential, x1, &[]);
         let lifts = LiftDesk::new(g, &[]);
         let none = std::collections::HashSet::new();
         let (stepped, _) = step_aside(
@@ -2311,7 +2322,8 @@ mod tests {
         // E stands for the lay-by, D for the lift entrance
         let g = graph(true, false);
         let node = |id: &str| g.node_idx(id).unwrap();
-        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
+        let x1 = g.type_idx("ACME", "X1");
+        let routing = TypeRouting::new(&g, Kinematics::Differential, x1, &[]);
         let lifts = LiftDesk::new(&g, &[]);
         let none = std::collections::HashSet::new();
         let led = |plan: &Plan| {
@@ -2388,7 +2400,8 @@ mod tests {
     fn a_bow_asked_to_be_avoided_is_taken_round_by_the_other_way() {
         // R2 (a), the planner's part: the robot takes A E D F at once when B is blocked
         let g = graph(true, true);
-        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
+        let x1 = g.type_idx("ACME", "X1");
+        let routing = TypeRouting::new(&g, Kinematics::Differential, x1, &[]);
         let lifts = LiftDesk::new(&g, &[]);
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);
@@ -2418,7 +2431,8 @@ mod tests {
     fn a_bow_asked_to_be_avoided_with_no_other_way_keeps_the_route() {
         // R2 (b): no way round B: the planner finds none, and the route is kept
         let g = graph(false, true);
-        let routing = TypeRouting::new(&g, Kinematics::Differential, "ACME", "X1", &[]);
+        let x1 = g.type_idx("ACME", "X1");
+        let routing = TypeRouting::new(&g, Kinematics::Differential, x1, &[]);
         let lifts = LiftDesk::new(&g, &[]);
         let doors = DoorDesk::new(&[]);
         let blocked = std::collections::HashSet::from([g.node_idx("B").unwrap()]);

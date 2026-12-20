@@ -58,9 +58,12 @@ fn run(conflicts: bool) -> (usize, usize) {
     let mut ctl = connect::controller(&w);
     if conflicts {
         let read = ctl.policy_mut().set_conflicts(&[ConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
-            edges: vec![("A-B".into(), "C-D".into())],
+            type_a: 0,
+            type_b: 0,
+            edges: vec![(
+                w.graph().edge_idx("A-B").unwrap(),
+                w.graph().edge_idx("C-D").unwrap(),
+            )],
         }]);
         assert_eq!(read, 1);
     }

@@ -1,26 +1,28 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use botsim::connect;
 use botsim_baseline::zone_grants::{RobotView, ZoneGrants};
 use botsim_link::ids::{RequestId, ZoneId, ZoneSetId};
 use botsim_link::response::Grant::{self, Granted, Queued};
 use botsim_link::state::{RequestStatus, ZoneRequest, ZoneRequestType};
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_model::time::Millis;
 use botsim_model::waiting::WaitReason;
-use botsim_model::zones::Zones;
+use botsim_model::zones::contains_point;
 use botsim_server::policy::ZoneAnswer;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::jobs::JobGenerator;
 use botsim_sim::observer::{Observer, Snapshot};
 use botsim_sim::waiting::Wait;
 use botsim_sim::world::World;
+use botsim_vda::zone_set_of_setup;
 use vda5050::factsheet::Factsheet;
-use vda5050::zone_set::ZoneSet;
 
 #[path = "../../baseline/tests/common/mod.rs"]
 mod common;
@@ -44,19 +46,19 @@ fn ring() -> Graph {
 }
 
 /// Two RELEASE zones on map M: "a" (x 0 … 10) and "b" (x 20 … 30), each 10 × 10.
-fn zones(g: &Graph) -> Zones {
+fn zones(g: &Graph) -> Arc<ZoneSet> {
     let square = |id: &str, x0: f64, x1: f64| {
         format!(
             r#"{{"zoneId":"{id}","zoneType":"RELEASE","vertices":[{{"x":{x0},"y":-5}},{{"x":{x1},"y":-5}},{{"x":{x1},"y":5}},{{"x":{x0},"y":5}}]}}"#
         )
     };
-    let set: ZoneSet = serde_json::from_str(&format!(
+    let set = serde_json::from_str(&format!(
         r#"{{"mapId":"M","zoneSetId":"zs","zones":[{},{}]}}"#,
         square("a", 0.0, 10.0),
         square("b", 20.0, 30.0)
     ))
     .unwrap();
-    Zones::new(g, set).unwrap()
+    Arc::new(zone_set_of_setup(g, &set).unwrap())
 }
 
 fn request(id: &str, zone: &str) -> ZoneRequest {
@@ -95,7 +97,7 @@ fn answer(robot: usize, id: &str, grant: Grant) -> ZoneAnswer {
 }
 
 fn grants() -> ZoneGrants {
-    ZoneGrants::new(zones(&ring()))
+    ZoneGrants::new(&[zones(&ring())])
 }
 
 // ---- the rules on their own ----
@@ -276,7 +278,7 @@ fn busy_ring_with(zones_on: bool, by_message: bool, delay: u64) -> (usize, Vec<S
 
 #[test]
 fn a_robot_that_waits_for_a_zone_names_the_robot_that_has_it() {
-    let mut grants = ZoneGrants::new(zones(&ring()));
+    let mut grants = ZoneGrants::new(&[zones(&ring())]);
     // robot 0 gets zone a, robot 2 stands in it without a grant; robot 1 waits
     let robots = [
         robot(vec![request("r0", "a")]),
@@ -356,7 +358,7 @@ fn never_two_robots_inside_one_release_zone_and_the_work_gets_done() {
                 .robots
                 .iter()
                 .filter(|r| {
-                    r.pose.map == z.map && Zones::contains(&z.zones[zi], r.pose.x, r.pose.y)
+                    r.pose.map == z.map && contains_point(&z.zones[zi].vertices, r.pose.x, r.pose.y)
                 })
                 .count();
             assert!(n <= 1, "{n} robots inside zone {zi} at tick {}", s.tick);
@@ -386,7 +388,9 @@ fn most_inside(snaps: &[Snapshot]) -> (usize, usize) {
             let n = s
                 .robots
                 .iter()
-                .filter(|r| r.pose.map == z.map && Zones::contains(zone, r.pose.x, r.pose.y))
+                .filter(|r| {
+                    r.pose.map == z.map && contains_point(&zone.vertices, r.pose.x, r.pose.y)
+                })
                 .count();
             most = most.max(n);
             inside += n;

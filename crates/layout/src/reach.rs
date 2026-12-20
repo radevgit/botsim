@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use botsim_model::graph::{Graph, GraphError};
+use botsim_model::graph::{Graph, GraphError, TypeIdx};
 use vdma_lif::Lif;
 
 /// A robot type of the fleet, as the analysis needs it (defined in `botsim-space`).
@@ -33,6 +33,8 @@ pub enum Place {
 /// start-node check are built from.
 pub struct Analysis {
     pub graph: Graph,
+    /// The type's number in `graph`.
+    pub robot_type: TypeIdx,
     /// Per graph edge: may the type drive it (edge and both end nodes allow it).
     pub usable: Vec<bool>,
     /// Per graph node.
@@ -62,17 +64,16 @@ impl Analysis {
 /// error: the layout cannot be turned into a graph.
 pub fn analyze(lif: &Lif, t: &TypeRef) -> Result<Analysis, GraphError> {
     let graph = Graph::from_lif(lif)?;
+    let robot_type = graph.type_idx(&t.manufacturer, &t.series);
     let ne = graph.edges.len();
-    let usable: Vec<bool> = (0..ne)
-        .map(|e| graph.edge_allows(e, &t.manufacturer, &t.series))
-        .collect();
+    let usable: Vec<bool> = (0..ne).map(|e| graph.edge_allows(e, robot_type)).collect();
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); ne];
     for (e, edge) in graph.edges.iter().enumerate() {
         if !usable[e] {
             continue;
         }
         for &f in graph.out_edges(edge.end) {
-            if usable[f] && graph.can_follow(e, f, t.kinematics, &t.manufacturer, &t.series) {
+            if usable[f] && graph.can_follow(e, f, t.kinematics, robot_type) {
                 adj[e].push(f);
             }
         }
@@ -125,6 +126,7 @@ pub fn analyze(lif: &Lif, t: &TypeRef) -> Result<Analysis, GraphError> {
 
     Ok(Analysis {
         graph,
+        robot_type,
         usable,
         place,
         blocked,

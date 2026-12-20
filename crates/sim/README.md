@@ -13,8 +13,9 @@ robot's factsheet and the zone set of the site.
 
 ## Main types
 
-The layout graph (`Graph`), the robot types (`RobotSpec`) and the zones
-(`Zones`) are in [botsim-model](../model/README.md).
+The layout graph (`Graph`) and the robot types (`RobotSpec`) are in
+[botsim-model](../model/README.md), the zone set (`ZoneSet`) in
+[botsim-link](../link/README.md).
 
 | Type | |
 |---|---|

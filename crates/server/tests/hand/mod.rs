@@ -28,8 +28,7 @@ pub fn config(graph: Graph) -> Config {
     Config {
         graph,
         robots: vec![robot("R-1"), robot("R-2")],
-        zones: None,
-        zone_set: None,
+        zones: Vec::new(),
         lifts: Vec::new(),
         doors: Vec::new(),
         areas: Vec::new(),

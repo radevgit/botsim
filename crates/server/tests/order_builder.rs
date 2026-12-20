@@ -182,10 +182,10 @@ fn the_edges_carry_the_corridor_of_the_robots_type() {
     let mut with_one = 0;
     for edge in 0..g.edges.len() {
         let p = Plan::new(&g, g.edges[edge].start, vec![edge]);
-        let message =
-            build_order_with(&g, &header(0), &p, 0, 1, None, Some(("ACME", "DR"))).unwrap();
+        let dr = g.type_idx("ACME", "DR");
+        let message = build_order_with(&g, &header(0), &p, 0, 1, None, Some(dr)).unwrap();
         let o = translate::vda_order(&g, &robot(), &message);
-        let given = g.edges[edge].props_for("ACME", "DR").unwrap().corridor;
+        let given = g.edges[edge].props_for(dr).unwrap().corridor;
         let sent = o.edges[0].corridor.as_ref();
         assert_eq!(sent.is_some(), given.is_some(), "{}", g.edges[edge].id);
         if let (Some(sent), Some(given)) = (sent, given) {
@@ -248,7 +248,7 @@ fn a_straight_node_carries_a_deviation_across_the_line() {
     .unwrap();
     let g = Graph::from_lif(&lif).unwrap();
     let p = plan(&g, "A", "D");
-    let x1 = Some(("ACME", "X1"));
+    let x1 = Some(g.type_idx("ACME", "X1"));
     let deviations = |p: &Plan, from: usize, corridor_of| {
         let message = build_order_with(&g, &header(0), p, from, p.last(), None, corridor_of);
         let order = translate::vda_order(&g, &robot(), &message.unwrap());

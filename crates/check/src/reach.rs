@@ -74,7 +74,8 @@ fn report_turns(
         return;
     };
     let deg = |a: f64| a.to_degrees().rem_euclid(360.0);
-    let arrives = deg(graph.edge_directions(first, &t.manufacturer, &t.series).1);
+    let robot_type = graph.type_idx(&t.manufacturer, &t.series);
+    let arrives = deg(graph.edge_directions(first, robot_type).1);
     let leaving: Vec<String> = graph
         .out_edges(graph.edges[first].end)
         .iter()
@@ -83,7 +84,7 @@ fn report_turns(
             format!(
                 "{} starts heading {:.0} deg",
                 graph.edges[f].id,
-                deg(graph.edge_directions(f, &t.manufacturer, &t.series).0)
+                deg(graph.edge_directions(f, robot_type).0)
             )
         })
         .collect();

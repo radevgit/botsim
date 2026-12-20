@@ -127,7 +127,7 @@ impl BaselinePolicy {
     /// released onto an edge only if no other robot holds an edge that conflicts with
     /// it. Returns the number of conflicting edge pairs read.
     pub fn set_conflicts(&mut self, input: &[ConflictInput]) -> usize {
-        let table = ConflictTable::new(&self.graph, &self.type_names, input);
+        let table = ConflictTable::new(&self.graph, self.type_names.len(), input);
         let n = table.pairs();
         self.conflicts = Some(table);
         n
@@ -142,7 +142,7 @@ impl BaselinePolicy {
         let Some(table) = self.conflicts.as_mut() else {
             return 0;
         };
-        table.add_node_conflicts(&self.graph, &self.type_names, input)
+        table.add_node_conflicts(&self.graph, input)
     }
 
     /// Node-node conflicts for the swept-area reservation: a robot is not released
@@ -153,7 +153,7 @@ impl BaselinePolicy {
         let Some(table) = self.conflicts.as_mut() else {
             return 0;
         };
-        table.add_node_node_conflicts(&self.graph, &self.type_names, input)
+        table.add_node_node_conflicts(&self.graph, input)
     }
 
     /// Who holds which node and edge.
@@ -325,14 +325,10 @@ impl BaselinePolicy {
                 // the way X will head once it is released: along its next edge (a robot
                 // standing on a node has not turned to the edge yet; warehouse 4, O-008
                 // stood facing west, 117° from T-008, while its edge ran 45°)
-                let start = self
+                let robot_type = self
                     .graph
-                    .edge_directions(
-                        edge,
-                        &self.robots[i].id.manufacturer,
-                        &self.robots[i].series,
-                    )
-                    .0;
+                    .type_idx(&self.robots[i].id.manufacturer, &self.robots[i].series);
+                let start = self.graph.edge_directions(edge, robot_type).0;
                 // X standing on H's way may head any way as long as it does not face H
                 let faces_away = angle_between(start, (-dy).atan2(-dx)) >= 90f64.to_radians();
                 let same_way = angle_between(start, ph.theta) <= 45f64.to_radians()
@@ -478,7 +474,7 @@ impl TrafficPolicy for BaselinePolicy {
         self.blocked_seconds = vec![0.0; self.robots.len()];
         self.still_seconds = vec![0.0; self.robots.len()];
         self.standing = vec![None; self.robots.len()];
-        self.zone_grants = setup.zones.cloned().map(ZoneGrants::new);
+        self.zone_grants = (!setup.zones.is_empty()).then(|| ZoneGrants::new(setup.zones));
     }
 
     fn conflicts(&mut self, edges: &[ConflictInput]) {
@@ -862,13 +858,13 @@ fn way_meets(
     if meets(pose.0, pose.1, pose.2) {
         return true;
     }
-    let (manufacturer, series) = (&robot.id.manufacturer, &robot.series);
+    let robot_type = graph.type_idx(&robot.id.manufacturer, &robot.series);
     let mut heading = pose.2;
     for (k, &e) in edges.iter().enumerate() {
         if graph.edges[e].map_transition {
             break; // a lift ride leaves the floor
         }
-        let path = graph.edge_path(e, manufacturer, series);
+        let path = graph.edge_path(e, robot_type);
         let length = path.length();
         // on the first edge: from the point of the path nearest to the robot
         let from = if k == 0 {
@@ -886,7 +882,7 @@ fn way_meets(
         } else {
             0.0
         };
-        let orientation = graph.edge_orientation(e, manufacturer, series);
+        let orientation = graph.edge_orientation(e, robot_type);
         let steps = ((length - from) / WAY_STEP).ceil().max(1.0) as usize;
         for j in 0..=steps {
             let s = from + (length - from) * j as f64 / steps as f64;
@@ -1059,7 +1055,7 @@ mod tests {
             graph: &g,
             types: &["ACME/X1".to_string()],
             robots: &[robot("H"), robot("X")],
-            zones: None,
+            zones: &[],
         });
         // X faces along its road to B
         let heading = (-x_at.1).atan2(3.0 - x_at.0);
@@ -1162,17 +1158,17 @@ mod tests {
             graph: &g,
             types: &["ACME/X1".to_string()],
             robots: &[robot("H"), robot("X"), robot("S")],
-            zones: None,
+            zones: &[],
         });
         policy.set_conflicts(&[ConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
+            type_a: 0,
+            type_b: 0,
             edges: vec![],
         }]);
         policy.set_node_node_conflicts(&[NodeNodeConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
-            pairs: vec![(pair.0.into(), pair.1.into())],
+            type_a: 0,
+            type_b: 0,
+            pairs: vec![(n(pair.0), n(pair.1))],
         }]);
         let heading = (-0.85f64).atan2(3.0 - 1.8);
         let states = [
@@ -1302,17 +1298,17 @@ mod tests {
             graph: &g,
             types: &["ACME/X1".to_string()],
             robots: &[robot("X"), robot("S")],
-            zones: None,
+            zones: &[],
         });
         policy.set_conflicts(&[ConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
+            type_a: 0,
+            type_b: 0,
             edges: vec![],
         }]);
         policy.set_node_node_conflicts(&[NodeNodeConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
-            pairs: vec![("B".into(), "E".into())],
+            type_a: 0,
+            type_b: 0,
+            pairs: vec![(g.node_idx("B").unwrap(), g.node_idx("E").unwrap())],
         }]);
         let state = standing();
         let ask = Ask {
@@ -1357,7 +1353,7 @@ mod tests {
                 },
                 omnidirectional: false,
             }],
-            zones: None,
+            zones: &[],
         });
         // three seconds with B released ahead, at the given velocity
         let mut still_after = |vx: f64, vy: f64, omega: f64| {
@@ -1412,7 +1408,7 @@ mod tests {
             graph: &g,
             types: &["ACME/X1".to_string()],
             robots: &[robot("H"), robot("X")],
-            zones: None,
+            zones: &[],
         });
         let state = standing();
         let ask = |from, limit| Ask {

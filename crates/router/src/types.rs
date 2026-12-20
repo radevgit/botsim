@@ -1,7 +1,7 @@
 //! What each robot type may drive, prepared once for the searches.
 
 use botsim_model::area::Area;
-use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
+use botsim_model::graph::{EdgeIdx, Graph, NodeIdx, TypeIdx};
 use botsim_model::spec::Kinematics;
 
 use crate::route::{Mover, Turns, in_edges, travel_lengths};
@@ -73,6 +73,8 @@ fn area_costs(graph: &Graph, route_cost: &[f64], areas: &[Area]) -> (Vec<f64>, V
 /// each node and edge.
 #[derive(Debug)]
 pub struct TypeRouting {
+    /// The type's number in the graph.
+    pub robot_type: TypeIdx,
     /// An omnidirectional type drives off in any direction without turning.
     pub omnidirectional: bool,
     /// `ok[e]`: the type may drive edge `e` (the edge and both its nodes allow it).
@@ -97,19 +99,18 @@ pub struct TypeRouting {
 }
 
 impl TypeRouting {
-    /// For the robot type `manufacturer` / `series` with `kinematics` on `graph`, and
-    /// the layout's `areas` (A1; none: the plain costs).
+    /// For the robot type `robot_type` ([`Graph::type_idx`]) with `kinematics` on
+    /// `graph`, and the layout's `areas` (A1; none: the plain costs).
     pub fn new(
         graph: &Graph,
         kinematics: Kinematics,
-        manufacturer: &str,
-        series: &str,
+        robot_type: TypeIdx,
         areas: &[Area],
     ) -> TypeRouting {
         let ok: Vec<bool> = (0..graph.edges.len())
-            .map(|e| graph.edge_allows(e, manufacturer, series))
+            .map(|e| graph.edge_allows(e, robot_type))
             .collect();
-        let cost = travel_lengths(graph, manufacturer, series);
+        let cost = travel_lengths(graph, robot_type);
         let bows = charger_bows(graph);
         let route_cost: Vec<f64> = cost
             .iter()
@@ -124,9 +125,10 @@ impl TypeRouting {
             .collect();
         let (area_cost, in_area) = area_costs(graph, &route_cost, areas);
         TypeRouting {
+            robot_type,
             omnidirectional: kinematics == Kinematics::Omnidirectional,
             into: in_edges(graph, &ok),
-            turns: Turns::for_type(graph, kinematics, manufacturer, series),
+            turns: Turns::for_type(graph, kinematics, robot_type),
             cost,
             route_cost,
             area_cost,

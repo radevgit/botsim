@@ -37,10 +37,10 @@ pub fn check(lif: &Lif, types: &[TypeRef]) -> Vec<Finding> {
         }
         let allowed: Vec<&TypeRef> = types
             .iter()
-            .filter(|t| graph.edge_allows(e, &t.manufacturer, &t.series))
+            .filter(|t| graph.edge_allows(e, graph.type_idx(&t.manufacturer, &t.series)))
             .collect();
         let curved = allowed.iter().any(|t| {
-            edge.props_for(&t.manufacturer, &t.series)
+            edge.props_for(graph.type_idx(&t.manufacturer, &t.series))
                 .is_some_and(|p| p.trajectory.is_some())
         });
         if allowed.is_empty() || curved {

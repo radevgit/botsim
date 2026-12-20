@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use botsim::scenario::Scenario;
 use botsim_model::robot::RobotId;
+use botsim_vda::translator::Translator;
 use vda5050::order::Order;
 
 #[path = "../../sim/tests/vda_port/mod.rs"]
@@ -60,11 +62,9 @@ fn horizon_order(serial: &str) -> Order {
 /// robot and enable it.
 fn give_the_zone_set(w: &mut botsim_sim::world::World, serial: &str) {
     let z = w.zones().expect("the scenario has a zone set");
-    let set = serde_json::json!({
-        "mapId": w.graph().maps[z.map],
-        "zoneSetId": z.zone_set_id,
-        "zones": z.zones,
-    });
+    let set = Translator::new(Arc::new(w.graph().clone()))
+        .zone_set_content_to_vda(z)
+        .unwrap();
     let header = |extra: serde_json::Value| {
         let mut m = serde_json::json!({
             "headerId": 0, "timestamp": "2026-11-20T10:00:00.000Z", "version": "3.0.1",
@@ -75,7 +75,7 @@ fn give_the_zone_set(w: &mut botsim_sim::world::World, serial: &str) {
             .extend(extra.as_object().unwrap().clone());
         m
     };
-    let id = z.zone_set_id.clone();
+    let id = z.id.as_str().to_string();
     let zone_set = header(serde_json::json!({ "zoneSet": set }));
     w.send_zone_set(&serde_json::from_value(zone_set).unwrap())
         .unwrap();

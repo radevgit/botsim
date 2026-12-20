@@ -11,8 +11,10 @@ when asked, looks for another way. The crate depends only on
 
 ## What it decides
 
-- A **route** is node, edge, node, … of one robot type (`manufacturer/seriesName`). The index
-  of a piece is its VDA 5050 `sequenceId` in an order that starts at 0.
+- A **route** is node, edge, node, … of one robot type. The index of a piece is its VDA 5050
+  `sequenceId` in an order that starts at 0. Types, nodes and edges are numbers: a type is its
+  place in the conflict map's type list, a node or an edge its place in the layout (the
+  numbers of `botsim_model`'s graph).
 - Two robots **conflict** if they use the same node, the same edge, a pair the conflict map
   lists for their types (edge and edge, node and edge, node and node), or two pieces of one
   RELEASE zone.
@@ -100,7 +102,8 @@ let map = compute(&lif, &types, &MapOptions::default()).ok_or("not a graph")?;
 let mut traffic = Traffic::new(Spots::new(&lif, &map)?);
 
 // the robot stands on the first node; an error can still mean that it was added
-let route = Route::new("ACME/Small", &["A", "B"], &["A-B"]).ok_or("not a route")?;
+// (type 0 from node 0 to node 1 over edge 0)
+let route = Route::new(0, &[0, 1], &[0]).ok_or("not a route")?;
 let robot = traffic.add(route)?;
 
 // every cycle: first everyone's progress (node indices), then one query per robot

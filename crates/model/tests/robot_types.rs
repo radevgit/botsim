@@ -1,7 +1,7 @@
 //! Per-robot-type properties of the LIF (S55) in the graph. What they mean for a
 //! robot is tested in `botsim-sim`.
 
-use botsim_model::graph::{Graph, GraphError};
+use botsim_model::graph::{Graph, GraphError, Rotation};
 use vdma_lif::Lif;
 
 const X1: (&str, &str) = ("ACME", "X1");
@@ -54,21 +54,32 @@ fn the_graph_knows_which_types_may_use_what_and_the_speed_limits() {
     let (a, c) = (g.node_idx("A").unwrap(), g.node_idx("C").unwrap());
     let (ab, bc) = (g.edge_idx("A-B").unwrap(), g.edge_idx("B-C").unwrap());
 
-    assert!(g.node_allows(a, X1.0, X1.1) && g.node_allows(a, Y2.0, Y2.1));
-    assert!(g.node_allows(c, X1.0, X1.1) && !g.node_allows(c, Y2.0, Y2.1));
+    let x1 = g.type_idx(X1.0, X1.1);
+    let y2 = g.type_idx(Y2.0, Y2.1);
+    assert_ne!(x1, y2);
+
+    assert!(g.node_allows(a, x1) && g.node_allows(a, y2));
+    assert!(g.node_allows(c, x1) && !g.node_allows(c, y2));
     // a type that is not listed at all
-    assert!(!g.node_allows(a, "ACME", "Z9") && !g.node_allows(a, "Other", "X1"));
+    let (z9, other) = (g.type_idx("ACME", "Z9"), g.type_idx("Other", "X1"));
+    assert!(!g.node_allows(a, z9) && !g.node_allows(a, other));
+    assert_eq!(g.type_key(z9), None);
+    assert_eq!(g.type_key(y2).map(|k| k.1.as_str()), Some(Y2.1));
 
-    assert!(g.edge_allows(ab, X1.0, X1.1) && g.edge_allows(ab, Y2.0, Y2.1));
-    assert!(g.edge_allows(bc, X1.0, X1.1) && !g.edge_allows(bc, Y2.0, Y2.1));
+    assert!(g.edge_allows(ab, x1) && g.edge_allows(ab, y2));
+    assert!(g.edge_allows(bc, x1) && !g.edge_allows(bc, y2));
 
-    assert_eq!(g.edge_max_speed(ab, X1.0, X1.1), None);
-    assert_eq!(g.edge_max_speed(ab, Y2.0, Y2.1), Some(0.5));
-    assert_eq!(
-        g.edge_max_speed(bc, Y2.0, Y2.1),
-        None,
-        "not allowed: no entry"
-    );
+    assert_eq!(g.edge_max_speed(ab, x1), None);
+    assert_eq!(g.edge_max_speed(ab, y2), Some(0.5));
+    assert_eq!(g.edge_max_speed(bc, y2), None, "not allowed: no entry");
+
+    // for a type that is not listed, the layout has no rule: any rotation, and
+    // the straight line between the nodes
+    assert!(!g.edge_allows(ab, z9));
+    assert_eq!(g.edge_max_speed(ab, z9), None);
+    assert_eq!(g.edge_rotation(ab, z9), (Rotation::Both, Rotation::Both));
+    assert_eq!(g.edge_travel_length(ab, z9), g.edges[ab].length);
+    assert!(g.edge_path(ab, z9).is_straight());
 }
 
 #[test]

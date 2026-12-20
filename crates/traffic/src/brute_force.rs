@@ -105,8 +105,11 @@ fn random_next(random: &mut Random, nodes: &[String], fleet: &Fleet, robot: usiz
 }
 
 fn index_of(nodes: &[String], piece: &Piece) -> usize {
-    let found = nodes.iter().position(|n| *piece == Piece::Node(n.clone()));
-    found.expect("a node of the layout")
+    // (the number of a node is its place in the layout's node list)
+    match *piece {
+        Piece::Node(n) if n < nodes.len() => n,
+        _ => panic!("not a node of the layout: {piece}"),
+    }
 }
 
 /// A random walk on from `through` for a robot of the fleet. It mostly ends off the
@@ -814,7 +817,7 @@ fn a_new_order_agrees_with_brute_force() {
 /// stretches whole.
 fn with_stretches(mut spots: Spots, nodes: &[String], claims: Claims) -> Spots {
     if claims.whole_stretches {
-        let every = nodes.iter().step_by(2).cloned().map(Piece::Node);
+        let every = (0..nodes.len()).step_by(2).map(Piece::Node);
         spots.set_stretches(every.collect());
     }
     spots
@@ -905,7 +908,7 @@ fn check_given(seed: u64, traffic: &Traffic, spots: &Spots, fleet: &Fleet, r: us
                 }
                 let held = &theirs.pieces()[q];
                 assert_eq!(
-                    spots.conflict(mine.type_name(), piece, theirs.type_name(), held),
+                    spots.conflict(mine.type_number(), piece, theirs.type_number(), held),
                     Some(false),
                     "seed {seed}: robot {r} gets {piece} while robot {other} holds {held}"
                 );

@@ -47,27 +47,22 @@ pub struct ConflictTable {
 }
 
 impl ConflictTable {
-    /// Read the input against the layout. `types` are the robot types of the
-    /// controller as `manufacturer/seriesName`, in the order of their index. Edges and
-    /// types the layout or the fleet do not have are left out.
-    pub fn new(graph: &Graph, types: &[String], input: &[ConflictInput]) -> ConflictTable {
-        let mut by_type = vec![vec![HashMap::new(); types.len()]; types.len()];
+    /// Read the input against the layout. `types` is the number of robot types of
+    /// the controller. Edges and types the layout or the fleet do not have are left
+    /// out.
+    pub fn new(graph: &Graph, types: usize, input: &[ConflictInput]) -> ConflictTable {
+        let mut by_type = vec![vec![HashMap::new(); types]; types];
         let mut pairs = 0;
-        let type_idx = |name: &str| types.iter().position(|t| t == name);
-        let ids: HashMap<&str, EdgeIdx> = graph
-            .edges
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.id.as_str(), i))
-            .collect();
+        let edges = graph.edges.len();
         for pair in input {
-            let (Some(a), Some(b)) = (type_idx(&pair.type_a), type_idx(&pair.type_b)) else {
+            let (a, b) = (pair.type_a, pair.type_b);
+            if a >= types || b >= types {
                 continue;
-            };
-            for (ea, eb) in &pair.edges {
-                let (Some(&x), Some(&y)) = (ids.get(ea.as_str()), ids.get(eb.as_str())) else {
+            }
+            for &(x, y) in &pair.edges {
+                if x >= edges || y >= edges {
                     continue;
-                };
+                }
                 // x is driven by a robot of type a, y by one of type b: a robot of
                 // type a on x is blocked by type b on y, and the other way round
                 by_type[a][b].entry(x).or_insert_with(Vec::new).push(y);
@@ -85,9 +80,9 @@ impl ConflictTable {
         }
         ConflictTable {
             by_type,
-            node_edges: vec![vec![HashMap::new(); types.len()]; types.len()],
-            edge_nodes: vec![vec![HashMap::new(); types.len()]; types.len()],
-            near_nodes: vec![vec![HashMap::new(); types.len()]; types.len()],
+            node_edges: vec![vec![HashMap::new(); types]; types],
+            edge_nodes: vec![vec![HashMap::new(); types]; types],
+            near_nodes: vec![vec![HashMap::new(); types]; types],
             ends: graph.edges.iter().map(|e| e.end).collect(),
             pairs,
             node_pairs: 0,
@@ -96,38 +91,20 @@ impl ConflictTable {
     }
 
     /// Add the node-edge conflicts (a robot standing on a node against an edge
-    /// another robot drives). Returns the number read; ids the layout does not have
-    /// and types the fleet does not have are left out.
-    pub fn add_node_conflicts(
-        &mut self,
-        graph: &Graph,
-        types: &[String],
-        input: &[NodeConflictInput],
-    ) -> usize {
-        let type_idx = |name: &str| types.iter().position(|t| t == name);
-        let edge_ids: HashMap<&str, EdgeIdx> = graph
-            .edges
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.id.as_str(), i))
-            .collect();
-        let node_ids: HashMap<&str, NodeIdx> = graph
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect();
+    /// another robot drives). Returns the number read; nodes and edges the layout
+    /// does not have and types the fleet does not have are left out.
+    pub fn add_node_conflicts(&mut self, graph: &Graph, input: &[NodeConflictInput]) -> usize {
+        let types = self.by_type.len();
         let mut read = 0;
         for c in input {
-            let (Some(s), Some(t)) = (type_idx(&c.type_node), type_idx(&c.type_edge)) else {
+            let (s, t) = (c.type_node, c.type_edge);
+            if s >= types || t >= types {
                 continue;
-            };
-            for (node, edge) in &c.pairs {
-                let (Some(&n), Some(&e)) =
-                    (node_ids.get(node.as_str()), edge_ids.get(edge.as_str()))
-                else {
+            }
+            for &(n, e) in &c.pairs {
+                if n >= graph.nodes.len() || e >= graph.edges.len() {
                     continue;
-                };
+                }
                 self.node_edges[s][t].entry(e).or_default().push(n);
                 self.edge_nodes[s][t].entry(n).or_default().push(e);
                 read += 1;
@@ -155,31 +132,24 @@ impl ConflictTable {
     }
 
     /// Add the node-node conflicts (two robots on two nodes too close for both).
-    /// Returns the number read; ids the layout does not have and types the fleet does
-    /// not have are left out.
+    /// Returns the number read; nodes the layout does not have and types the fleet
+    /// does not have are left out.
     pub fn add_node_node_conflicts(
         &mut self,
         graph: &Graph,
-        types: &[String],
         input: &[NodeNodeConflictInput],
     ) -> usize {
-        let type_idx = |name: &str| types.iter().position(|t| t == name);
-        let node_ids: HashMap<&str, NodeIdx> = graph
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect();
+        let types = self.by_type.len();
         let mut read = 0;
         for c in input {
-            let (Some(a), Some(b)) = (type_idx(&c.type_a), type_idx(&c.type_b)) else {
+            let (a, b) = (c.type_a, c.type_b);
+            if a >= types || b >= types {
                 continue;
-            };
-            for (na, nb) in &c.pairs {
-                let (Some(&x), Some(&y)) = (node_ids.get(na.as_str()), node_ids.get(nb.as_str()))
-                else {
+            }
+            for &(x, y) in &c.pairs {
+                if x >= graph.nodes.len() || y >= graph.nodes.len() {
                     continue;
-                };
+                }
                 // a robot of type a going to x keeps clear of type b on y, and the
                 // other way round
                 self.near_nodes[a][b].entry(x).or_default().push(y);

@@ -14,8 +14,8 @@
 //!
 //! A zone set that is not in a message is read with
 //! [`zone_set_content_from_vda`](translator::Translator::zone_set_content_from_vda),
-//! with the checks of a message. The zone set of a site's configuration, which has
-//! its own checks, is made into `link` types with [`zone_set_of_setup`].
+//! with the checks of a message. The zone set of a site's configuration is made
+//! into `link` types, and checked against the layout, with [`zone_set_of_setup`].
 //!
 //! Whatever cannot be translated is reported as an [`Issue`](report::Issue), never
 //! a panic. A message is either refused whole (`Err`) or translated with the parts

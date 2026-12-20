@@ -135,13 +135,14 @@ impl ZoneRequester {
     /// Learn which zones the edges of an order (or update) enter, along the path
     /// the robot of `spec` drives on each edge.
     pub fn learn_edges(&mut self, graph: &Graph, spec: &RobotSpec, edges: &[PlanEdge]) {
+        let robot_type = graph.type_idx(&spec.manufacturer, &spec.series_name);
         for e in edges {
             let Some(edge) = graph.edges.get(e.edge) else {
                 continue;
             };
             let (a, b) = (&graph.nodes[edge.start], &graph.nodes[edge.end]);
             let zones = if a.map == self.zones.map && b.map == self.zones.map {
-                let path = graph.edge_path(e.edge, &spec.manufacturer, &spec.series_name);
+                let path = graph.edge_path(e.edge, robot_type);
                 self.zones.release_zones_entered_path(path.points())
             } else {
                 Vec::new()

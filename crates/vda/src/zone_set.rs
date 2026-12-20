@@ -12,7 +12,8 @@ use botsim_link::zone_set::{
     Bidirected, Directed, LossBehavior, Zone, ZoneAction, ZoneKind, ZoneSet,
 };
 use botsim_model::errors::ErrorType;
-use botsim_model::zones::Zones;
+use botsim_model::graph::Graph;
+use botsim_model::zones::ZoneError;
 use vda5050::zone_set as vda;
 
 use crate::header::{Incoming, finite, usable};
@@ -67,6 +68,14 @@ impl Translator {
             },
             issues: Vec::new(),
         })
+    }
+
+    /// A zone set on its own, without a message around it: the other way round
+    /// than [`Translator::zone_set_content_from_vda`], with the same refusals as
+    /// for a message.
+    pub fn zone_set_content_to_vda(&self, set: &ZoneSet) -> Result<vda::ZoneSet, Issue> {
+        self.zones_to_vda(set)
+            .map_err(|r| refuse(r, set.id.as_str()))
     }
 
     fn zones_to_vda(&self, set: &ZoneSet) -> Result<vda::ZoneSet, Refusal> {
@@ -140,22 +149,26 @@ impl Translator {
     }
 }
 
-/// The zone set of a site's configuration in `link` types, as the fleet server
-/// gets it when it starts: setup data that has been checked against the layout
-/// ([`Zones::new`]), not a message of another sender. Nothing is refused, empty
-/// ids included. It has no `zoneSetDescriptor`.
-pub fn zone_set_of_setup(zones: &Zones) -> ZoneSet {
-    ZoneSet {
-        id: ZoneSetId::new(zones.zone_set_id.as_str()),
-        map: zones.map,
+/// The zone set of a site's configuration in `link` types, checked against the
+/// layout ([`ZoneSet::check`]). It is set-up data, not a message of another
+/// sender, so empty ids are not refused here. It has no `zoneSetDescriptor`.
+pub fn zone_set_of_setup(graph: &Graph, set: &vda::ZoneSet) -> Result<ZoneSet, ZoneError> {
+    let map = graph
+        .map_idx(&set.map_id)
+        .ok_or_else(|| ZoneError::UnknownMap(set.map_id.clone()))?;
+    let set = ZoneSet {
+        id: ZoneSetId::new(set.zone_set_id.as_str()),
+        map,
         descriptor: None,
-        zones: zones
+        zones: set
             .zones
             .iter()
             // (without the checks of a message nothing can fail)
             .filter_map(|z| zone_from_vda(z, Checks::Setup).ok())
             .collect(),
-    }
+    };
+    set.check(graph)?;
+    Ok(set)
 }
 
 /// What the reading of a zone asks of its ids and numbers.

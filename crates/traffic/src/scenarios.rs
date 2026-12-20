@@ -8,7 +8,7 @@ use botsim_space::ConflictMap;
 use crate::graph::{Pass, Refused};
 use crate::groups::{Route, groups};
 use crate::spots::Spots;
-use crate::testing::{LARGE, SMALL, edge, edge_pair, empty_map, layout, node, route};
+use crate::testing::{LARGE, SMALL, edge, edge_pair, empty_map, layout, node, route, route_of};
 use crate::traffic::{NotAdded, Report, Reroute, Traffic};
 
 /// How far ahead the robots ask, and whether the last one added asks first.
@@ -111,7 +111,7 @@ impl World {
             for b in a + 1..self.routes.len() {
                 for p in held(a) {
                     for q in held(b) {
-                        let types = (self.routes[a].type_name(), self.routes[b].type_name());
+                        let types = (self.routes[a].type_number(), self.routes[b].type_number());
                         assert_eq!(
                             self.spots.conflict(types.0, p, types.1, q),
                             Some(false),
@@ -229,6 +229,8 @@ fn one_robot_at_a_time_in_a_zone() {
     // two lanes that meet nowhere, both through one zone from node 1 to node 2
     let a = ["A0", "A1", "A2", "A3"];
     let b = ["B0", "B1", "B2", "B3"];
+    // (the names of the pieces get their numbers from the layout)
+    layout(&[&a, &b]);
     let lanes = vec![
         node("A1"),
         edge("A1-A2"),
@@ -237,7 +239,7 @@ fn one_robot_at_a_time_in_a_zone() {
         edge("B1-B2"),
         node("B2"),
     ];
-    let zone = BTreeMap::from([(SMALL.to_string(), lanes)]);
+    let zone = BTreeMap::from([(SMALL, lanes)]);
     for way in WAYS {
         let mut spots = Spots::new(&layout(&[&a, &b]), &empty_map()).expect("setup");
         assert_eq!(spots.add_zone("S", "Z", &zone), Ok(()));
@@ -264,7 +266,7 @@ fn mixed_sizes_on_neighbouring_edges() {
     // the two first edges are too close for a small robot beside a large one
     let mut map = empty_map();
     map.pairs.push(edge_pair(SMALL, "A0-A1", LARGE, "B0-B1"));
-    let large = || Route::new(LARGE, &b, &["B0-B1", "B1-B2"]).expect("route");
+    let large = || route_of(LARGE, &b, &["B0-B1", "B1-B2"]).expect("route");
     for way in WAYS {
         let mut world = World::new(&[&a, &b], &map);
         assert_eq!(world.add(route(&a)), Ok(0));

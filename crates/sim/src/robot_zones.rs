@@ -6,14 +6,10 @@
 //! configuration is ([`botsim_model::zones`]), or from that checked configuration
 //! itself ([`RobotZones::from_setup`]).
 
-use std::collections::HashSet;
-
 use botsim_link::ids::{ZoneId, ZoneSetId};
-use botsim_link::zone_set::{ZoneKind, ZoneSet};
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::graph::{Graph, MapIdx};
-use botsim_model::zones::{
-    AreaKind, Parameter, ZoneError, Zones, check_zone, contains_point, enters, enters_path,
-};
+use botsim_model::zones::{AreaKind, ZoneError, contains_point, enters, enters_path};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RobotZones {
@@ -31,18 +27,18 @@ pub struct RobotZone {
 }
 
 impl RobotZones {
-    /// The zone set of a site's configuration.
-    pub fn from_setup(zones: &Zones) -> RobotZones {
+    /// The zone set of a site's configuration, which has been checked.
+    pub fn from_setup(set: &ZoneSet) -> RobotZones {
         RobotZones {
-            id: ZoneSetId::new(zones.zone_set_id.as_str()),
-            map: zones.map,
-            zones: zones
-                .areas()
-                .into_iter()
-                .map(|a| RobotZone {
-                    id: ZoneId::new(a.id),
-                    corners: a.corners,
-                    kind: a.kind,
+            id: set.id.clone(),
+            map: set.map,
+            zones: set
+                .zones
+                .iter()
+                .map(|z| RobotZone {
+                    id: z.id.clone(),
+                    corners: z.vertices.clone(),
+                    kind: z.kind.area_kind(),
                 })
                 .collect(),
         }
@@ -50,41 +46,8 @@ impl RobotZones {
 
     /// The zone set `set` of a message, checked against the layout.
     pub fn from_message(graph: &Graph, set: &ZoneSet) -> Result<RobotZones, ZoneError> {
-        if set.map >= graph.maps.len() {
-            return Err(ZoneError::UnknownMap(format!("number {}", set.map)));
-        }
-        let mut seen = HashSet::new();
-        let mut zones = Vec::with_capacity(set.zones.len());
-        for z in &set.zones {
-            if !seen.insert(z.id.as_str()) {
-                return Err(ZoneError::DuplicateZone(z.id.as_str().to_string()));
-            }
-            let parameter = match z.kind {
-                ZoneKind::SpeedLimit { maximum_speed } => {
-                    Some(Parameter::MaximumSpeed(maximum_speed))
-                }
-                ZoneKind::Priority { factor } => Some(Parameter::PriorityFactor(factor)),
-                ZoneKind::Penalty { factor } => Some(Parameter::PenaltyFactor(factor)),
-                ZoneKind::Directed { direction, .. } | ZoneKind::Bidirected { direction, .. } => {
-                    Some(Parameter::Direction(direction))
-                }
-                _ => None,
-            };
-            check_zone(z.id.as_str(), &z.vertices, parameter)?;
-            zones.push(RobotZone {
-                id: z.id.clone(),
-                corners: z.vertices.clone(),
-                kind: match z.kind {
-                    ZoneKind::Release { loss } => AreaKind::Release { loss },
-                    _ => AreaKind::Other,
-                },
-            });
-        }
-        Ok(RobotZones {
-            id: set.id.clone(),
-            map: set.map,
-            zones,
-        })
+        set.check(graph)?;
+        Ok(RobotZones::from_setup(set))
     }
 
     /// Indices of the zones that contain the point (in this zone set's map).

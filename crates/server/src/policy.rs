@@ -46,17 +46,18 @@
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::Hasher;
+use std::sync::Arc;
 
 use botsim_link::ids::{OrderId, RequestId};
 use botsim_link::message::Millis;
 use botsim_link::response::Grant;
 use botsim_link::state::State;
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::graph::{EdgeIdx, Graph, MapIdx, NodeIdx};
 use botsim_model::path::Path;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::Shape;
-use botsim_model::zones::Zones;
 
 use crate::conflicts::{ConflictInput, NodeConflictInput, NodeNodeConflictInput};
 use crate::cycle::Known;
@@ -83,8 +84,8 @@ pub struct Setup<'a> {
     /// The robot types as `manufacturer/seriesName`.
     pub types: &'a [String],
     pub robots: &'a [PolicyRobot],
-    /// The site's zones, if the run has any.
-    pub zones: Option<&'a Zones>,
+    /// The site's zone sets, one for each map that has zones.
+    pub zones: &'a [Arc<ZoneSet>],
 }
 
 /// A robot's route as it stands. The controller keeps one of these for each

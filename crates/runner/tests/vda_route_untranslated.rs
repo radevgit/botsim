@@ -16,11 +16,11 @@ use botsim_link::response::{Grant, Response};
 use botsim_link::state::ActionStatus;
 use botsim_link::zone_set::{Zone, ZoneKind, ZoneSet};
 use botsim_model::job::Job;
-use botsim_model::zones::Zones;
 use botsim_server::cycle::{Message, robot_no};
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::lift::{LiftSpec, LiftStop};
 use botsim_sim::world::{World, WorldError};
+use botsim_vda::zone_set_of_setup;
 use serde_json::json;
 
 mod setup;
@@ -227,14 +227,16 @@ fn without_its_zone_set_a_site_with_zones_gets_no_robot_a_task() {
         "zones": [{"zoneId": "", "zoneType": "RELEASE", "vertices": [
             {"x": 40.0, "y": 5.0}, {"x": 42.0, "y": 5.0}, {"x": 42.0, "y": 7.0}]}]}))
     .unwrap();
-    let zones = Zones::new(&g, set).unwrap();
+    let zones = zone_set_of_setup(&g, &set).unwrap();
     let n0 = g.node_idx("N0").unwrap();
     let mut w = World::new(g, DT, 0).unwrap();
-    w.set_site_zones(zones);
+    w.set_site_zones(Arc::new(zones));
     w.add_robot(id(1), robot_spec(), ActionTimes::new(1.0), n0, 0.0)
         .unwrap();
     let config = vda_route::config(&w);
-    assert!(config.zones.is_some() && config.zone_set.is_none());
+    // the site has its zones, and their message is not sent
+    assert_eq!(config.zones.len(), 1);
+    assert!(!config.zones[0].send);
 
     let mut c = vda_route::controller(&w);
     let mut jobs = Some(vec![job(&w)]);

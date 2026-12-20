@@ -24,8 +24,8 @@ use crate::spots::{Piece, Spots};
 /// `sequenceId` in an order that starts at 0.
 #[derive(Debug, Clone)]
 pub struct Route {
-    /// `manufacturer/seriesName` of the robot.
-    type_name: String,
+    /// The robot's type: its place in the conflict map's type list.
+    type_number: usize,
     pieces: Vec<Piece>,
     /// The same as numbers, once [`number`](Route::number) has looked them up.
     numbers: Option<Numbers>,
@@ -34,7 +34,7 @@ pub struct Route {
 /// Two routes are the same if their type and pieces are.
 impl PartialEq for Route {
     fn eq(&self, other: &Route) -> bool {
-        self.type_name == other.type_name && self.pieces == other.pieces
+        self.type_number == other.type_number && self.pieces == other.pieces
     }
 }
 
@@ -43,12 +43,12 @@ impl Eq for Route {}
 impl Hash for Route {
     fn hash<H: Hasher>(&self, h: &mut H) {
         let Route {
-            type_name,
+            type_number,
             pieces,
             // (looked up from the two above, only when they are wanted)
             numbers: _,
         } = self;
-        type_name.hash(h);
+        type_number.hash(h);
         pieces.hash(h);
     }
 }
@@ -64,8 +64,8 @@ impl Numbers {
     /// An error for the type, else for the first piece, the spots do not have.
     fn of(spots: &Spots, route: &Route) -> Result<Numbers, UnknownName> {
         let type_number = spots
-            .type_number(&route.type_name)
-            .ok_or_else(|| UnknownName::Type(route.type_name.clone()))?;
+            .known_type(route.type_number)
+            .ok_or(UnknownName::Type(route.type_number))?;
         let pieces = route.pieces.iter().map(|piece| {
             spots
                 .piece_number(piece)
@@ -79,20 +79,22 @@ impl Numbers {
 }
 
 impl Route {
-    /// `None` unless there is one node more than there are edges.
-    pub fn new<S: AsRef<str>>(type_name: &str, nodes: &[S], edges: &[S]) -> Option<Route> {
+    /// The route of a robot of type `type_number` through these node and edge
+    /// numbers ([`Piece`]); `None` unless there is one node more than there are
+    /// edges.
+    pub fn new(type_number: usize, nodes: &[usize], edges: &[usize]) -> Option<Route> {
         if nodes.len() != edges.len() + 1 {
             return None;
         }
         let mut pieces = Vec::with_capacity(nodes.len() + edges.len());
-        for (i, n) in nodes.iter().enumerate() {
-            pieces.push(Piece::Node(n.as_ref().to_string()));
-            if let Some(e) = edges.get(i) {
-                pieces.push(Piece::Edge(e.as_ref().to_string()));
+        for (i, &n) in nodes.iter().enumerate() {
+            pieces.push(Piece::Node(n));
+            if let Some(&e) = edges.get(i) {
+                pieces.push(Piece::Edge(e));
             }
         }
         Some(Route {
-            type_name: type_name.to_string(),
+            type_number,
             pieces,
             numbers: None,
         })
@@ -125,8 +127,8 @@ impl Route {
         })
     }
 
-    pub fn type_name(&self) -> &str {
-        &self.type_name
+    pub fn type_number(&self) -> usize {
+        self.type_number
     }
 
     pub fn pieces(&self) -> &[Piece] {
@@ -146,14 +148,14 @@ impl Route {
 /// A route names something the layout or the conflict map does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnknownName {
-    Type(String),
+    Type(usize),
     Piece(Piece),
 }
 
 impl fmt::Display for UnknownName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            UnknownName::Type(t) => write!(f, "unknown robot type {t}"),
+            UnknownName::Type(t) => write!(f, "unknown robot type number {t}"),
             UnknownName::Piece(p) => write!(f, "unknown {p}"),
         }
     }
@@ -354,12 +356,14 @@ fn touching(p: usize) -> RangeInclusive<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{LARGE, SMALL, edge, edge_pair, empty_map, lif, node};
+    use crate::testing::{
+        LARGE, SMALL, edge, edge_pair, empty_map, lif, node, route_of, type_name,
+    };
     use botsim_space::{ConflictMap, NodeConflict, NodeTypePair};
     use vdma_lif::Lif;
 
-    fn route(type_name: &str, nodes: &[&str], edges: &[&str]) -> Route {
-        Route::new(type_name, nodes, edges).expect("route")
+    fn route(robot_type: usize, nodes: &[&str], edges: &[&str]) -> Route {
+        route_of(robot_type, nodes, edges).expect("route")
     }
 
     /// A two-way corridor X – M – Y.
@@ -396,8 +400,8 @@ mod tests {
     fn route_alternates_nodes_and_edges() {
         let r = route(SMALL, &["X", "M"], &["XM"]);
         assert_eq!(r.pieces(), [node("X"), edge("XM"), node("M")]);
-        assert!(Route::new(SMALL, &["X", "M"], &[]).is_none());
-        assert!(Route::new::<&str>(SMALL, &[], &[]).is_none());
+        assert!(Route::new(SMALL, &[0, 1], &[]).is_none());
+        assert!(Route::new(SMALL, &[], &[]).is_none());
     }
 
     #[test]
@@ -509,8 +513,8 @@ mod tests {
             }
             for _ in 0..draw(6) {
                 map.node_pairs.push(NodeTypePair {
-                    type_node: types[draw(2)].into(),
-                    type_edge: types[draw(2)].into(),
+                    type_node: type_name(types[draw(2)]).into(),
+                    type_edge: type_name(types[draw(2)]).into(),
                     conflicts: vec![NodeConflict {
                         node: nodes[draw(6)].into(),
                         edge: edges[draw(4)].into(),
@@ -531,7 +535,7 @@ mod tests {
             let mut named = Vec::new();
             for (p, x) in a.pieces().iter().enumerate() {
                 for (q, y) in b.pieces().iter().enumerate() {
-                    if spots.conflict(a.type_name(), x, b.type_name(), y) == Some(true) {
+                    if spots.conflict(a.type_number(), x, b.type_number(), y) == Some(true) {
                         named.push((p, q));
                     }
                 }
@@ -559,10 +563,7 @@ mod tests {
             groups(&spots, &good, &lost),
             Err(UnknownName::Piece(node("Z")))
         );
-        let other = route("ACME/Other", &["A0"], &[]);
-        assert_eq!(
-            groups(&spots, &other, &good),
-            Err(UnknownName::Type("ACME/Other".into()))
-        );
+        let other = route(2, &["A0"], &[]);
+        assert_eq!(groups(&spots, &other, &good), Err(UnknownName::Type(2)));
     }
 }

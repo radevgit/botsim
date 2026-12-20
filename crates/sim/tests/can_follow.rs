@@ -98,7 +98,8 @@ fn robot_accepts(ab: &str, bx: &str, kinematics: &str, next: &str) -> bool {
 fn graph_says(ab: &str, bx: &str, kinematics: Kinematics, next: &str) -> bool {
     let g = graph(ab, bx);
     let e = |id: &str| g.edge_idx(id).unwrap();
-    g.can_follow(e("A-B"), e(&format!("B-{next}")), kinematics, "ACME", "X1")
+    let x1 = g.type_idx("ACME", "X1");
+    g.can_follow(e("A-B"), e(&format!("B-{next}")), kinematics, x1)
 }
 
 #[test]

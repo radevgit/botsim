@@ -16,12 +16,10 @@ use botsim_model::graph::NodeIdx;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::{Kinematics, Shape};
 use botsim_model::waiting::{HeldBack, WaitReason};
-use botsim_model::zones::Zones;
 use botsim_server::controller::Controller;
-use botsim_server::cycle::{Config, FleetRobot, Message, Outbox, robot_no};
+use botsim_server::cycle::{Config, FleetRobot, Message, Outbox, SiteZones, robot_no};
 use botsim_server::traffic_policy::TrafficAdapter;
 use botsim_space::{MapOptions, TypeRef};
-use vda5050::zone_set::ZoneSet as VdaZoneSet;
 use vdma_lif::Lif;
 
 #[allow(dead_code)]
@@ -99,23 +97,9 @@ type Rect = (&'static str, f64, f64, f64, f64);
 /// The zone `gate`: x -2 … 2, y -1 … 6; both lanes run through it.
 const GATE: Rect = ("gate", -2.0, -1.0, 2.0, 6.0);
 
-/// The zone set (in the form of the module's checks and of the controller's
-/// messages) with these zones, in this order, on map M.
-fn zone_sets(zones: &[Rect]) -> (VdaZoneSet, LinkZoneSet) {
-    let vda_zones: Vec<String> = zones
-        .iter()
-        .map(|&(id, x0, y0, x1, y1)| {
-            format!(
-                r#"{{"zoneId":"{id}","zoneType":"RELEASE","vertices":[{{"x":{x0},"y":{y0}}},{{"x":{x1},"y":{y0}}},{{"x":{x1},"y":{y1}}},{{"x":{x0},"y":{y1}}}]}}"#
-            )
-        })
-        .collect();
-    let json = format!(
-        r#"{{"mapId":"M","zoneSetId":"zs1","zones":[{}]}}"#,
-        vda_zones.join(",")
-    );
-    let vda: VdaZoneSet = serde_json::from_str(&json).unwrap();
-    let link = LinkZoneSet {
+/// The zone set with these zones, in this order, on map M.
+fn zone_set(zones: &[Rect]) -> LinkZoneSet {
+    LinkZoneSet {
         id: ZoneSetId::new("zs1"),
         map: 0,
         descriptor: None,
@@ -128,14 +112,12 @@ fn zone_sets(zones: &[Rect]) -> (VdaZoneSet, LinkZoneSet) {
                 kind: LinkZoneKind::Release { loss: None },
             })
             .collect(),
-    };
-    (vda, link)
+    }
 }
 
 /// The controller of two robots (R-1, R-2) on `layout` with these zones.
 fn site(layout: &Lif, zones: &[Rect]) -> (Controller<TrafficAdapter>, Graph) {
     let g = Graph::from_lif(layout).unwrap();
-    let (vda, link) = zone_sets(zones);
     let robot = |serial: &str| FleetRobot {
         id: RobotId::new("ACME", serial),
         series: "X1".into(),
@@ -150,8 +132,10 @@ fn site(layout: &Lif, zones: &[Rect]) -> (Controller<TrafficAdapter>, Graph) {
     let config = Config {
         graph: g.clone(),
         robots: vec![robot("R-1"), robot("R-2")],
-        zones: Some(Zones::new(&g, vda).unwrap()),
-        zone_set: Some(Arc::new(link)),
+        zones: vec![SiteZones {
+            set: Arc::new(zone_set(zones)),
+            send: true,
+        }],
         lifts: Vec::new(),
         doors: Vec::new(),
         areas: Vec::new(),

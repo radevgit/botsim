@@ -19,11 +19,14 @@
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
-use botsim_link::ids::RequestId;
+use botsim_link::ids::{RequestId, ZoneId, ZoneSetId};
 use botsim_link::response::Grant;
 use botsim_link::state::{ZoneRequest, ZoneRequestType};
-use botsim_model::zones::Zones;
+use botsim_link::zone_set::ZoneSet;
+use botsim_model::graph::MapIdx;
+use botsim_model::zones::contains_point;
 use botsim_server::policy::ZoneAnswer;
 
 /// What the controller knows of one robot (from its state report).
@@ -45,9 +48,19 @@ struct Entry {
     zone: usize,
 }
 
+/// One zone of one of the site's zone sets.
+#[derive(Debug, Clone)]
+struct Zone {
+    set: ZoneSetId,
+    map: MapIdx,
+    id: ZoneId,
+    corners: Vec<(f64, f64)>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ZoneGrants {
-    zones: Zones,
+    /// The zones of all sets, in the order of the sets and of the zones in each.
+    zones: Vec<Zone>,
     /// Waiting for a grant, first seen first.
     queue: Vec<Entry>,
     granted: Vec<Entry>,
@@ -76,7 +89,18 @@ impl Hash for ZoneGrants {
 }
 
 impl ZoneGrants {
-    pub fn new(zones: Zones) -> ZoneGrants {
+    pub fn new(sets: &[Arc<ZoneSet>]) -> ZoneGrants {
+        let zones = sets
+            .iter()
+            .flat_map(|set| {
+                set.zones.iter().map(|z| Zone {
+                    set: set.id.clone(),
+                    map: set.map,
+                    id: z.id.clone(),
+                    corners: z.vertices.clone(),
+                })
+            })
+            .collect();
         ZoneGrants {
             zones,
             queue: Vec::new(),
@@ -112,13 +136,11 @@ impl ZoneGrants {
         let mut live: Vec<Entry> = Vec::new();
         for (i, r) in robots.iter().enumerate() {
             for q in &r.requests {
-                if q.kind != ZoneRequestType::Access
-                    || q.zone_set.as_str() != self.zones.zone_set_id
-                {
+                if q.kind != ZoneRequestType::Access {
                     continue;
                 }
-                let zones = &self.zones.zones;
-                if let Some(z) = zones.iter().position(|z| z.zone_id == q.zone.as_str()) {
+                let asked = |z: &Zone| z.set == q.zone_set && z.id == q.zone;
+                if let Some(z) = self.zones.iter().position(asked) {
                     live.push(Entry {
                         robot: i,
                         request: q.id.clone(),
@@ -146,9 +168,14 @@ impl ZoneGrants {
             .iter()
             .enumerate()
             .map(|(i, r)| {
-                let zones = match r.position {
-                    Some((map, x, y)) if map == self.zones.map => self.zones.at(x, y),
-                    _ => Vec::new(),
+                // the zones that contain its position
+                let zones: Vec<usize> = match r.position {
+                    Some((map, x, y)) => (0..self.zones.len())
+                        .filter(|&z| {
+                            self.zones[z].map == map && contains_point(&self.zones[z].corners, x, y)
+                        })
+                        .collect(),
+                    None => Vec::new(),
                 };
                 (i, zones)
             })

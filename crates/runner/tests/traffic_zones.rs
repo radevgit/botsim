@@ -10,17 +10,18 @@ use std::rc::Rc;
 use botsim::scenario::Scenario;
 use botsim::summary;
 use botsim::traffic_setup;
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::graph::Graph;
-use botsim_model::zones::{AreaKind, Zones};
+use botsim_model::zones::{AreaKind, contains_point};
 use botsim_sim::observer::{Observer, Snapshot};
-use vda5050::zone_set::ZoneSet;
+use botsim_vda::zone_set_of_setup;
 
 /// Counts, in every step, the robots inside each RELEASE zone and keeps the steps
 /// where two were inside one.
 #[derive(Debug)]
 struct TwoInside {
     zone_set: String,
-    zones: Option<Zones>,
+    zones: Option<ZoneSet>,
     steps: Rc<RefCell<u64>>,
     /// The most robots inside one RELEASE zone in any step.
     most: Rc<RefCell<usize>>,
@@ -30,21 +31,23 @@ struct TwoInside {
 
 impl Observer for TwoInside {
     fn on_layout(&mut self, layout: &Graph) {
-        let set: ZoneSet = serde_json::from_str(&self.zone_set).unwrap();
-        self.zones = Some(Zones::new(layout, set).unwrap());
+        let set = serde_json::from_str(&self.zone_set).unwrap();
+        self.zones = Some(zone_set_of_setup(layout, &set).unwrap());
     }
 
     fn on_step(&mut self, snapshot: &Snapshot) {
         *self.steps.borrow_mut() += 1;
         let zones = self.zones.as_ref().expect("the layout comes first");
-        let areas = zones.areas();
+        let areas: Vec<_> = zones.areas().collect();
         let mut inside = vec![0usize; areas.len()];
         for robot in &snapshot.robots {
             if robot.pose.map != zones.map {
                 continue;
             }
-            for i in zones.at(robot.pose.x, robot.pose.y) {
-                if matches!(areas[i].kind, AreaKind::Release { .. }) {
+            for (i, area) in areas.iter().enumerate() {
+                if matches!(area.kind, AreaKind::Release { .. })
+                    && contains_point(&area.corners, robot.pose.x, robot.pose.y)
+                {
                     inside[i] += 1;
                 }
             }

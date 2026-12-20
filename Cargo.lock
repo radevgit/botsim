@@ -812,7 +812,6 @@ dependencies = [
  "botsim-server",
  "botsim-space",
  "serde_json",
- "vda5050",
  "vdma-lif",
 ]
 
@@ -831,6 +830,7 @@ version = "0.3.0"
 dependencies = [
  "botsim-model",
  "botsim-sim",
+ "botsim-vda",
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",

@@ -62,7 +62,8 @@ pub fn check(inputs: &Inputs, types: &[TypeRef]) -> Vec<Finding> {
                 continue;
             };
             for t in types {
-                if graph.edge_allows(e, &t.manufacturer, &t.series) && t.width > width {
+                let robot_type = graph.type_idx(&t.manufacturer, &t.series);
+                if graph.edge_allows(e, robot_type) && t.width > width {
                     out.push(
                         Finding::new(
                             Level::Warning,

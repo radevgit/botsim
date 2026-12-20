@@ -9,16 +9,14 @@ use std::sync::Arc;
 use botsim_dispatcher::{
     Answer, ChargePolicy, Control, Counts, Cycle, Dispatcher, Purpose, Robot, Site, Task, Work,
 };
-use botsim_link::ids::ZoneSetId;
 use botsim_link::message::{FromRobot, Millis, ToRobotBody};
-use botsim_link::zone_set::ZoneSet;
 use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::robot::RobotNo;
-use botsim_model::zones::Zones;
 use botsim_server::controller::Controller;
-use botsim_server::cycle::{Inbox, Message, Outbox};
+use botsim_server::cycle::{Inbox, Message, Outbox, SiteZones};
 use botsim_server::policy::{Ask, Fleet, Release, Setup, TrafficPolicy, ZoneAnswer};
+use botsim_vda::zone_set_of_setup;
 use serde_json::json;
 
 mod common;
@@ -191,13 +189,10 @@ fn the_zone_set_waits_for_every_robot_too_and_goes_only_to_those_that_report() {
             {"x": 90.0, "y": 5.0}, {"x": 92.0, "y": 5.0}, {"x": 92.0, "y": 7.0}]}]}))
     .unwrap();
     let mut config = config(g.clone());
-    config.zones = Some(Zones::new(&g, set).unwrap());
-    config.zone_set = Some(Arc::new(ZoneSet {
-        id: ZoneSetId::new("zs"),
-        map: 0,
-        descriptor: None,
-        zones: Vec::new(),
-    }));
+    config.zones = vec![SiteZones {
+        set: Arc::new(zone_set_of_setup(&g, &set).unwrap()),
+        send: true,
+    }];
     let mut ctl = Controller::with_policy(&config, Open::default());
     let sent = |out: &Outbox| -> Vec<u32> {
         out.messages

@@ -986,7 +986,7 @@ fn scenario(net: &Net) -> String {
 /// starting east: the number of nodes and stations, and where the roads do not join
 /// smoothly (the places where it gets stuck).
 fn three_wheel_report(graph: &Graph, net: &Net, starts: &[usize]) {
-    let (m, s) = ("ACME", "T3");
+    let t3 = graph.type_idx("ACME", "T3");
     let kin = Kinematics::ThreeWheel;
     let mut reached_edges: HashSet<usize> = HashSet::new();
     let mut todo: Vec<usize> = Vec::new();
@@ -995,8 +995,8 @@ fn three_wheel_report(graph: &Graph, net: &Net, starts: &[usize]) {
             continue;
         };
         for &e in graph.out_edges(idx) {
-            if graph.edges[e].props_for(m, s).is_some()
-                && graph.can_start(0.0, None, e, kin, m, s)
+            if graph.edges[e].props_for(t3).is_some()
+                && graph.can_start(0.0, None, e, kin, t3)
                 && reached_edges.insert(e)
             {
                 todo.push(e);
@@ -1008,10 +1008,10 @@ fn three_wheel_report(graph: &Graph, net: &Net, starts: &[usize]) {
         let end = graph.edges[e].end;
         let mut any = false;
         for &next in graph.out_edges(end) {
-            if graph.edges[next].props_for(m, s).is_none() {
+            if graph.edges[next].props_for(t3).is_none() {
                 continue;
             }
-            if graph.can_follow(e, next, kin, m, s) {
+            if graph.can_follow(e, next, kin, t3) {
                 any = true;
                 if reached_edges.insert(next) {
                     todo.push(next);
@@ -1046,7 +1046,7 @@ fn three_wheel_report(graph: &Graph, net: &Net, starts: &[usize]) {
     for (i, &e) in edges.iter().enumerate() {
         for &next in graph.out_edges(graph.edges[e].end) {
             if let Some(&j) = pos.get(&next)
-                && graph.can_follow(e, next, kin, m, s)
+                && graph.can_follow(e, next, kin, t3)
             {
                 succ[i].push(j);
                 pred[j].push(i);

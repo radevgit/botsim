@@ -1,13 +1,15 @@
 //! A zone set: the areas of one map that have rules of their own (VDA 5050
 //! `zoneSet`).
 //!
-//! Nothing is checked here: whether the polygons and numbers make sense is for the
-//! reader to check.
+//! A zone set may hold anything: whether its polygons and numbers make sense is
+//! for the reader to check, with [`ZoneSet::check`].
 
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use botsim_model::graph::MapIdx;
+use botsim_model::graph::{Graph, MapIdx};
+use botsim_model::zones::{Area, AreaKind, Parameter, ZoneError, check_zone};
 use serde_json::Value;
 
 /// VDA 5050 `releaseLossBehavior` of a release zone.
@@ -22,6 +24,80 @@ pub struct ZoneSet {
     pub map: MapIdx,
     pub descriptor: Option<Arc<str>>,
     pub zones: Vec<Zone>,
+}
+
+impl ZoneSet {
+    /// Do the zones fit the layout: the map is one of its maps, the zone ids are
+    /// unique, and every zone has a good polygon and parameter (as
+    /// [`botsim_model::zones`] says)?
+    pub fn check(&self, graph: &Graph) -> Result<(), ZoneError> {
+        if self.map >= graph.maps.len() {
+            return Err(ZoneError::UnknownMap(format!("number {}", self.map)));
+        }
+        let mut seen = HashSet::new();
+        for z in &self.zones {
+            if !seen.insert(z.id.as_str()) {
+                return Err(ZoneError::DuplicateZone(z.id.as_str().to_string()));
+            }
+            check_zone(z.id.as_str(), &z.vertices, z.kind.parameter())?;
+        }
+        Ok(())
+    }
+
+    /// What a robot or the traffic rules use of the zones, in their order.
+    pub fn areas(&self) -> impl Iterator<Item = Area> + '_ {
+        self.zones.iter().map(Zone::area)
+    }
+}
+
+impl Zone {
+    /// What a robot or the traffic rules use of the zone.
+    pub fn area(&self) -> Area {
+        Area {
+            id: self.id.as_str().to_string(),
+            corners: self.vertices.clone(),
+            kind: self.kind.area_kind(),
+        }
+    }
+}
+
+impl ZoneKind {
+    /// VDA 5050 `zoneType`.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ZoneKind::Blocked => "BLOCKED",
+            ZoneKind::LineGuided => "LINE_GUIDED",
+            ZoneKind::Release { .. } => "RELEASE",
+            ZoneKind::CoordinatedReplanning => "COORDINATED_REPLANNING",
+            ZoneKind::SpeedLimit { .. } => "SPEED_LIMIT",
+            ZoneKind::Action { .. } => "ACTION",
+            ZoneKind::Priority { .. } => "PRIORITY",
+            ZoneKind::Penalty { .. } => "PENALTY",
+            ZoneKind::Directed { .. } => "DIRECTED",
+            ZoneKind::Bidirected { .. } => "BIDIRECTED",
+        }
+    }
+
+    /// What a robot makes of a zone of this type.
+    pub fn area_kind(&self) -> AreaKind {
+        match *self {
+            ZoneKind::Release { loss } => AreaKind::Release { loss },
+            _ => AreaKind::Other,
+        }
+    }
+
+    /// The parameter of the type that is checked, if it has one.
+    fn parameter(&self) -> Option<Parameter> {
+        match *self {
+            ZoneKind::SpeedLimit { maximum_speed } => Some(Parameter::MaximumSpeed(maximum_speed)),
+            ZoneKind::Priority { factor } => Some(Parameter::PriorityFactor(factor)),
+            ZoneKind::Penalty { factor } => Some(Parameter::PenaltyFactor(factor)),
+            ZoneKind::Directed { direction, .. } | ZoneKind::Bidirected { direction, .. } => {
+                Some(Parameter::Direction(direction))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

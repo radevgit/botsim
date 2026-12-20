@@ -96,10 +96,11 @@ pub(crate) struct Outgoing {
     pub response_seq: u32,
     pub zone_set_seq: u32,
     pub instant_seq: u32,
-    /// The `zoneSet` message was sent to this robot (S62).
-    pub zone_set_sent: bool,
-    /// The `enableZoneSet` instant action was sent to this robot (S62).
-    pub enable_sent: bool,
+    /// How many of the site's zone sets were sent to this robot in a `zoneSet`
+    /// message (S62).
+    pub zone_sets_sent: usize,
+    /// How many of them the `enableZoneSet` instant action was sent for (S62).
+    pub enables_sent: usize,
 }
 
 /// What the controller keeps of the task a robot is on, beside its route.

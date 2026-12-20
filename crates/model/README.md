@@ -18,7 +18,7 @@ depends on no other botsim crate, reads no files and uses no network.
 | `job` | a transport job (`Job`): from a pickup node to a drop node |
 | `robot` | who a robot is: its VDA 5050 identity (`RobotId`) and the small number that stands for it (`RobotNo`) |
 | `angle` | normalising and subtracting angles |
-| `zones` | the zones of a map (VDA 5050 `zoneSet`), checked (`Zones`); the same checks and geometry on plain points, and a zone in plain data (`Area`) |
+| `zones` | the checks and geometry of the zones of a map on plain points, and a zone in plain data (`Area`); the whole zone set is in [botsim-link](../link/README.md) |
 | `collision` | robot bodies placed in the world: overlap and gap |
 | `waiting` | when a robot counts as waiting (`stands_waiting`), and why a controller holds one back (`HeldBack`, `WaitReason`) |
 | `reservation` | what a controller has reserved for a robot (`Reservation`) |

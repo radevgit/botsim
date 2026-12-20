@@ -436,7 +436,7 @@ fn a_route_never_sent_frees_what_it_held_at_once() {
         graph: &g,
         types: &types,
         robots: &robots,
-        zones: None,
+        zones: &[],
     });
     let edge = |from, to| {
         g.edges

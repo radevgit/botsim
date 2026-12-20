@@ -75,10 +75,12 @@
 //! changed is listed in [`Changes`].
 
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use botsim_dispatcher::baseline::BaselineDispatcher;
 use botsim_dispatcher::{ChargeBreak, ChargePolicy, Dispatcher, Purpose, TypeEnergy};
 use botsim_link::message::Millis;
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::checksum::Checksum;
 use botsim_model::errors::ErrorType;
 use botsim_model::job::Job;
@@ -93,7 +95,7 @@ use crate::lifts::LiftDesk;
 use crate::metrics::{Metrics, summarize};
 use crate::pipeline::{self, Reads, Writes};
 use crate::policy::{Fleet, PolicyRobot, Setup, TrafficPolicy};
-use crate::site::{self, Site};
+use crate::site::Site;
 use crate::swerve_desk::SwerveDesk;
 
 /// The time constant of the waiting average per node that the route cost uses
@@ -236,11 +238,7 @@ impl<P: TrafficPolicy> Controller<P> {
             })
             .collect();
         let names: Vec<RobotId> = config.robots.iter().map(|r| r.id.clone()).collect();
-        let type_names: Vec<String> = site
-            .type_names
-            .iter()
-            .map(|t| format!("{}/{}", t.manufacturer, t.series))
-            .collect();
+        let type_names = config.robot_types();
         // (the body outline of each robot is only the policy's)
         let policy_robots: Vec<PolicyRobot> = fixed
             .iter()
@@ -253,11 +251,12 @@ impl<P: TrafficPolicy> Controller<P> {
                 omnidirectional: site.types[robot.type_idx].omnidirectional,
             })
             .collect();
+        let zones: Vec<Arc<ZoneSet>> = site.zones.iter().map(|z| z.set.clone()).collect();
         policy.start(&Setup {
             graph,
             types: &type_names,
             robots: &policy_robots,
-            zones: site::zones_of(config),
+            zones: &zones,
         });
         lifts.keep_clear(graph, |node, edge| policy.in_the_way(node, edge));
         let robots = fixed.len();

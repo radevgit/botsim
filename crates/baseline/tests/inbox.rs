@@ -10,12 +10,13 @@ use botsim_link::state::{RequestStatus, ZoneRequest, ZoneRequestType};
 use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::job::Job;
 use botsim_model::waiting::{HeldBack, WaitReason};
-use botsim_model::zones::Zones;
 use botsim_server::controller::Controller;
 use botsim_server::cycle::{Inbox, Message, Outbox};
 use botsim_server::doors::Door;
 use botsim_server::policy::{TrafficPolicy, ZoneAnswer};
+use botsim_vda::zone_set_of_setup;
 use serde_json::json;
+use std::sync::Arc;
 
 mod common;
 use common::graph;
@@ -188,7 +189,7 @@ fn a_silent_robot_keeps_its_zone_grant_and_is_not_answered() {
             "vertices": [{"x": 90.0, "y": 5.0}, {"x": 92.0, "y": 5.0},
                          {"x": 92.0, "y": 7.0}]}]}))
     .unwrap();
-    let mut grants = ZoneGrants::new(Zones::new(&g, set).unwrap());
+    let mut grants = ZoneGrants::new(&[Arc::new(zone_set_of_setup(&g, &set).unwrap())]);
     // a free zone is not granted to a silent robot, which is not told to wait
     // either
     assert_eq!(grants.decide(&[asks("r0", false)]), []);

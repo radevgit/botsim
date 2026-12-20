@@ -249,9 +249,10 @@ pub fn compute(lif: &Lif, types: &[TypeRef], options: &MapOptions) -> Option<Con
     let adj = neighbours(&graph);
     let sweeps: Vec<TypeSweeps> = types
         .iter()
-        .map(|t| TypeSweeps {
+        .map(|t| (t, graph.type_idx(&t.manufacturer, &t.series)))
+        .map(|(t, robot_type)| TypeSweeps {
             edges: (0..graph.edges.len())
-                .filter(|&e| graph.edge_allows(e, &t.manufacturer, &t.series))
+                .filter(|&e| graph.edge_allows(e, robot_type))
                 .filter_map(|e| {
                     Some(EdgeSweep {
                         edge: e,

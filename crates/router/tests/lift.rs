@@ -202,7 +202,7 @@ fn the_way_from_the_waiting_node_keeps_to_the_turns_the_robot_can_make() {
     // a three-wheel robot arrives at W heading east and cannot go on to C
     let all = vec![true; g.edges.len()];
     let cost = straight_lengths(&g);
-    let turns = Turns::for_type(&g, Kinematics::ThreeWheel, "ACME", "X1").unwrap();
+    let turns = Turns::for_type(&g, Kinematics::ThreeWheel, g.type_idx("ACME", "X1")).unwrap();
     let mover = Mover {
         ok: &all,
         cost: &cost,

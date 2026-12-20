@@ -52,17 +52,20 @@ fn run(node_conflicts: bool) -> (usize, usize) {
     // the table needs a (here empty) edge-edge input for the type
     assert_eq!(
         ctl.policy_mut().set_conflicts(&[ConflictInput {
-            type_a: "ACME/X1".into(),
-            type_b: "ACME/X1".into(),
+            type_a: 0,
+            type_b: 0,
             edges: vec![],
         }]),
         0
     );
     if node_conflicts {
         let read = ctl.policy_mut().set_node_conflicts(&[NodeConflictInput {
-            type_node: "ACME/X1".into(),
-            type_edge: "ACME/X1".into(),
-            pairs: vec![("S".into(), "C-D".into())],
+            type_node: 0,
+            type_edge: 0,
+            pairs: vec![(
+                w.graph().node_idx("S").unwrap(),
+                w.graph().edge_idx("C-D").unwrap(),
+            )],
         }]);
         assert_eq!(read, 1);
     }

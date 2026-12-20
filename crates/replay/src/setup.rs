@@ -12,14 +12,14 @@ use std::sync::Arc;
 use botsim_baseline::baseline_policy::BaselinePolicy;
 use botsim_dispatcher::baseline::BaselineDispatcher;
 use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
+use botsim_model::area::{Area, AreaPolygon};
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::{Kinematics, Shape};
 use botsim_model::time::Millis;
-use botsim_model::zones::Zones;
 use botsim_server::conflicts::{ConflictInput, NodeConflictInput, NodeNodeConflictInput};
 use botsim_server::controller::Controller;
-use botsim_server::cycle::{Config, FleetRobot};
+use botsim_server::cycle::{Config, FleetRobot, SiteZones};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
 use botsim_server::policy::TrafficPolicy;
@@ -211,19 +211,31 @@ fn write_robot(e: &mut Encoder, robot: &FleetRobot) {
     write_shape(e, *shape);
 }
 
-fn write_zones(e: &mut Encoder, zones: &Zones) -> Result<(), Error> {
-    let Zones {
-        map,
-        zone_set_id,
-        zones,
-    } = zones;
-    e.index(*map);
-    e.text(zone_set_id);
-    // (in VDA 5050's own form, which the zones are kept in)
-    let json = serde_json::to_string(zones)
-        .map_err(|e| Error::Setup(format!("the zones cannot be written: {e}")))?;
-    e.text(&json);
-    Ok(())
+fn write_site_zones(e: &mut Encoder, zones: &SiteZones) {
+    let SiteZones { set, send } = zones;
+    write_zone_set(e, set);
+    e.bool(*send);
+}
+
+fn write_area(e: &mut Encoder, area: &Area) {
+    let Area {
+        nodes,
+        polygons,
+        factor,
+        keep_clear,
+        wait_nodes,
+    } = area;
+    e.list(nodes, |e, node| e.index(*node));
+    e.list(polygons, |e, AreaPolygon { map, corners }| {
+        e.index(*map);
+        e.list(corners, |e, &(x, y)| {
+            e.float(x);
+            e.float(y);
+        });
+    });
+    e.float(*factor);
+    e.bool(*keep_clear);
+    e.list(wait_nodes, |e, node| e.index(*node));
 }
 
 fn write_lift(e: &mut Encoder, lift: &Lift) {
@@ -306,10 +318,10 @@ fn write_rules(e: &mut Encoder, rules: &Rules) {
     }
 }
 
-fn write_pairs(e: &mut Encoder, pairs: &[(String, String)]) {
-    e.list(pairs, |e, (a, b)| {
-        e.text(a);
-        e.text(b);
+fn write_pairs(e: &mut Encoder, pairs: &[(usize, usize)]) {
+    e.list(pairs, |e, &(a, b)| {
+        e.index(a);
+        e.index(b);
     });
 }
 
@@ -378,8 +390,8 @@ fn write_call(e: &mut Encoder, call: &Call) {
                     type_b,
                     edges,
                 } = input;
-                e.text(type_a);
-                e.text(type_b);
+                e.index(*type_a);
+                e.index(*type_b);
                 write_pairs(e, edges);
             });
         }
@@ -391,8 +403,8 @@ fn write_call(e: &mut Encoder, call: &Call) {
                     type_edge,
                     pairs,
                 } = input;
-                e.text(type_node);
-                e.text(type_edge);
+                e.index(*type_node);
+                e.index(*type_edge);
                 write_pairs(e, pairs);
             });
         }
@@ -404,8 +416,8 @@ fn write_call(e: &mut Encoder, call: &Call) {
                     type_b,
                     pairs,
                 } = input;
-                e.text(type_a);
-                e.text(type_b);
+                e.index(*type_a);
+                e.index(*type_b);
                 write_pairs(e, pairs);
             });
         }
@@ -426,7 +438,6 @@ pub(crate) fn write(e: &mut Encoder, setup: &Setup) -> Result<(), Error> {
         graph,
         robots,
         zones,
-        zone_set,
         lifts,
         doors,
         areas,
@@ -437,22 +448,10 @@ pub(crate) fn write(e: &mut Encoder, setup: &Setup) -> Result<(), Error> {
             "the layout text does not give the graph the controller has".into(),
         ));
     }
-    // (the file has no place for the route areas yet: a run with them is not recorded)
-    if !areas.is_empty() {
-        return Err(Error::Setup(
-            "a replay file cannot hold route areas (the scenario's [[area]] sections)".into(),
-        ));
-    }
     e.text(lif);
     e.list(robots, write_robot);
-    match zones {
-        Some(zones) => {
-            e.bool(true);
-            write_zones(e, zones)?;
-        }
-        None => e.bool(false),
-    }
-    e.option(zone_set.as_deref(), write_zone_set);
+    e.list(zones, write_site_zones);
+    e.list(areas, write_area);
     e.list(lifts, write_lift);
     e.list(doors, write_door);
     let Millis(start) = *start;
@@ -518,24 +517,56 @@ fn read_robot(d: &mut Decoder) -> Result<FleetRobot, Bad> {
     })
 }
 
-fn read_zones(d: &mut Decoder, graph: &Graph) -> Result<Zones, Bad> {
-    let map = d.index()?;
-    if map >= graph.maps.len() {
-        return Err("the zones are for a map the layout does not have");
-    }
-    let zone_set_id = d.string()?;
-    let zones: Vec<vda5050::zone_set::Zone> =
-        serde_json::from_str(d.text()?).map_err(|_| "the zones are not VDA 5050 zones")?;
-    for zone in &zones {
-        let corners: Vec<(f64, f64)> = zone.vertices.iter().map(|v| (v.x, v.y)).collect();
-        botsim_model::zones::check_zone(&zone.zone_id, &corners, None)
-            .map_err(|_| "a zone is no usable polygon")?;
-    }
-    Ok(Zones {
-        map,
-        zone_set_id,
-        zones,
+fn read_site_zones(d: &mut Decoder, graph: &Graph) -> Result<SiteZones, Bad> {
+    let set = read_zone_set(d)?;
+    set.check(graph)
+        .map_err(|_| "a zone set does not fit the layout")?;
+    Ok(SiteZones {
+        set: Arc::new(set),
+        send: d.bool()?,
     })
+}
+
+fn read_area(d: &mut Decoder, graph: &Graph) -> Result<Area, Bad> {
+    let node = |d: &mut Decoder| {
+        let n = d.index()?;
+        if n < graph.nodes.len() {
+            Ok(n)
+        } else {
+            Err("a route area names a node the layout does not have")
+        }
+    };
+    let nodes = d.list(node)?;
+    let polygons = d.list(|d| {
+        let map = d.index()?;
+        if map >= graph.maps.len() {
+            return Err("a route area is on a map the layout does not have");
+        }
+        Ok(AreaPolygon {
+            map,
+            corners: d.list(|d| Ok((read_coordinate(d)?, read_coordinate(d)?)))?,
+        })
+    })?;
+    let factor = d.float()?;
+    if !(factor.is_finite() && factor >= 1.0) {
+        return Err("the factor of a route area is not a number of at least 1");
+    }
+    Ok(Area {
+        nodes,
+        polygons,
+        factor,
+        keep_clear: d.bool()?,
+        wait_nodes: d.list(node)?,
+    })
+}
+
+fn read_coordinate(d: &mut Decoder) -> Result<f64, Bad> {
+    let value = d.float()?;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err("a corner of a route area is not a number")
+    }
 }
 
 fn read_lift(d: &mut Decoder, graph: &Graph) -> Result<Lift, Bad> {
@@ -620,8 +651,8 @@ fn read_claims(d: &mut Decoder) -> Result<Claims, Bad> {
     })
 }
 
-fn read_pairs(d: &mut Decoder) -> Result<Vec<(String, String)>, Bad> {
-    d.list(|d| Ok((d.string()?, d.string()?)))
+fn read_pairs(d: &mut Decoder) -> Result<Vec<(usize, usize)>, Bad> {
+    d.list(|d| Ok((d.index()?, d.index()?)))
 }
 
 fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
@@ -660,22 +691,22 @@ fn read_call(d: &mut Decoder) -> Result<Call, Bad> {
         },
         3 => Call::Conflicts(d.list(|d| {
             Ok(ConflictInput {
-                type_a: d.string()?,
-                type_b: d.string()?,
+                type_a: d.index()?,
+                type_b: d.index()?,
                 edges: read_pairs(d)?,
             })
         })?),
         4 => Call::NodeConflicts(d.list(|d| {
             Ok(NodeConflictInput {
-                type_node: d.string()?,
-                type_edge: d.string()?,
+                type_node: d.index()?,
+                type_edge: d.index()?,
                 pairs: read_pairs(d)?,
             })
         })?),
         5 => Call::NodeNodeConflicts(d.list(|d| {
             Ok(NodeNodeConflictInput {
-                type_a: d.string()?,
-                type_b: d.string()?,
+                type_a: d.index()?,
+                type_b: d.index()?,
                 pairs: read_pairs(d)?,
             })
         })?),
@@ -687,8 +718,8 @@ pub(crate) fn read(d: &mut Decoder) -> Result<Setup, Error> {
     let lif = d.string()?;
     let graph = graph_of(&lif)?;
     let robots = d.list(read_robot)?;
-    let zones = d.option(|d| read_zones(d, &graph))?;
-    let zone_set = d.option(read_zone_set)?.map(Arc::new);
+    let zones = d.list(|d| read_site_zones(d, &graph))?;
+    let areas = d.list(|d| read_area(d, &graph))?;
     let lifts = d.list(|d| read_lift(d, &graph))?;
     let doors = d.list(read_door)?;
     let start = Millis(d.signed()?);
@@ -704,10 +735,9 @@ pub(crate) fn read(d: &mut Decoder) -> Result<Setup, Error> {
             graph,
             robots,
             zones,
-            zone_set,
             lifts,
             doors,
-            areas: Vec::new(),
+            areas,
             start,
         },
         rules,

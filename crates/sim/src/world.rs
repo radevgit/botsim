@@ -30,6 +30,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt;
+use std::sync::Arc;
 
 use aabb::prelude::AABB;
 use togo::prelude::{circle_bounding_rect, orect_bounding_rect};
@@ -56,6 +57,7 @@ use botsim_link::device::{
 };
 use botsim_link::message::{FromRobot, Header, Millis, ToRobot, ToRobotBody};
 use botsim_link::state::ZoneRequest;
+use botsim_link::zone_set::ZoneSet;
 use botsim_model::area::Area;
 use botsim_model::collision::{Body, gap, overlap, place};
 use botsim_model::graph::{EdgeIdx, Graph, NodeIdx};
@@ -66,7 +68,6 @@ use botsim_model::spec::RobotSpec;
 use botsim_model::swerve::Object;
 use botsim_model::time::iso8601;
 use botsim_model::waiting::{HeldBack, WaitReason, stands_waiting};
-use botsim_model::zones::Zones;
 
 /// A robot that the protective field stops again within this time after it last held
 /// it is still in the same safety stop (see [`World::safety_stops`]).
@@ -306,7 +307,7 @@ pub struct World {
     observer: Option<Box<dyn Observer>>,
     /// The observer gets a snapshot every this many steps.
     observer_every: u64,
-    zones: Option<Zones>,
+    zones: Option<Arc<ZoneSet>>,
     /// The areas that routes avoid for trips that do not need them (A1, see
     /// [`World::set_route_areas`]); the controller reads them, the robots do not.
     route_areas: Vec<Area>,
@@ -560,10 +561,8 @@ impl World {
             return Err(WorldError::DuplicateRobot(id));
         }
         // the layout must allow the robot's type on its start node (S55)
-        if !self
-            .graph
-            .node_allows(start, &spec.manufacturer, &spec.series_name)
-        {
+        let robot_type = self.graph.type_idx(&spec.manufacturer, &spec.series_name);
+        if !self.graph.node_allows(start, robot_type) {
             return Err(WorldError::Start(DriveError::NotAllowedForType {
                 what: format!(
                     "node '{}' (robot type {}/{})",
@@ -582,7 +581,7 @@ impl World {
             robot.set_drive_round_speed(speed);
         }
         if let (Some(zones), true) = (&self.zones, self.zones_on_robots) {
-            robot.set_zones(zones.clone(), ZoneRequestTiming::default());
+            robot.set_zones(zones, ZoneRequestTiming::default());
         }
         if let Some((seed, variation)) = self.duration_variation {
             robot.set_duration_noise(
@@ -1428,10 +1427,9 @@ impl World {
     /// S62 added the real messages, see [`World::set_site_zones`]). The robots
     /// state RELEASE zone requests (S41); `set_zone_request_timing` changes when,
     /// per robot.
-    pub fn set_zones(&mut self, zones: Zones) {
+    pub fn set_zones(&mut self, zones: Arc<ZoneSet>) {
         for e in &mut self.robots {
-            e.robot
-                .set_zones(zones.clone(), ZoneRequestTiming::default());
+            e.robot.set_zones(&zones, ZoneRequestTiming::default());
         }
         self.zones = Some(zones);
         self.zones_on_robots = true;
@@ -1442,7 +1440,7 @@ impl World {
     /// must send it to each robot in a zone set message and enable it with the
     /// `enableZoneSet` instant action. Until then the robots have no zones and
     /// state no requests.
-    pub fn set_site_zones(&mut self, zones: Zones) {
+    pub fn set_site_zones(&mut self, zones: Arc<ZoneSet>) {
         self.zones = Some(zones);
         self.zones_on_robots = false;
     }
@@ -1548,7 +1546,7 @@ impl World {
         Ok(self.robots[self.find(id)?].robot.zone_requests())
     }
 
-    pub fn zones(&self) -> Option<&Zones> {
+    pub fn zones(&self) -> Option<&Arc<ZoneSet>> {
         self.zones.as_ref()
     }
 

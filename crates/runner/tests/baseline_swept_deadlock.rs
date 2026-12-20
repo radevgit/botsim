@@ -43,14 +43,17 @@ fn a_cycle_through_a_node_edge_wait_is_reported_as_a_deadlock() {
     w.set_deadlock_timeout(10.0);
     let mut ctl = connect::controller(&w);
     ctl.policy_mut().set_conflicts(&[ConflictInput {
-        type_a: "ACME/X1".into(),
-        type_b: "ACME/X1".into(),
+        type_a: 0,
+        type_b: 0,
         edges: vec![],
     }]);
     let read = ctl.policy_mut().set_node_conflicts(&[NodeConflictInput {
-        type_node: "ACME/X1".into(),
-        type_edge: "ACME/X1".into(),
-        pairs: vec![("X".into(), "S-Y".into())],
+        type_node: 0,
+        type_edge: 0,
+        pairs: vec![(
+            w.graph().node_idx("X").unwrap(),
+            w.graph().edge_idx("S-Y").unwrap(),
+        )],
     }]);
     assert_eq!(read, 1);
     // each job starts where one robot stands: A is given the job to S, B the one to Y

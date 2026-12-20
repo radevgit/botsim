@@ -40,7 +40,7 @@ use botsim_link::order::{
     OrientationType,
 };
 use botsim_model::angle::{angle_diff, normalize_angle};
-use botsim_model::graph::{EdgeIdx, EdgeOrientation, Graph, NodeIdx};
+use botsim_model::graph::{EdgeIdx, EdgeOrientation, Graph, NodeIdx, TypeIdx};
 use botsim_model::job::Job;
 use botsim_model::robot::RobotNo;
 use botsim_router::route::shortest_path;
@@ -216,27 +216,22 @@ pub fn build_order(
     build_order_with(graph, h, plan, from, released_through, None, None)
 }
 
-/// The deviation allowed at plan node `i` to the type `(manufacturer, series)`, so
+/// The deviation allowed at plan node `i` to the type `robot_type`, so
 /// that a way round may pass beside the node: an ellipse across the line, as wide as
 /// a swerve can use. `None` unless the plan goes straight on there, on two edges with
 /// a corridor, and has nothing to do at the node.
 ///
 /// It is worked out from the plan, not from what is released, so that the node is
 /// sent the same in every update.
-fn straight_on(
-    graph: &Graph,
-    plan: &Plan,
-    i: usize,
-    (manufacturer, series): (&str, &str),
-) -> Option<Deviation> {
+fn straight_on(graph: &Graph, plan: &Plan, i: usize, robot_type: TypeIdx) -> Option<Deviation> {
     if i >= plan.last() || !plan.actions.get(i)?.is_empty() {
         return None;
     }
     let edge = |idx: usize| {
         let id = *plan.edges.get(idx)?;
         let edge = graph.edges.get(id)?;
-        let corridor = edge.props_for(manufacturer, series)?.corridor?;
-        let path = graph.edge_path(id, manufacturer, series);
+        let corridor = edge.props_for(robot_type)?.corridor?;
+        let path = graph.edge_path(id, robot_type);
         (!edge.map_transition && path.is_straight()).then(|| (path.end_directions(), corridor))
     };
     let ((_, arriving), before) = edge(i.checked_sub(1)?)?;
@@ -257,13 +252,13 @@ fn straight_on(
     })
 }
 
-/// Like [`build_order`]; with `orient` (manufacturer and series of the robot) every
+/// Like [`build_order`]; with `orient` (the robot's type, [`Graph::type_idx`]) every
 /// edge carries the orientation the LIF gives that type on it (`orientationType`,
 /// `orientation`), so that an omnidirectional robot faces as the layout says (along
 /// the road for `TANGENTIAL` 0) instead of keeping its heading. An edge for which
 /// the LIF gives none is sent without.
 ///
-/// With `corridor_of` (manufacturer and series of the robot) every edge carries the
+/// With `corridor_of` (the robot's type) every edge carries the
 /// corridor the LIF gives that type on it, with `releaseRequired`.
 pub fn build_order_with(
     graph: &Graph,
@@ -271,8 +266,8 @@ pub fn build_order_with(
     plan: &Plan,
     from: usize,
     released_through: usize,
-    orient: Option<(&str, &str)>,
-    corridor_of: Option<(&str, &str)>,
+    orient: Option<TypeIdx>,
+    corridor_of: Option<TypeIdx>,
 ) -> Option<ToRobot> {
     let released_through = released_through.min(plan.last());
     if from > released_through {
@@ -282,7 +277,7 @@ pub fn build_order_with(
     let legs = (from..plan.last())
         .map(|i| {
             let edge = *plan.edges.get(i)?;
-            let props = corridor_of.and_then(|(m, s)| graph.edges.get(edge)?.props_for(m, s));
+            let props = corridor_of.and_then(|t| graph.edges.get(edge)?.props_for(t));
             let corridor = props.and_then(|p| p.corridor).map(|c| OrderCorridor {
                 left: c.left,
                 right: c.right,
@@ -290,7 +285,7 @@ pub fn build_order_with(
                 release_required: true,
             });
             graph.edges.get(edge)?;
-            let given = orient.and_then(|(m, s)| graph.edge_orientation(edge, m, s));
+            let given = orient.and_then(|t| graph.edge_orientation(edge, t));
             let (orientation_type, orientation) = match given {
                 Some(EdgeOrientation::Tangential(a)) => {
                     (Some(OrientationType::Tangential), Some(a))

@@ -67,8 +67,9 @@ pub fn check(
 
     let mut hits: Vec<Hit> = Vec::new();
     for (ti, t) in types.iter().enumerate() {
+        let robot_type = graph.type_idx(&t.manufacturer, &t.series);
         for e in 0..graph.edges.len() {
-            if !graph.edge_allows(e, &t.manufacturer, &t.series) {
+            if !graph.edge_allows(e, robot_type) {
                 continue;
             }
             let Some(sw) = sweep(&graph, e, t, step) else {

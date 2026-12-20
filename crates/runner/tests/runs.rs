@@ -8,13 +8,13 @@ use botsim_dispatcher::ChargePolicy;
 use botsim_model::graph::{Graph, GraphStation};
 use botsim_model::job::Job;
 use botsim_model::time::Millis;
-use botsim_model::zones::Zones;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::battery::{Battery, BatterySpec};
 use botsim_sim::door::DoorSpec;
 use botsim_sim::lift::{DoorState, LiftSpec, LiftStop};
 use botsim_sim::observer::{Observer, Snapshot};
 use botsim_sim::world::World;
+use botsim_vda::zone_set_of_setup;
 use serde_json::json;
 
 mod setup;
@@ -256,10 +256,10 @@ fn zones_and_charging(through_vda: bool) -> Results {
             {"x": 15.0, "y": -5.0}, {"x": 25.0, "y": -5.0},
             {"x": 25.0, "y": 5.0}, {"x": 15.0, "y": 5.0}]}]}))
     .unwrap();
-    let zones = Zones::new(&g, set).unwrap();
+    let zones = zone_set_of_setup(&g, &set).unwrap();
     let (n0, n2) = (g.node_idx("N0").unwrap(), g.node_idx("N2").unwrap());
     let mut w = World::new(g, DT, 0).unwrap();
-    w.set_site_zones(zones);
+    w.set_site_zones(std::sync::Arc::new(zones));
     w.set_message_delay(10);
     let times = ActionTimes::new(1.0);
     for (i, start) in [n0, n2].into_iter().enumerate() {

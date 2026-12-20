@@ -3,22 +3,24 @@
 
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 
 use botsim_dispatcher::{ChargeBreak, ChargePolicy, TypeEnergy};
+use botsim_link::ids::ZoneSetId;
 use botsim_link::message::{FromRobot, Header, Millis};
 use botsim_link::state::{EmergencyStop, LastNode, OperatingMode, Position, Route, State};
 use botsim_link::zone_set::{Zone, ZoneKind, ZoneSet};
+use botsim_model::area::{Area, AreaPolygon};
 use botsim_model::graph::Graph;
 use botsim_model::job::Job;
 use botsim_model::robot::{RobotId, RobotNo};
 use botsim_model::spec::{Kinematics, Shape};
-use botsim_model::zones::Zones;
 use botsim_replay::file::{FORMAT, MAGIC};
 use botsim_replay::{
     Call, Dispatch, Error, Reader, Recorder, Rules, Setup, VERSION, Writer, controller, replay,
 };
 use botsim_server::conflicts::{ConflictInput, NodeConflictInput, NodeNodeConflictInput};
-use botsim_server::cycle::{Config, FleetRobot, Inbox};
+use botsim_server::cycle::{Config, FleetRobot, Inbox, SiteZones};
 use botsim_server::doors::Door;
 use botsim_server::lifts::{Lift, LiftStop};
 use botsim_server::traffic_policy::Claims;
@@ -78,12 +80,32 @@ fn full(rules: Rules) -> Setup {
         cy: 0.0,
         radius: 0.4,
     };
-    let zones = serde_json::from_str(
-        r#"[{"zoneId":"Z","zoneType":"RELEASE","releaseLossBehavior":"STOP",
-        "vertices":[{"x":4.0,"y":-1.0},{"x":6.0,"y":-1.0},{"x":5.0,"y":1.0}]}]"#,
-    )
-    .unwrap();
-    let pair = || vec![("AB".to_string(), "BC".to_string())];
+    // one set that is sent, and one whose message was refused
+    let zone_set = |id: &str, send| SiteZones {
+        set: ZoneSet {
+            id: ZoneSetId::new(id),
+            map: 0,
+            descriptor: Some("zones".into()),
+            zones: vec![Zone {
+                id: "Z".into(),
+                descriptor: None,
+                vertices: vec![(4.0, -1.0), (6.0, -1.0), (5.0, 1.0)],
+                kind: ZoneKind::Release { loss: None },
+            }],
+        }
+        .into(),
+        send,
+    };
+    let area = Area {
+        nodes: vec![1],
+        polygons: vec![AreaPolygon {
+            map: 0,
+            corners: vec![(4.0, -1.0), (6.0, -1.0), (5.0, 1.0)],
+        }],
+        factor: 2.0,
+        keep_clear: true,
+        wait_nodes: vec![0, 2],
+    };
     Setup {
         config: Config {
             robots: vec![
@@ -91,25 +113,7 @@ fn full(rules: Rules) -> Setup {
                 robot("R2", Kinematics::Omnidirectional, circle),
                 robot("R3", Kinematics::ThreeWheel, rect),
             ],
-            zones: Some(Zones {
-                map: 0,
-                zone_set_id: "set".into(),
-                zones,
-            }),
-            zone_set: Some(
-                ZoneSet {
-                    id: "set".into(),
-                    map: 0,
-                    descriptor: Some("zones".into()),
-                    zones: vec![Zone {
-                        id: "Z".into(),
-                        descriptor: None,
-                        vertices: vec![(4.0, -1.0), (6.0, -1.0), (5.0, 1.0)],
-                        kind: ZoneKind::Release { loss: None },
-                    }],
-                }
-                .into(),
-            ),
+            zones: vec![zone_set("set", true), zone_set("refused", false)],
             lifts: vec![Lift {
                 id: "L".into(),
                 doors: vec!["front".into()],
@@ -123,7 +127,7 @@ fn full(rules: Rules) -> Setup {
                 id: "D".into(),
                 edges: vec![1],
             }],
-            areas: Vec::new(),
+            areas: vec![area],
             start: Millis(1_000),
             graph,
         },
@@ -157,19 +161,19 @@ fn full(rules: Rules) -> Setup {
                 )],
             },
             Call::Conflicts(vec![ConflictInput {
-                type_a: "ACME/X1".into(),
-                type_b: "ACME/X1".into(),
-                edges: pair(),
+                type_a: 0,
+                type_b: 0,
+                edges: vec![(0, 1)],
             }]),
             Call::NodeConflicts(vec![NodeConflictInput {
-                type_node: "ACME/X1".into(),
-                type_edge: "ACME/X1".into(),
-                pairs: pair(),
+                type_node: 0,
+                type_edge: 0,
+                pairs: vec![(2, 0)],
             }]),
             Call::NodeNodeConflicts(vec![NodeNodeConflictInput {
-                type_a: "ACME/X1".into(),
-                type_b: "ACME/X1".into(),
-                pairs: pair(),
+                type_a: 0,
+                type_b: 0,
+                pairs: vec![(0, 2)],
             }]),
         ],
     }
@@ -441,10 +445,16 @@ fn a_setup_of_what_cannot_be_is_refused() {
     refused(b(), |s| {
         s.config.lifts[0].stops[0].waiting = Some(usize::MAX)
     });
-    refused(b(), |s| s.config.zones.as_mut().unwrap().map = 1);
+    refused(b(), |s| Arc::make_mut(&mut s.config.zones[0].set).map = 1);
     refused(b(), |s| {
-        s.config.zones.as_mut().unwrap().zones[0].vertices.clear();
+        Arc::make_mut(&mut s.config.zones[0].set).zones[0]
+            .vertices
+            .clear();
     });
+    refused(b(), |s| s.config.areas[0].nodes[0] = 3);
+    refused(b(), |s| s.config.areas[0].wait_nodes[0] = 3);
+    refused(b(), |s| s.config.areas[0].polygons[0].map = 1);
+    refused(b(), |s| s.config.areas[0].factor = 0.5);
     refused(b(), |s| {
         s.config.robots[0].shape = Shape::Circle {
             cx: 0.0,

@@ -19,8 +19,9 @@ controller.completed(), rejected(), pending(), metrics(seconds)
 ```
 
 `config` (`cycle::Config`) holds the layout, the robots with their identity and
-type from their factsheets (`FleetRobot::from_factsheet`), the zones and the zone
-set to send for them, the lifts, the doors and the time the controller starts.
+type from their factsheets (`FleetRobot::from_factsheet`), the zone sets
+(`SiteZones`: the set and whether its message is sent), the lifts, the doors and
+the time the controller starts.
 Robots, lifts and doors are named in the messages by their places in these lists;
 the order of the robots also decides ties.
 
