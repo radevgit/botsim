@@ -93,6 +93,7 @@ botsim/
 │   │                  simulator (package botsim)
 │   ├── <a href="crates/check">check/</a>         static layout checker (checks: see its README)
 │   ├── <a href="crates/record">record/</a>        recording of a run (binary file)
+│   ├── <a href="crates/analysis">analysis/</a>      reports made from a recording after the run
 │   ├── <a href="crates/replay">replay/</a>        recording of the fleet server's inputs, and replay
 │   ├── <a href="crates/export">export/</a>        PNG frames for videos, layout generators
 │   └── <a href="crates/viewer">viewer/</a>        replay window, check overlay, usage heat map

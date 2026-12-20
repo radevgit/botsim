@@ -15,7 +15,7 @@ cargo run --release -p botsim -- --record run.botrec scenarios/ring/ring_jobs.to
 |---|---|
 | Record a run | `botsim::recorder::Recorder::new(output)` gives the recorder and a handle; attach it with `World::set_observer_at(Box::new(recorder), interval_seconds)`; call `handle.finish()` after the run to flush and to get write errors |
 | Write lines | `Writer::new(output, &layout)`, then `snapshot`, `obstacle`, `people` in the order things happen |
-| Read | `read_recording` (whole file), `Reader` (snapshot by snapshot), `read_recording_partial` (accepts a last record cut off by a stopped run) |
+| Read | `read_recording` (whole file), `Reader` (snapshot by snapshot; `next_or_cut` also accepts a cut off last record), `read_recording_partial` (accepts a last record cut off by a stopped run) |
 
 ## Format (version 2)
 

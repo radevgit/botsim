@@ -143,8 +143,9 @@ impl<R: BufRead> Reader<R> {
     }
 
     /// The next snapshot; `Ok(None)` at the end. The flag says that the file
-    /// ends inside a record.
-    fn next_snapshot(&mut self) -> Result<(Option<SnapshotLine>, bool), ReadError> {
+    /// ends inside a record, as that of a stopped run may; the iterator gives an
+    /// error for it.
+    pub fn next_or_cut(&mut self) -> Result<(Option<SnapshotLine>, bool), ReadError> {
         loop {
             let record = match next_record(&mut self.input)? {
                 Next::Record(record) => record,
@@ -204,7 +205,7 @@ impl<R: BufRead> Iterator for Reader<R> {
     type Item = Result<SnapshotLine, ReadError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        match self.next_snapshot() {
+        match self.next_or_cut() {
             Ok((Some(snapshot), _)) => Some(Ok(snapshot)),
             Ok((None, false)) => None,
             Ok((None, true)) => Some(Err(self.cut_off())),
@@ -247,7 +248,7 @@ pub fn read_recording_partial<R: BufRead>(input: R) -> Result<(Recording, bool),
     let layout = reader.layout.clone();
     let mut snapshots = Vec::new();
     let cut = loop {
-        match reader.next_snapshot()? {
+        match reader.next_or_cut()? {
             (Some(snapshot), _) => snapshots.push(snapshot),
             (None, cut) => break cut,
         }

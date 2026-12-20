@@ -692,6 +692,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "botsim-analysis"
+version = "0.3.0"
+dependencies = [
+ "botsim-record",
+]
+
+[[package]]
 name = "botsim-baseline"
 version = "0.3.0"
 dependencies = [

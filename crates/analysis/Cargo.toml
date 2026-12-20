@@ -1,0 +1,11 @@
+[package]
+name = "botsim-analysis"
+description = "Reports made from a botsim recording after the run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+botsim-record = { path = "../record" }
