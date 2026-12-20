@@ -231,7 +231,7 @@ fn straight_on(graph: &Graph, plan: &Plan, i: usize, robot_type: TypeIdx) -> Opt
         let id = *plan.edges.get(idx)?;
         let edge = graph.edges.get(id)?;
         let corridor = edge.props_for(robot_type)?.corridor?;
-        let path = graph.edge_path(id, robot_type);
+        let path = graph.shared_edge_path(id, robot_type);
         (!edge.map_transition && path.is_straight()).then(|| (path.end_directions(), corridor))
     };
     let ((_, arriving), before) = edge(i.checked_sub(1)?)?;

@@ -864,7 +864,7 @@ fn way_meets(
         if graph.edges[e].map_transition {
             break; // a lift ride leaves the floor
         }
-        let path = graph.edge_path(e, robot_type);
+        let path = graph.shared_edge_path(e, robot_type);
         let length = path.length();
         // on the first edge: from the point of the path nearest to the robot
         let from = if k == 0 {

@@ -21,6 +21,7 @@
 //! - The world runs at most `speed` times as fast as real time. When a message
 //!   arrives depends on the broker and the computer, so a run is not repeatable.
 
+use std::collections::HashMap;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,7 +50,7 @@ pub struct Broker {
     /// controller drives); botsim's own takes every step's state.
     events: Option<Events>,
     /// The shortest time between two states of each robot, in ms.
-    state_intervals: Vec<(RobotId, i64)>,
+    state_intervals: HashMap<RobotId, i64>,
     /// Real time for one step of the world.
     pace: Duration,
     /// When the first cycle ran, and at which tick.
@@ -152,7 +153,7 @@ impl Broker {
             fleet,
             robots,
             events,
-            state_intervals: Vec::new(),
+            state_intervals: HashMap::new(),
             pace,
             started: None,
             unreadable: (0, None),
@@ -215,7 +216,7 @@ impl Broker {
         self.apply_outages(world.time())?;
         // the robots say where they are
         let count = connected.controller.robots().count();
-        self.publish_states(route, world, count, &[])?;
+        self.publish_states(route, world, count, &HashMap::new())?;
         self.wait(tick);
         // the fleet server takes what has arrived
         while let Some(event) = self.fleet.as_mut().and_then(|f| f.try_event()) {
@@ -270,7 +271,7 @@ impl Broker {
             let seconds = factsheet.protocol_limits.timing.minimum_state_interval;
             // (not a number or below 0: no limit)
             let ms = (seconds * 1000.0).max(0.0) as i64;
-            self.state_intervals.push((id.clone(), ms));
+            self.state_intervals.insert(id.clone(), ms);
             self.robots
                 .publish_factsheet(&factsheet)
                 .map_err(|e| e.to_string())?;
@@ -287,7 +288,7 @@ impl Broker {
         &mut self,
         route: &mut VdaRoute,
         count: usize,
-        start_nodes: &[(RobotId, String)],
+        start_nodes: &HashMap<RobotId, String>,
         world: &mut World,
     ) -> Result<(), String> {
         self.apply_outages(world.time())?;
@@ -303,23 +304,20 @@ impl Broker {
         route: &mut VdaRoute,
         world: &mut World,
         count: usize,
-        start_nodes: &[(RobotId, String)],
+        start_nodes: &HashMap<RobotId, String>,
     ) -> Result<(), String> {
         let tick = world.tick();
         let mut reports = world.reports();
         reports.truncate(count);
         for report in &reports {
             if let Some(mut state) = route.write_state(report, tick) {
-                let start = start_nodes.iter().find(|(id, _)| {
-                    id.manufacturer == state.manufacturer && id.serial_number == state.serial_number
-                });
+                let id = RobotId::new(&state.manufacturer, &state.serial_number);
                 if state.last_node_id.is_empty()
-                    && let Some((_, node)) = start
+                    && let Some(node) = start_nodes.get(&id)
                 {
                     state.last_node_id.clone_from(node);
                 }
                 if let Some(events) = self.events.as_mut() {
-                    let id = RobotId::new(&state.manufacturer, &state.serial_number);
                     // (only another controller pauses: botsim's link has no such field)
                     state.paused = Some(world.is_paused(&id).map_err(|e| e.to_string())?);
                     events.add_refused(&mut state);
@@ -332,11 +330,7 @@ impl Broker {
                             .publish_factsheet(&factsheet)
                             .map_err(|e| e.to_string())?;
                     }
-                    let min_ms = self.state_intervals.iter().find(|(id, _)| {
-                        id.manufacturer == state.manufacturer
-                            && id.serial_number == state.serial_number
-                    });
-                    let min_ms = min_ms.map_or(0, |(_, ms)| *ms);
+                    let min_ms = self.state_intervals.get(&id).copied().unwrap_or(0);
                     if !events.take(&mut state, world.now_ms(), min_ms) {
                         continue;
                     }

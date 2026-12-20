@@ -1082,7 +1082,7 @@ fn inside_pieces(
         if start.map != map && end.map != map {
             continue;
         }
-        let path = graph.edge_path(index, robot_type);
+        let path = graph.shared_edge_path(index, robot_type);
         if path
             .points()
             .windows(2)

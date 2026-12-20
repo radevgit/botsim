@@ -26,6 +26,7 @@
 //! a deviation range around the start node (a fixed tolerance is used).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use botsim_link::ids::{ActionId, ActionType, ZoneSetId};
 use botsim_link::instant::{InstantAction, InstantKind};
@@ -133,15 +134,15 @@ pub struct Robot {
     /// The time now, milliseconds since 1970 (set by the world).
     now_ms: i64,
     /// The layout edges that are lift rides (set by the world).
-    rides: HashSet<EdgeIdx>,
+    rides: Arc<HashSet<EdgeIdx>>,
     /// The edges of doors that are not fully open (set by the world).
-    closed_door_edges: HashSet<EdgeIdx>,
+    closed_door_edges: Arc<HashSet<EdgeIdx>>,
     /// Passage width of the doors, by edge (set by the world).
-    door_widths: HashMap<EdgeIdx, f64>,
+    door_widths: Arc<HashMap<EdgeIdx, f64>>,
     /// The last update blocked an edge because of a closed door.
     door_blocked: bool,
     /// All edges that have a door (set by the world).
-    door_edges: HashSet<EdgeIdx>,
+    door_edges: Arc<HashSet<EdgeIdx>>,
     /// Drive through nodes where possible (S66).
     pass_through: bool,
     /// Broken down (see [`Robot::break_down`]): it stands still, takes no order and
@@ -190,11 +191,11 @@ impl Robot {
             zone_timing: ZoneRequestTiming::default(),
             zone_set_errors: Vec::new(),
             now_ms: 0,
-            rides: HashSet::new(),
-            closed_door_edges: HashSet::new(),
-            door_widths: HashMap::new(),
+            rides: Arc::default(),
+            closed_door_edges: Arc::default(),
+            door_widths: Arc::default(),
             door_blocked: false,
-            door_edges: HashSet::new(),
+            door_edges: Arc::default(),
             pass_through: false,
             battery: None,
             charger_power_w: None,
@@ -251,21 +252,23 @@ impl Robot {
 
     /// Tell the robot which edges have a door (all of them, open or not): it does
     /// not drive through the node in front of such an edge (S66).
-    pub fn set_door_edges(&mut self, edges: HashSet<EdgeIdx>) {
+    pub fn set_door_edges(&mut self, edges: Arc<HashSet<EdgeIdx>>) {
         self.door_edges = edges;
     }
 
     /// Tell the robot the passage width of the doors, by edge: it refuses orders
     /// with an edge of a door that is narrower than the robot.
-    pub fn set_door_widths(&mut self, widths: HashMap<EdgeIdx, f64>) {
+    pub fn set_door_widths(&mut self, widths: Arc<HashMap<EdgeIdx, f64>>) {
         self.door_widths = widths;
     }
 
     /// Tell the robot which door edges it must not start now (the door is not
     /// fully open). Set by the world every step.
-    pub fn set_closed_door_edges(&mut self, closed: HashSet<EdgeIdx>) {
-        if closed != self.closed_door_edges {
-            self.closed_door_edges = closed;
+    pub fn set_closed_door_edges(&mut self, closed: Arc<HashSet<EdgeIdx>>) {
+        // (the same shared set in most steps: no contents are compared then)
+        let changed = closed != self.closed_door_edges;
+        self.closed_door_edges = closed;
+        if changed {
             self.update_zone_requests();
         }
     }
@@ -318,7 +321,7 @@ impl Robot {
     /// Tell the robot which edges of the layout are lift rides. Orders with such
     /// an edge are accepted from now on; the world lets the robot in and out of
     /// the cabin (see [`crate::drive::Driver::board`]).
-    pub fn set_rides(&mut self, rides: HashSet<EdgeIdx>) {
+    pub fn set_rides(&mut self, rides: Arc<HashSet<EdgeIdx>>) {
         self.rides = rides;
     }
 

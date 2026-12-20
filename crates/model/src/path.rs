@@ -8,6 +8,7 @@
 //! within about 0.01 rad of the true one for curves of a metre radius or more.
 
 use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 /// Distance between two samples of a curve (m).
 const SAMPLE_STEP: f64 = 0.02;
@@ -20,6 +21,24 @@ pub struct Nurbs {
     knots: Vec<f64>,
     /// (x, y, weight) of the control points.
     points: Vec<(f64, f64, f64)>,
+    /// The curve as a path, sampled when first asked for.
+    sampled: Sampled,
+}
+
+/// A cache: two curves are equal whether or not one has been sampled.
+#[derive(Clone, Default)]
+struct Sampled(OnceLock<Arc<Path>>);
+
+impl PartialEq for Sampled {
+    fn eq(&self, _: &Sampled) -> bool {
+        true
+    }
+}
+
+impl fmt::Debug for Sampled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("..")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +123,7 @@ impl Nurbs {
             degree,
             knots,
             points,
+            sampled: Sampled::default(),
         })
     }
 
@@ -182,8 +202,21 @@ impl Nurbs {
         (first, last)
     }
 
-    /// The curve as a path: sampled every few centimetres.
+    /// The curve as a path, sampled once and shared.
+    pub fn shared_path(&self) -> Arc<Path> {
+        self.sampled
+            .0
+            .get_or_init(|| Arc::new(self.sample()))
+            .clone()
+    }
+
+    /// The curve as a path: sampled every few centimetres. A copy of
+    /// [`Nurbs::shared_path`].
     pub fn to_path(&self) -> Path {
+        (*self.shared_path()).clone()
+    }
+
+    fn sample(&self) -> Path {
         let (lo, hi) = self.domain();
         let steps = ((self.polygon_length() / SAMPLE_STEP).ceil() as usize).clamp(8, 20_000);
         let pts: Vec<(f64, f64)> = (0..=steps)

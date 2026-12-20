@@ -515,7 +515,8 @@ fn robots_over_mqtt(
     broker.publish_factsheets(&world)?;
     // (the world's robots are in the order of the scenario's start nodes)
     let start_nodes = scenario.robots.iter().flat_map(|g| g.start_nodes.clone());
-    let start_nodes: Vec<_> = ids.iter().cloned().zip(start_nodes).collect();
+    let start_nodes: std::collections::HashMap<_, _> =
+        ids.iter().cloned().zip(start_nodes).collect();
     let mut step = |w: &mut World| {
         broker
             .step_robots(&mut route, count, &start_nodes, w)

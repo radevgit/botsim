@@ -417,7 +417,7 @@ fn build_segments(
         // The path: the trajectory of the edge for this robot's type, or the straight
         // line (S69). Also guards the division by the length when the pose is
         // computed in `step`.
-        let path = Arc::new(graph.edge_path(re.edge, robot_type));
+        let path = graph.shared_edge_path(re.edge, robot_type);
         let length = path.length();
         if !(e.length.is_finite() && e.length > 0.0 && length.is_finite() && length > 0.0) {
             return Err(DriveError::ZeroLengthEdge { edge: e.id.clone() });
@@ -524,7 +524,7 @@ pub struct Driver {
     /// The whole order, for the state report; `None` when built from a bare route.
     plan: Option<Plan>,
     /// The paths of the plan's unreleased edges, from the first, up to a lift ride.
-    horizon: Vec<Path>,
+    horizon: Vec<Arc<Path>>,
     /// Node where the released base ends (the decision point).
     base_end: NodeIdx,
     /// The order goes on beyond the base: wait at its end for an update.
@@ -548,7 +548,7 @@ pub struct Driver {
     /// Paused (see [`Driver::set_paused`]).
     paused: bool,
     /// The edges that are lift rides (they change the map).
-    rides: HashSet<EdgeIdx>,
+    rides: Arc<HashSet<EdgeIdx>>,
     /// What the robot is like (its type picks the edge properties in the layout).
     spec: RobotSpec,
     /// Drive through nodes where possible (S66).
@@ -582,7 +582,7 @@ impl Driver {
             &[],
             vec![Vec::new(); route.len()],
             ActionTimes::new(0.0), // no actions, so the times do not matter
-            HashSet::new(),
+            Arc::default(),
         )
     }
 
@@ -597,7 +597,7 @@ impl Driver {
         route: &OrderRoute,
         times: ActionTimes,
     ) -> Result<Driver, DriveError> {
-        Driver::from_order_route_with_rides(graph, spec, heading, route, times, HashSet::new())
+        Driver::from_order_route_with_rides(graph, spec, heading, route, times, Arc::default())
     }
 
     /// Like [`Driver::from_order_route`]; the edges in `rides` are lift rides:
@@ -609,7 +609,7 @@ impl Driver {
         heading: f64,
         route: &OrderRoute,
         times: ActionTimes,
-        rides: HashSet<EdgeIdx>,
+        rides: Arc<HashSet<EdgeIdx>>,
     ) -> Result<Driver, DriveError> {
         let mut d = Driver::build(
             graph,
@@ -644,7 +644,7 @@ impl Driver {
         start_actions: &[ActionSpec],
         arrive_actions: Vec<Vec<ActionSpec>>,
         mut times: ActionTimes,
-        rides: HashSet<EdgeIdx>,
+        rides: Arc<HashSet<EdgeIdx>>,
     ) -> Result<Driver, DriveError> {
         let before = Prev {
             heading: normalize_angle(heading),
@@ -779,7 +779,7 @@ impl Driver {
             .skip(self.segments.len())
             .map_while(|e| {
                 let ride = graph.edges.get(e.edge)?.map_transition;
-                (!ride).then(|| graph.edge_path(e.edge, robot_type))
+                (!ride).then(|| graph.shared_edge_path(e.edge, robot_type))
             })
             .collect();
     }
@@ -1077,7 +1077,7 @@ impl Driver {
                     break;
                 }
                 way.pieces.push(Piece {
-                    path: path.clone(),
+                    path: (**path).clone(),
                     corridor: Corridor {
                         left: corridor.left,
                         right: corridor.right,

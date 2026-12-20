@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use vdma_lif::{Layout, Lif};
 
@@ -545,12 +546,17 @@ impl Graph {
     /// The path a robot of this type follows on the edge: its trajectory sampled,
     /// or the straight line between the nodes (S69). Lift rides have none.
     pub fn edge_path(&self, edge: EdgeIdx, robot_type: TypeIdx) -> Path {
+        Arc::unwrap_or_clone(self.shared_edge_path(edge, robot_type))
+    }
+
+    /// [`Graph::edge_path`] without the copy: a curve is sampled once and shared.
+    pub fn shared_edge_path(&self, edge: EdgeIdx, robot_type: TypeIdx) -> Arc<Path> {
         let e = &self.edges[edge];
         match e.props_for(robot_type).and_then(|p| p.trajectory.as_ref()) {
-            Some(curve) => curve.to_path(),
+            Some(curve) => curve.shared_path(),
             None => {
                 let (a, b) = (&self.nodes[e.start], &self.nodes[e.end]);
-                Path::straight((a.x, a.y), (b.x, b.y))
+                Arc::new(Path::straight((a.x, a.y), (b.x, b.y)))
             }
         }
     }

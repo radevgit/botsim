@@ -150,7 +150,7 @@ impl ZoneRequester {
             };
             let (a, b) = (&graph.nodes[edge.start], &graph.nodes[edge.end]);
             let zones = if a.map == self.zones.map && b.map == self.zones.map {
-                let path = graph.edge_path(e.edge, robot_type);
+                let path = graph.shared_edge_path(e.edge, robot_type);
                 self.zones.release_zones_entered_path(path.points())
             } else {
                 Vec::new()

@@ -138,7 +138,7 @@ pub fn walls(
                 CorridorReference::KinematicCenter => (c.left + body_left, c.right + body_right),
             };
             let map = graph.nodes[graph.edges[e].start].map;
-            let path = graph.edge_path(e, robot_type);
+            let path = graph.shared_edge_path(e, robot_type);
             let mut deepest: Option<(f64, usize)> = None;
             let pieces = pieces(&path, piece);
             for (i, &(a, b)) in pieces.iter().enumerate() {

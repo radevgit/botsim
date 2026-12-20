@@ -1,6 +1,7 @@
 //! The fleet server's side: it listens to the robots' `state` and publishes what
 //! the server says to them. One connection for all.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver};
 
 use botsim_model::robot::RobotId;
@@ -44,11 +45,15 @@ impl Fleet {
         if let Some(id) = robots.iter().find(|id| !identity_fits_topic(id)) {
             return Err(Error::Identity(id.clone()));
         }
-        let topics: Vec<(String, RobotId)> = robots
+        let filters: Vec<String> = robots
             .iter()
-            .map(|id| (topic(interface, id, "state"), id.clone()))
+            .map(|id| topic(interface, id, "state"))
             .collect();
-        let filters: Vec<String> = topics.iter().map(|(t, _)| t.clone()).collect();
+        let topics: HashMap<String, RobotId> = filters
+            .iter()
+            .cloned()
+            .zip(robots.iter().cloned())
+            .collect();
         let options = session::options("fleet", host, port);
         let opening = Opening::new(options, &filters, 256).map_err(Error::Fleet)?;
         let (sender, events) = mpsc::channel();
@@ -113,12 +118,12 @@ impl Fleet {
 }
 
 /// The state message on `topic`.
-fn read(topics: &[(String, RobotId)], topic: &str, payload: &[u8]) -> FleetEvent {
+fn read(topics: &HashMap<String, RobotId>, topic: &str, payload: &[u8]) -> FleetEvent {
     let unreadable = |reason: String| FleetEvent::Unreadable {
         topic: topic.to_string(),
         reason,
     };
-    let Some((_, robot)) = topics.iter().find(|(t, _)| t == topic) else {
+    let Some(robot) = topics.get(topic) else {
         return unreadable("not a topic that was asked for".to_string());
     };
     let state: vda5050::state::State = match serde_json::from_slice(payload) {

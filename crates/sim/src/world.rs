@@ -315,13 +315,17 @@ pub struct World {
     /// Lifts: peripherals with their own command port.
     lifts: Vec<Lift>,
     /// The layout edges that are lift rides (between two stops of one lift).
-    rides: HashSet<EdgeIdx>,
+    rides: Arc<HashSet<EdgeIdx>>,
     /// Doors: peripherals with their own command port (S50).
     doors: Vec<Door>,
     /// The door that guards an edge → index into `doors`.
     door_of_edge: HashMap<EdgeIdx, usize>,
-    /// Passage width of the doors by edge (for robots added later).
-    door_widths: HashMap<EdgeIdx, f64>,
+    /// What the robots read of the doors, stored once and shared with them: the
+    /// passage width by edge, all edges with a door, and those of them whose door
+    /// is not fully open.
+    door_widths: Arc<HashMap<EdgeIdx, f64>>,
+    door_edges: Arc<HashSet<EdgeIdx>>,
+    closed_door_edges: Arc<HashSet<EdgeIdx>>,
     /// For each door and each lift, the sequence number of its next report.
     door_seqs: Vec<u32>,
     lift_seqs: Vec<u32>,
@@ -404,10 +408,12 @@ impl World {
             zones: Vec::new(),
             route_areas: Vec::new(),
             lifts: Vec::new(),
-            rides: HashSet::new(),
+            rides: Arc::default(),
             doors: Vec::new(),
             door_of_edge: HashMap::new(),
-            door_widths: HashMap::new(),
+            door_widths: Arc::default(),
+            door_edges: Arc::default(),
+            closed_door_edges: Arc::default(),
             door_seqs: Vec::new(),
             lift_seqs: Vec::new(),
             broad: AABB::new(),
@@ -576,7 +582,7 @@ impl World {
         robot.set_time(self.now_ms());
         robot.set_rides(self.rides.clone());
         robot.set_door_widths(self.door_widths.clone());
-        robot.set_door_edges(self.door_edges());
+        robot.set_door_edges(self.door_edges.clone());
         robot.set_pass_through(self.pass_through);
         if let Some(speed) = self.drive_round_speed {
             robot.set_drive_round_speed(speed);
@@ -1024,23 +1030,18 @@ impl World {
         let index = self.doors.len();
         for &e in &door.spec().edges {
             self.door_of_edge.insert(e, index);
+            Arc::make_mut(&mut self.door_edges).insert(e);
             if let Some(w) = door.spec().passage_width {
-                self.door_widths.insert(e, w);
+                Arc::make_mut(&mut self.door_widths).insert(e, w);
             }
         }
-        let door_edges = self.door_edges();
         for e in &mut self.robots {
             e.robot.set_door_widths(self.door_widths.clone());
-            e.robot.set_door_edges(door_edges.clone());
+            e.robot.set_door_edges(self.door_edges.clone());
         }
         self.doors.push(door);
         self.door_seqs.push(0);
         Ok(())
-    }
-
-    /// All edges that have a door.
-    fn door_edges(&self) -> HashSet<EdgeIdx> {
-        self.door_of_edge.keys().copied().collect()
     }
 
     /// Let the robots drive **through** nodes without stopping where they can
@@ -1093,8 +1094,12 @@ impl World {
             .filter(|d| !d.is_open())
             .flat_map(|d| d.spec().edges.iter().copied())
             .collect();
+        if closed != *self.closed_door_edges {
+            self.closed_door_edges = Arc::new(closed);
+        }
         for e in &mut self.robots {
-            e.robot.set_closed_door_edges(closed.clone());
+            e.robot
+                .set_closed_door_edges(self.closed_door_edges.clone());
         }
     }
 
@@ -1207,7 +1212,7 @@ impl World {
                 && a.floor != b.floor
                 && e.map_transition
             {
-                self.rides.insert(i);
+                Arc::make_mut(&mut self.rides).insert(i);
             }
         }
         for e in &mut self.robots {

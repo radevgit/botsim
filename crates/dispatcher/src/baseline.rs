@@ -66,6 +66,18 @@ struct Candidate {
     arrival: Option<EdgeIdx>,
 }
 
+/// By robot type and target node: the route length from every node to that node.
+type Distances = HashMap<(usize, NodeIdx), Vec<f64>>;
+
+/// [`distances_to`] for type `t` and `target`, searched when first asked for (the
+/// layout does not change).
+fn distances<'a>(cache: &'a mut Distances, site: &Site, t: usize, target: NodeIdx) -> &'a [f64] {
+    cache.entry((t, target)).or_insert_with(|| {
+        let kind = &site.types[t];
+        distances_to(site.graph, &kind.into, &kind.cost, target)
+    })
+}
+
 /// Jobs first come first served to the nearest robot; see the module text.
 #[derive(Debug, Default)]
 pub struct BaselineDispatcher {
@@ -133,6 +145,12 @@ pub struct BaselineDispatcher {
     /// Per robot type: the route length from every node to its nearest charger, one
     /// search made when first needed (the layout does not change).
     to_charger: Vec<Option<Vec<f64>>>,
+    /// The searches made so far for chargers and parking places.
+    distances: Distances,
+    /// The searches for the pickups and drops of the jobs that wait.
+    job_distances: Distances,
+    /// (type, pickup, drop) for which a route was found.
+    reachable: HashSet<(usize, NodeIdx, NodeIdx)>,
     /// Robots whose charge did not cover the job they could get, and since when: after
     /// `ENERGY_WAIT` such seconds such a robot may take the job anyway (the fallback).
     energy_since: BTreeMap<usize, Millis>,
@@ -263,7 +281,6 @@ impl BaselineDispatcher {
         };
         // charge trips tried per robot in this cycle
         let mut tries: HashMap<usize, usize> = HashMap::new();
-        let mut dist: HashMap<(usize, NodeIdx), Vec<f64>> = HashMap::new();
         let mut sent = 0;
         loop {
             let mut best: Option<(f64, usize, NodeIdx)> = None; // (length, index in free, charger)
@@ -291,9 +308,7 @@ impl BaselineDispatcher {
                     {
                         continue;
                     }
-                    let d = dist.entry((t, c)).or_insert_with(|| {
-                        distances_to(site.graph, &site.types[t].into, &site.types[t].cost, c)
-                    })[node];
+                    let d = distances(&mut self.distances, site, t, c)[node];
                     if d.is_finite() && best.is_none_or(|(b, _, _)| d < b) {
                         best = Some((d, k, c));
                     }
@@ -357,8 +372,7 @@ impl BaselineDispatcher {
     /// pickup to drop), from there to the nearest charger, the work of its jobs and the
     /// reserve. A type without a usable battery model keeps the old rules (`Open`); so
     /// does a job whose drop no charger reaches only when the trip alone is covered. See
-    /// [`Gate`]. `drop_dist` keeps the distances to the drops of this cycle.
-    #[allow(clippy::too_many_arguments)]
+    /// [`Gate`].
     fn energy_gate(
         &mut self,
         site: &Site,
@@ -366,7 +380,6 @@ impl BaselineDispatcher {
         i: usize,
         d: f64,
         trip: &Trip,
-        drop_dist: &mut BTreeMap<(usize, NodeIdx), Vec<f64>>,
         now: Millis,
     ) -> Gate {
         if !self.energy_on() {
@@ -389,9 +402,7 @@ impl BaselineDispatcher {
         }
         let kind = &site.types[t];
         let to_drop = match trip.jobs.as_slice() {
-            [job] => drop_dist
-                .entry((t, job.drop))
-                .or_insert_with(|| distances_to(site.graph, &kind.into, &kind.cost, job.drop))
+            [job] => distances(&mut self.job_distances, site, t, job.drop)
                 .get(job.pickup)
                 .copied()
                 .unwrap_or(f64::INFINITY),
@@ -641,7 +652,6 @@ impl BaselineDispatcher {
         let mut short: BTreeSet<usize> = BTreeSet::new();
         let mut fallback: BTreeSet<usize> = BTreeSet::new();
         let mut assigned: BTreeSet<usize> = BTreeSet::new();
-        let mut drop_dist: BTreeMap<(usize, NodeIdx), Vec<f64>> = BTreeMap::new();
         while let Some(job) = self.pending.pop_front() {
             // nobody to give it to (no search needed), or a job outside the layout
             if candidates.is_empty() || job.pickup >= nodes || job.drop >= nodes {
@@ -649,11 +659,11 @@ impl BaselineDispatcher {
                 continue;
             }
             // The nearest candidate that can do the job. One search backwards
-            // from the pickup gives the route length from every node (S52), so
-            // a job costs one search per robot type, not one per free robot. A
-            // type may drive only some of the edges (S55), so its lengths differ.
-            let mut dist: Vec<Option<Vec<f64>>> = vec![None; site.types.len()];
-            // the jobs a robot of each type would take with this one
+            // from the pickup gives the route length from every node (S52), kept
+            // while the job waits: one per pickup and robot type, not one per free
+            // robot. A type may drive only some of the edges (S55), so its lengths
+            // differ.
+            // The jobs a robot of each type would take with this one:
             let mut trips: Vec<Option<Trip>> = vec![None; site.types.len()];
             let mut order: Vec<(i64, usize, usize)> = Vec::new();
             // the robots that may take this job by the fallback of the energy rule (I1b)
@@ -671,7 +681,7 @@ impl BaselineDispatcher {
                 if self.unserviceable.contains(&(job.id, t)) {
                     continue;
                 }
-                if dist[t].is_none() {
+                if !self.reachable.contains(&(t, job.pickup, job.drop)) {
                     // (however the robot arrives at the pickup: the most it can do)
                     if route_through_waiting(
                         site.graph,
@@ -686,17 +696,10 @@ impl BaselineDispatcher {
                         self.unserviceable.insert((job.id, t));
                         continue;
                     }
-                    dist[t] = Some(distances_to(
-                        site.graph,
-                        &site.types[t].into,
-                        &site.types[t].cost,
-                        job.pickup,
-                    ));
+                    self.reachable.insert((t, job.pickup, job.drop));
                 }
-                let Some(dist_t) = dist[t].as_ref() else {
-                    continue; // (computed just above)
-                };
-                let d = dist_t[c.from] + c.ahead;
+                let to_pickup = distances(&mut self.job_distances, site, t, job.pickup);
+                let d = to_pickup[c.from] + c.ahead;
                 if d.is_finite() {
                     let trip = trips[t].get_or_insert_with(|| {
                         let rules = TripRules {
@@ -707,8 +710,7 @@ impl BaselineDispatcher {
                         };
                         plan_trip(site, t, job, &self.pending, &rules)
                     });
-                    match self.energy_gate(site, &robots[i], i, d, trip, &mut drop_dist, cycle.now)
-                    {
+                    match self.energy_gate(site, &robots[i], i, d, trip, cycle.now) {
                         Gate::Open => {}
                         Gate::Short => {
                             short.insert(i);
@@ -795,6 +797,16 @@ impl BaselineDispatcher {
             }
         }
         self.pending = waiting;
+        // the searches for pickups and drops are kept while a job waits there
+        if !self.job_distances.is_empty() {
+            let wanted: HashSet<NodeIdx> = self
+                .pending
+                .iter()
+                .flat_map(|j| [j.pickup, j.drop])
+                .collect();
+            self.job_distances
+                .retain(|(_, node), _| wanted.contains(node));
+        }
         self.energy_step(
             site, robots, candidates, &short, &fallback, &assigned, cycle, control,
         );
@@ -947,7 +959,6 @@ impl BaselineDispatcher {
             return waiting.into_iter().map(|(i, _)| i).collect();
         }
         let occupied: HashSet<NodeIdx> = robots.iter().filter_map(|r| r.node).collect();
-        let mut dist: HashMap<(usize, NodeIdx), Vec<f64>> = HashMap::new();
         // (robot, place) pairs for which no route was found
         let mut no_route: Vec<(usize, NodeIdx)> = Vec::new();
         loop {
@@ -970,9 +981,7 @@ impl BaselineDispatcher {
                     {
                         continue;
                     }
-                    let d = dist.entry((t, p)).or_insert_with(|| {
-                        distances_to(site.graph, &site.types[t].into, &site.types[t].cost, p)
-                    })[node];
+                    let d = distances(&mut self.distances, site, t, p)[node];
                     if d.is_finite() && best.is_none_or(|(b, _, _)| (since, d) < b) {
                         best = Some(((since, d), k, p));
                     }
@@ -1031,6 +1040,9 @@ impl BaselineDispatcher {
 impl Dispatcher for BaselineDispatcher {
     fn start(&mut self, graph: &Graph, robots: usize) {
         self.robots = vec![Memory::default(); robots];
+        self.distances.clear();
+        self.job_distances.clear();
+        self.reachable.clear();
         self.charger_nodes = station_nodes(graph, "charger");
         self.parking_nodes = station_nodes(graph, "parking");
         self.shelf_nodes = station_nodes(graph, "shelf").into_iter().collect();
@@ -1257,6 +1269,9 @@ impl Dispatcher for BaselineDispatcher {
             energy: _,
             energy_reserve: _,
             to_charger: _,
+            distances: _,
+            job_distances: _,
+            reachable: _,
             energy_since,
             energy_charge_trips,
             energy_fallback_jobs,
