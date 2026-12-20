@@ -1,4 +1,4 @@
-use botsim_analysis::{StatusTime, WaitPlaces, run};
+use botsim_analysis::{JobsDone, StatusTime, WaitPlaces, run};
 use botsim_record::{
     FORMAT_VERSION, LayoutLine, NodeRecord, RobotRecord, RouteRecord, ShapeRecord, SnapshotLine,
     StatusRecord, Writer,
@@ -85,4 +85,29 @@ fn time_in_status_and_waiting_per_node() {
     let cut = analyse(&bytes);
     assert!(cut.cut);
     assert_eq!(cut.tables[0].rows[0][10], "0.0");
+}
+
+#[test]
+fn jobs_done_per_slice() {
+    let mut writer = Writer::new(Vec::new(), &layout()).unwrap();
+    for (tick, order, job) in [
+        (0, "job-1", true),
+        (1, "job-1-r", true),
+        (2, "park-1", false),
+        (3, "job-2", true),
+        (4, "", false),
+    ] {
+        let mut line = snapshot(tick, StatusRecord::Driving);
+        line.robots[0].order = order.into();
+        line.robots[0].job = job;
+        writer.snapshot(line).unwrap();
+    }
+    let bytes = writer.into_inner().unwrap();
+    // snapshots at 0, 0.5, 1, 1.5 and 2 s: jobs done at 1 s and at 2 s
+    let mut jobs = JobsDone::new(1.0);
+    let analysis = run(bytes.as_slice(), &mut [&mut jobs]).unwrap();
+    assert_eq!(
+        analysis.tables[0].to_string(),
+        "from_seconds,done,total\n0,1,1\n1,1,2\n"
+    );
 }

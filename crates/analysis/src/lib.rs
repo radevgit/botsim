@@ -2,6 +2,7 @@
 //! at a time, and every [`Report`] sees each snapshot; at the end each one gives a
 //! [`Table`].
 
+mod jobs;
 mod status_time;
 mod table;
 mod wait_places;
@@ -10,6 +11,7 @@ use std::io::BufRead;
 
 use botsim_record::{LayoutLine, ReadError, Reader, SnapshotLine};
 
+pub use jobs::{JobsDone, jobs_done_by_snapshot, jobs_in_progress};
 pub use status_time::StatusTime;
 pub use table::Table;
 pub use wait_places::WaitPlaces;

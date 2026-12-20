@@ -35,22 +35,24 @@ pub fn check_type(lif: &Lif, t: &TypeRef) -> Vec<Finding> {
             }
             out
         }
-        Err(f) => vec![f],
+        Err(f) => vec![*f],
     }
 }
 
 /// The analysis of one type ([`botsim_layout::reach::analyze`]), with its error as a
 /// finding: the layout cannot be turned into a graph.
-pub fn analyze(lif: &Lif, t: &TypeRef) -> Result<Analysis, Finding> {
+pub fn analyze(lif: &Lif, t: &TypeRef) -> Result<Analysis, Box<Finding>> {
     reach::analyze(lif, t).map_err(|e| {
-        Finding::new(
-            Level::Error,
-            CHECK,
-            format!(
-                "the layout cannot be turned into a graph, so reachability is not checked: {e}"
-            ),
+        Box::new(
+            Finding::new(
+                Level::Error,
+                CHECK,
+                format!(
+                    "the layout cannot be turned into a graph, so reachability is not checked: {e}"
+                ),
+            )
+            .robot(&t.name),
         )
-        .robot(&t.name)
     })
 }
 

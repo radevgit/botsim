@@ -270,7 +270,7 @@ fn run_checks(
                 }
                 types.push(t);
             }
-            Err(finding) => out.push(finding),
+            Err(finding) => out.push(*finding),
         }
     }
     out.extend(spacing::check(lif, &types));
@@ -330,17 +330,19 @@ pub fn conflict_map_json(scenario_path: &Path) -> Result<String, LoadError> {
 
 /// The robot type of a fleet entry as the checks need it (`TypeRef::from_factsheet`
 /// of `botsim-space`); the error is a finding (the factsheet cannot be used).
-pub(crate) fn type_ref(f: &FleetType) -> Result<reach::TypeRef, Finding> {
+pub(crate) fn type_ref(f: &FleetType) -> Result<reach::TypeRef, Box<Finding>> {
     reach::TypeRef::from_factsheet(&f.factsheet).map_err(|e| {
-        Finding::new(
-            Level::Error,
-            "factsheet",
-            format!(
-                "{}: robot type cannot be used by the checks: {e}",
-                f.factsheet_path.display()
-            ),
+        Box::new(
+            Finding::new(
+                Level::Error,
+                "factsheet",
+                format!(
+                    "{}: robot type cannot be used by the checks: {e}",
+                    f.factsheet_path.display()
+                ),
+            )
+            .robot(&f.type_name()),
         )
-        .robot(&f.type_name())
     })
 }
 

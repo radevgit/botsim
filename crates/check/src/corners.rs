@@ -108,7 +108,7 @@ fn corner(p0: (f64, f64), d0: f64, p1: (f64, f64), d1: f64) -> Option<(f64, f64)
     let w = (p1.0 - p0.0, p1.1 - p0.1);
     let t = (w.0 * v.1 - w.1 * v.0) / denom; // along u from p0
     let s = (u.0 * w.1 - u.1 * w.0) / denom; // back along v from p1
-    (t > 0.0 && s > 0.0).then(|| (p0.0 + t * u.0, p0.1 + t * u.1))
+    (t > 0.0 && s > 0.0).then_some((p0.0 + t * u.0, p0.1 + t * u.1))
 }
 
 /// One finding per layout and kind: the nodes whose body overlaps the arc (warning)

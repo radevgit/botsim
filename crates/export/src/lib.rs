@@ -11,6 +11,7 @@ mod render;
 mod sample;
 mod view;
 
+pub use botsim_analysis::{jobs_done_by_snapshot, jobs_in_progress};
 pub use clock::{
     CLOCK_PLATE_ALPHA, CLOCK_TEXT, CLOCK_UNLIT, Clock, ClockShape, Digital, NoFont,
     digital_in_image, digital_text, segments,
@@ -18,7 +19,7 @@ pub use clock::{
 pub use export::{
     ExportError, ExportOptions, ExportSummary, export_frames, frame_count, frame_path,
 };
-pub use fleet::{Figures, jobs_done_by_snapshot, jobs_in_progress, median_charge, recorded_index};
+pub use fleet::{Figures, median_charge, recorded_index};
 pub use render::{Renderer, Roads};
 pub use sample::{sample, sample_on_roads};
 pub use view::{View, ViewError};

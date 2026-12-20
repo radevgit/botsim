@@ -103,7 +103,10 @@ fn a_finished_drop_lets_it_drive_fast_again() {
     // slower than without a loaded speed, faster than carrying the load to the end
     let (_, _, t_free) = run(None, &order(&["pick"], &["drop"], &[]));
     let (_, _, t_all) = run(Some(LOADED), &order(&["pick"], &[], &[]));
-    assert!(t_free + 5.0 < t && t < t_all - 1.0, "{t_free} < {t} < {t_all}");
+    assert!(
+        t_free + 5.0 < t && t < t_all - 1.0,
+        "{t_free} < {t} < {t_all}"
+    );
 }
 
 #[test]

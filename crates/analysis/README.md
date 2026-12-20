@@ -13,6 +13,11 @@ The example prints each report as CSV:
 |---|---|---|
 | `StatusTime` | robot | seconds in each status |
 | `WaitPlaces` | node | seconds robots waited there, and how many robots |
+| `JobsDone` | time slice (300 s; `JobsDone::new` takes another) | jobs done in it, and up to its end |
+
+`jobs_done_by_snapshot` and `jobs_in_progress` give the job figures that the viewer
+and the exported frames show. A job counts when the robot gets its next order, so
+a job that a robot finishes and then stays without an order is not counted.
 
 ## Your own report
 

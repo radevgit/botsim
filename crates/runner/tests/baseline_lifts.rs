@@ -323,10 +323,7 @@ fn opposite_jobs(waiting: bool, drops: [&str; 2]) -> (usize, usize, usize) {
     let g = two_way();
     let mut w = two_way_world(waiting);
     let mut c = connect::controller(&w);
-    let mut jobs = Some(vec![
-        job(&g, 1, "G0", drops[0]),
-        job(&g, 2, "U0", drops[1]),
-    ]);
+    let mut jobs = Some(vec![job(&g, 1, "G0", drops[0]), job(&g, 2, "U0", drops[1])]);
     for _ in 0..20000 {
         connect::step(&mut c, &mut w, jobs.take().unwrap_or_default());
         w.step();
