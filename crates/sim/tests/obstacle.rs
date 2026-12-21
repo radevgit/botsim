@@ -98,6 +98,39 @@ fn a_robot_stops_before_an_obstacle_and_goes_on_when_it_is_removed() {
     assert_eq!(w.safety_stops(), 0);
 }
 
+/// A robot on A that starts at `heading` and has to turn towards B, with a chair of
+/// 0.5 m at (`x`, `y`): how it stands after 20 s.
+fn turned_beside_a_chair(heading: f64, x: f64, y: f64) -> (f64, f64, usize) {
+    let lif: Lif = serde_json::from_str(include_str!("data/three_nodes.lif.json")).unwrap();
+    let g = Graph::from_lif(&lif).unwrap();
+    let a = g.node_idx("A").unwrap();
+    let mut w = World::new(g, DT, 0).unwrap();
+    w.add_robot(id(), spec(), ActionTimes::new(1.0), a, heading)
+        .unwrap();
+    w.set_safety_stop(true);
+    let mut c = chair(&w, x, 0.0, None);
+    c.y = y;
+    w.add_obstacle(c).unwrap();
+    go(&mut w);
+    run(&mut w, 20.0);
+    let p = w.pose(&id()).unwrap();
+    (p.x, p.heading, w.obstacle_report().unwrap().contacts)
+}
+
+/// The robot is 1.2 m long and 0.8 m wide, so its corners go round at 0.72 m.
+#[test]
+fn a_thing_beside_a_turn_holds_the_robot_only_if_the_body_comes_to_it() {
+    let small = 5.0_f64.to_radians();
+    // beside the robot, its near side 0.6 m from the centre
+    let (x, _, contacts) = turned_beside_a_chair(small, 0.0, -0.85);
+    assert!((x - 10.0).abs() < 0.01, "arrived, x = {x}");
+    assert_eq!(contacts, 0);
+    // a turn from a right angle would take the robot's back over it: it stops part way
+    let (x, heading, contacts) = turned_beside_a_chair(90.0_f64.to_radians(), -0.85, 0.0);
+    assert_eq!((x, contacts), (0.0, 0));
+    assert!(heading > small && heading < 1.5, "heading {heading}");
+}
+
 #[test]
 fn an_obstacle_does_not_appear_where_a_robot_stands() {
     let mut w = world(true);

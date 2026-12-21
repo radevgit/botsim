@@ -470,8 +470,8 @@ each lift and door by its number.
   **travel** (the direction of the edge, not the heading: a robot driving
   backwards looks backwards). If the body of **another robot** is in the field,
   the robot **brakes with its maximum deceleration and stands still** until the
-  field is clear; then it goes on with its order. A robot that is turning or
-  standing at a node has no field.
+  field is clear; then it goes on with its order. A robot standing at a node has
+  no field, and a robot that is turning does not look for other robots.
 - **Field:** a rectangle that starts at the front of the robot's body and is as
   wide as the body plus **0.1 m** on each side. Its length is the braking
   distance at the present speed (`v² / (2 d)`) plus the distance covered in one
@@ -504,13 +504,16 @@ each lift and door by its number.
 - `[[obstacle]]` in the scenario: a circle on a floor (a chair, a standing
   person) that appears at `from` and is removed at `until`.
 - With `safety_stop` on, a robot whose field meets one brakes and stands until it
-  is removed. While the robot turns on the spot, the circle its body sweeps
-  (plus 0.1 m) is looked at instead of the field.
+  is removed. While the robot turns on the spot, it looks close around its body
+  instead: 0.1 m on every side, plus how far its outermost corner goes in one time
+  step. This field turns with the body, so a robot stops part way through a turn
+  if it comes to a thing, and a thing beside a small turn does not hold it. (MiR250:
+  80 mm when it pivots; Omron OL: 0.23 m.)
 - Where the edge's corridor has room, the robot stands for 3 s, then asks the
   controller and drives round it (above). Otherwise the controller does not know
   of it: it keeps the robot's reservations.
-- An obstacle that is due appears only when no robot's body, field or turning
-  circle meets its spot.
+- An obstacle that is due appears only when no robot's body or field (also the one
+  around a turning robot) meets its spot.
 - The summary counts the `stops` for obstacles, the `stopped_seconds` and the
   `contacts` (a robot's body ran into one). These stops are not in
   `safety_stops`.
@@ -529,18 +532,20 @@ each lift and door by its number.
   the other side (every 10 m of route on average, over 3 m of it; both
   assumed). These are drawn from the seed and the walk's `id` too.
 - People give way to robots. A person does not step into a robot's body, nor
-  into the field of a moving robot (the circle it sweeps while it turns): they
+  into the field of a moving robot (the one around its body while it turns): they
   wait, without looking ahead at where the field will be. One who is in it
   already goes on only if that takes them away from the robot.
 - A standing robot is only its body: the person steps around it, inside
   `width` if there is room there and farther out (up to 10 m) if there is not,
-  stepping back first where they are too close. So a standing robot never keeps
-  a person where they are for good.
+  stepping back first where they are too close. One who has got no farther for
+  3 s (assumed) looks for any free way round, to 1.5 m past where they had got,
+  and takes it. So a standing robot never keeps a person where they are for
+  good.
 - A person never steps back for a moving robot: on the way back to their line
   they walk on beside it, or wait.
 - A person appears at the start of their line, beside a robot that stands
   there, once no moving robot's field is there.
-- With `safety_stop` on, a robot's protective field (or turning circle) stops
+- With `safety_stop` on, a robot's protective field (also the one while it turns) stops
   for a person, and it goes round one who stays on its line as it goes round any
   thing (above): it cannot tell them apart.
 - The summary counts, under `people`: the robots' `stops` for people and the

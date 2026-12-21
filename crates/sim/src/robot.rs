@@ -706,27 +706,19 @@ impl Robot {
         ))
     }
 
-    /// While the robot turns on the spot: the circle its body sweeps (the farthest
-    /// point of the body from the kinematic center, plus the field's side margin).
-    pub fn turning_circle(&self) -> Option<togo::prelude::Circle> {
-        use botsim_model::spec::Shape;
-        if !self.driver.is_turning() {
-            return None;
-        }
-        let p = self.driver.pose();
-        let reach = match self.spec.shape {
-            Shape::Rect {
-                cx,
-                cy,
-                half_length,
-                half_width,
-            } => (cx.abs() + half_length).hypot(cy.abs() + half_width),
-            Shape::Circle { cx, cy, radius } => cx.hypot(cy) + radius,
-        };
-        Some(togo::prelude::Circle::new(
-            togo::prelude::point(p.x, p.y),
-            reach + botsim_model::safety::LATERAL_MARGIN,
-        ))
+    /// The field around the robot's body (see
+    /// [`botsim_model::safety::turning_field`]), if it is turning on the spot; `dt`
+    /// is the length of a time step.
+    pub fn turning_field(&self, dt: f64) -> Option<botsim_model::collision::Body> {
+        self.driver.is_turning().then(|| {
+            let p = self.driver.pose();
+            botsim_model::safety::turning_field(
+                &self.spec.shape,
+                (p.x, p.y, p.heading),
+                self.spec.limits.max_angular_speed,
+                dt,
+            )
+        })
     }
 
     pub fn spec(&self) -> &RobotSpec {

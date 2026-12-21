@@ -696,7 +696,7 @@ impl World {
     fn drives_or_turns(&self, i: usize) -> bool {
         let robot = &self.robots[i].robot;
         robot.speed().abs() > 1e-9
-            || (robot.turning_circle().is_some()
+            || (robot.turning_field(self.dt).is_some()
                 && !robot.is_obstructed()
                 && !robot.is_held()
                 && !robot.is_paused())
@@ -757,14 +757,14 @@ impl World {
         self.reach(i).is_some_and(|r| self.crowd.any_in(*map, &r))
     }
 
-    /// Where robot `i` looks: its protective field while it drives, the circle its
-    /// body sweeps while it turns.
+    /// Where robot `i` looks: its protective field while it drives, the one around
+    /// its body while it turns.
     fn reach(&self, i: usize) -> Option<Body> {
         let robot = &self.robots[i].robot;
         if let Some(field) = robot.protective_field(self.dt) {
             return Some(Body::Rect(field));
         }
-        robot.turning_circle().map(Body::Circle)
+        robot.turning_field(self.dt)
     }
 
     /// Let obstacles appear and go, and count the robots that run into them.

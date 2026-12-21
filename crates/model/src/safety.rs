@@ -10,12 +10,15 @@
 //! fixed margin); it is as wide as the body plus [`LATERAL_MARGIN`] on each side.
 //! The numbers of the margins are our choice, not from a standard.
 //!
-//! Robots and the obstacles of a scenario are seen (there are no walls yet). A
-//! robot that is turning or standing at a node has no field; while it turns, the
-//! simulator looks for obstacles in the circle its body sweeps.
+//! A robot that turns on the spot has another field: its body with a margin all
+//! around, which turns with it ([`turning_field`]). Real robots do the same: a
+//! MiR250 looks 80 mm around itself when it pivots, an Omron OL 0.23 m. The
+//! simulator looks there for the obstacles and people of a scenario, not for
+//! robots. A robot standing at a node has no field, and there are no walls yet.
 
 use togo::prelude::{OrientedRect, point};
 
+use crate::collision::{Body, place};
 use crate::spec::Shape;
 
 /// Extra length of the field beyond the braking distance (m).
@@ -35,6 +38,36 @@ pub fn protective_field(
     dt: f64,
 ) -> OrientedRect {
     field_ahead(shape, (x, y, heading), dir, field_length(speed, decel, dt))
+}
+
+/// The field of a robot with `shape` at (`x`, `y`) with `heading` that turns on
+/// the spot at `rate` (rad/s): its body, wider on every side by
+/// [`LATERAL_MARGIN`] and by how far its outermost point goes in a time step of
+/// `dt` seconds. (The robot stops turning at once: there is no braking distance.)
+pub fn turning_field(shape: &Shape, (x, y, heading): (f64, f64, f64), rate: f64, dt: f64) -> Body {
+    let margin = |outermost: f64| LATERAL_MARGIN + outermost * rate.abs() * dt;
+    let wider = match *shape {
+        Shape::Rect {
+            cx,
+            cy,
+            half_length,
+            half_width,
+        } => {
+            let m = margin((cx.abs() + half_length).hypot(cy.abs() + half_width));
+            Shape::Rect {
+                cx,
+                cy,
+                half_length: half_length + m,
+                half_width: half_width + m,
+            }
+        }
+        Shape::Circle { cx, cy, radius } => Shape::Circle {
+            cx,
+            cy,
+            radius: radius + margin(cx.hypot(cy) + radius),
+        },
+    };
+    place(&wider, x, y, heading)
 }
 
 /// How far (m) the protective field reaches ahead of the body at `speed`.
