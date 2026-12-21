@@ -19,6 +19,9 @@
 //! zone_sets = ["zones.json"]     # optional VDA 5050 zone sets, at most one for each map;
 //!                                # robots react to RELEASE zones only
 //! # charger_power_w = 500.0      # optional: the stations of type `charger` charge
+//! # geometry = "geometry.json"   # optional `botsim-record` geometry file: the people
+//! #                              # of the walks do not step through its walls,
+//! #                              # racks and shelves; robots do not see it
 //!
 //! [sim]
 //! time_step = 0.05               # seconds; there is deliberately no default
@@ -163,11 +166,28 @@
 //! stand = 60.0                   # optional: seconds at the last point (default 0)
 //! diameter = 0.5                 # optional: m (default 0.5)
 //! width = 2.5                    # optional: m they keep inside (default 2.5)
+//! seats = [[31.2, 43.2]]         # optional: chairs at the end of the line
+//! standing_places = [[32.0, 42.0]]   # optional: where to stand with no chair free
 //! ```
 //!
 //! People come at random times (from the seed), walk the line, each a little to its
-//! left or right and now and then crossing it, stand at its end and are gone. They
-//! give way to robots and step around a standing one, and with `safety_stop` a
+//! left or right and now and then crossing it, stand at its end and are gone. With
+//! `seats` or `standing_places` they visit instead: from the end of the line each
+//! takes the nearest free chair (or standing place), stays `stand` seconds, walks
+//! the line back and is gone at its start.
+//!
+//! A walk can go on to another floor by lift: `points` end at the lift, and
+//! `ride` says where they come out and walk on. Chairs and standing places are
+//! then on that floor, and a visit comes back down the same way. The ride takes
+//! `seconds`; a lift holds any number and nobody queues for it.
+//!
+//! ```toml
+//! [[walk]]
+//! # ... as above, `points` from the entrance to the lift on `map`
+//! ride = { map = "L2", points = [[3.6, 11.7], [6.0, 14.0]], seconds = 16.0 }
+//! ```
+//!
+//! People give way to robots and step around a standing one, and with `safety_stop` a
 //! robot's protective field stops for them and a robot goes round one who stays on
 //! its line, as round any thing (`botsim_crowd`).
 //!
@@ -335,6 +355,11 @@ pub struct SiteSpec {
     /// the interaction node of such a station charges after `startCharging`.
     #[serde(default)]
     pub charger_power_w: Option<f64>,
+    /// A `botsim-record` geometry file: the people of the walks do not step
+    /// through its walls, racks and shelves. Robots do not see it; they keep to
+    /// the layout. Without it there are no walls.
+    #[serde(default)]
+    pub geometry: Option<PathBuf>,
 }
 
 /// The `[sim]` section: the simulated world.
@@ -793,6 +818,29 @@ pub struct WalkConfig {
     /// The width people keep inside, around the line, metres.
     #[serde(default = "walk_width")]
     pub width: f64,
+    /// Chairs, `[[x, y], ...]`, for those who get to the end of the line: they
+    /// sit for `stand` seconds, walk the line back and are gone at its start.
+    #[serde(default)]
+    pub seats: Vec<(f64, f64)>,
+    /// Where they stand instead when no chair is free.
+    #[serde(default)]
+    pub standing_places: Vec<(f64, f64)>,
+    /// The lift the walk goes on by, and the rest of it; see [`RideConfig`].
+    #[serde(default)]
+    pub ride: Option<RideConfig>,
+}
+
+/// The `ride` of a `[[walk]]`: the walk's `points` end at a lift, and this goes
+/// on from it on another floor.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RideConfig {
+    /// The map id (floor) the lift takes them to.
+    pub map: String,
+    /// `[[x, y], ...]` in metres, from the lift to where they go.
+    pub points: Vec<(f64, f64)>,
+    /// Seconds in the lift, either way.
+    pub seconds: f64,
 }
 
 /// The width of a walk without `width` (assumed). It leaves a person room, inside

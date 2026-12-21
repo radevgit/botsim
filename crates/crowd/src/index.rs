@@ -60,6 +60,39 @@ impl Grid {
         }
     }
 
+    /// `thing`, put in at `from`, is at `to` now.
+    pub(crate) fn moved(&mut self, thing: u32, from: Area, to: Area) {
+        let (a, b) = (cells(from), cells(to));
+        if a == b {
+            return;
+        }
+        let take = |list: &mut Vec<u32>| {
+            if let Some(i) = list.iter().position(|&t| t == thing) {
+                list.swap_remove(i);
+            }
+        };
+        if count(a) > MOST_CELLS {
+            take(&mut self.large);
+        } else {
+            for x in a.0..=a.2 {
+                for y in a.1..=a.3 {
+                    if let Some(things) = self.cells.get_mut(&(x, y)) {
+                        take(things);
+                    }
+                }
+            }
+        }
+        if count(b) > MOST_CELLS {
+            self.large.push(thing);
+            return;
+        }
+        for x in b.0..=b.2 {
+            for y in b.1..=b.3 {
+                self.cells.entry((x, y)).or_default().push(thing);
+            }
+        }
+    }
+
     /// Is `is` true for a thing that may be in `area`? A thing may be asked about
     /// more than once, and one that is near but not in the area too.
     pub(crate) fn any(&self, area: Area, mut is: impl FnMut(u32) -> bool) -> bool {

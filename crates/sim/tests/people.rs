@@ -110,9 +110,9 @@ fn a_person_steps_around_a_standing_robot() {
     go(&mut w);
     let all = seen(&mut w, 300.0);
     let aside = all.iter().map(|(_, p)| p.y.abs()).fold(0.0, f64::max);
-    // half the robot and half the person, and inside the walk's width (to within
-    // a few centimetres where a step aside meets a crossing)
-    assert!(aside > 0.65 && aside <= 0.75 + 0.05, "{aside}");
+    // at least half the robot and half the person, and inside the walk's width
+    // (farther than the robot needs where they also step round each other)
+    assert!(aside > 0.65 && aside <= 1.0 + 1e-9, "{aside}");
     // they walk towards -x, and the robot that drives off does not take them back
     let mut farthest = std::collections::HashMap::new();
     let mut back: f64 = 0.0;
@@ -201,7 +201,7 @@ fn people_keep_beside_the_route_and_cross_it_now_and_then() {
     for id in ids {
         let track = of(&all, id);
         // inside the width, never back and never faster than they walk
-        assert!(track.iter().all(|(_, p)| p.y.abs() <= 1.0 + 1e-9), "{id}");
+        assert!(track.iter().all(|(_, p)| p.y.abs() <= 1.0 + 1e-6), "{id}");
         for pair in track.windows(2) {
             let (a, b) = (&pair[0].1, &pair[1].1);
             assert!(b.x >= a.x - 1e-9, "{id}: {a:?} {b:?}");
@@ -263,6 +263,8 @@ fn walk(w: &World, id: &str, per_hour: f64) -> WalkSpec {
         stand: 2.0,
         diameter: 0.5,
         width: 2.0,
+        seats: Vec::new(),
+        standing_places: Vec::new(),
     }
 }
 

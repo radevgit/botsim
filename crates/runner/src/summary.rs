@@ -130,8 +130,21 @@ pub struct PeopleSummary {
     pub contacts_by_person: usize,
     /// Seconds people waited for robots, all people added up.
     pub waited_seconds: f64,
-    /// The longest one person waited without a break, seconds.
+    /// The most seconds of one person's wait without a break that were for
+    /// robots.
     pub longest_wait_seconds: f64,
+    /// Seconds people waited for other people, all people added up.
+    pub waited_for_people_seconds: f64,
+    /// As `longest_wait_seconds`, for other people.
+    pub longest_wait_for_people_seconds: f64,
+    /// Times a person held by people walked through them.
+    pub squeezes: usize,
+    /// People on a visit who got to a chair.
+    pub sat: usize,
+    /// Those who got to a standing place, with no chair free.
+    pub stood: usize,
+    /// Those who turned back with no place free.
+    pub turned_back: usize,
 }
 
 /// The batteries of the run (charging brief).
@@ -925,6 +938,12 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             contacts_by_person: p.contacts_by_person,
             waited_seconds: round_micro(p.waited_seconds),
             longest_wait_seconds: round_micro(p.longest_wait_seconds),
+            waited_for_people_seconds: round_micro(p.waited_for_people_seconds),
+            longest_wait_for_people_seconds: round_micro(p.longest_wait_for_people_seconds),
+            squeezes: p.squeezes,
+            sat: p.sat,
+            stood: p.stood,
+            turned_back: p.turned_back,
         }),
         battery: world.battery_report().map(|b| BatterySummary {
             robots: b.robots,

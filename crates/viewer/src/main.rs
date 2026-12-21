@@ -19,7 +19,8 @@ use botsim_export::{
     sample_on_roads,
 };
 use botsim_record::{
-    LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, read_recording_partial,
+    LayoutLine, Recording, SnapshotLine, StatusRecord, WaitReasonRecord, people_at,
+    read_recording_partial,
 };
 use botsim_viewer::{
     ALL_STATUSES, Group, Playback, SPEEDS, StatusPoint, Usage, band_heights, busiest_edges,
@@ -953,6 +954,13 @@ impl eframe::App for ViewerApp {
                             ui.strong("all robots");
                             ui.strong(format!("{}", snapshot.robots.len()));
                             ui.end_row();
+                            // (on the floors: one in a lift is on none, and is not recorded)
+                            if !self.recording.people.is_empty() {
+                                let people = people_at(&self.recording.people, snapshot.time);
+                                ui.strong("all people");
+                                ui.strong(format!("{}", people.len()));
+                                ui.end_row();
+                            }
                         });
                 });
                 // the rest scrolls in the room above the table (a long route or a long list

@@ -9,6 +9,7 @@ use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
 use botsim_sim::actions::ActionTimes;
 use botsim_sim::drive::{Driver, Phase, RouteEdge};
+use botsim_sim::obstacle::ObstacleSpec;
 use botsim_sim::robot::Reception;
 use botsim_sim::world::World;
 use vda5050::factsheet::Factsheet;
@@ -404,4 +405,33 @@ fn a_run_on_a_curve_is_repeatable() {
             .collect::<Vec<_>>()
     };
     assert_eq!(run(), run());
+}
+
+/// A chair of 0.5 m on the inner side of the arc, 5 cm into the strip the robot's
+/// side passes over. The straight field looks past it until it is too close; the
+/// field bends with the curve, and the robot stops short of it.
+#[test]
+fn a_robot_stops_for_a_thing_its_side_would_meet_on_a_curve() {
+    let mut w = world(arc_graph(), "X1", "DIFFERENTIAL", false);
+    w.set_safety_stop(true);
+    // 4.4 m from the arc's center (0, 5), 60° along the arc
+    let (sin, cos) = (PI / 3.0).sin_cos();
+    w.add_obstacle(ObstacleSpec {
+        id: "chair".into(),
+        map: w.graph().maps[0].clone(),
+        x: 4.4 * sin,
+        y: 5.0 - 4.4 * cos,
+        diameter: 0.5,
+        from: 0.0,
+        until: None,
+    })
+    .unwrap();
+    assert_eq!(w.send_order(&order(&["A-B"], "")), Ok(Reception::Accepted));
+    for _ in 0..3000 {
+        w.step();
+    }
+    let report = w.obstacle_report().unwrap();
+    assert_eq!((report.stops, report.contacts), (1, 0), "{report:?}");
+    let p = w.pose(&id()).unwrap();
+    assert!(p.heading < PI / 3.0, "stopped before it: {p:?}");
 }

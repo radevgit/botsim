@@ -58,6 +58,7 @@ policy = "traffic"
 | `lif` | required | the LIF layout file |
 | `zone_sets` | none | a list of VDA 5050 zone set files (each the `zoneSet` object or a whole message), at most one for each map |
 | `charger_power_w` | none | makes stations of type `charger` chargers |
+| `geometry` | none | a `botsim-record` geometry file: people of the walks do not step through its walls, racks and shelves; robots do not see it |
 
 ### `[sim]`: the simulated world
 

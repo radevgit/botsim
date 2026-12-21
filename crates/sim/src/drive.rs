@@ -23,6 +23,7 @@ use botsim_model::graph::Corridor;
 use botsim_model::graph::{EdgeIdx, Graph, MapIdx, NodeIdx, Rotation, THREE_WHEEL_TOLERANCE};
 use botsim_model::orientation::{OrientationError, OrientationType, edge_heading};
 use botsim_model::path::Path;
+use botsim_model::safety::Place;
 use botsim_model::spec::{Kinematics, Limits, RobotSpec};
 use botsim_model::swerve::Piece;
 
@@ -344,6 +345,18 @@ impl Segment {
             Some(offset) => Some(normalize_angle(self.end_dir + offset)),
             None => self.heading,
         }
+    }
+
+    /// Do the paths join smoothly: this one ends in the direction `next` starts
+    /// in, and the heading the robot ends it with (`kept`, if the segment sets
+    /// none) is the one `next` needs? The parts of a way round are one path:
+    /// nothing to compare.
+    fn joins(&self, next: &Segment, kept: f64) -> bool {
+        self.joined
+            || (angle_diff(self.end_dir, next.start_dir).abs() <= 1e-6
+                && next.heading.is_none_or(|h| {
+                    angle_diff(self.end_heading().unwrap_or(kept), h).abs() <= 1e-9
+                }))
     }
 }
 
@@ -829,15 +842,7 @@ impl Driver {
             || next.ride.is_some()
             || barred
             || !self.arrive_actions[self.current].is_empty()
-            // the curves join smoothly: the path ends in the direction the next one starts in,
-            // and the heading the robot ends this edge with is the one the next needs
-            // (the parts of a way round are one path: nothing to compare)
-            || (!cur.joined
-                && (angle_diff(cur.end_dir, next.start_dir).abs() > 1e-6
-                    || next.heading.is_some_and(|h| {
-                        let ends_with = cur.end_heading().unwrap_or(self.pose.heading);
-                        angle_diff(ends_with, h).abs() > 1e-9
-                    })))
+            || !cur.joins(next, self.pose.heading)
         {
             return 0.0;
         }
@@ -1159,6 +1164,46 @@ impl Driver {
         }
         let t = s.path.tangent_at(self.along.s);
         Some((t.cos(), t.sin()))
+    }
+
+    /// Where the robot is `further` metres on along its way, and the direction it
+    /// travels in there: over the paths that join smoothly, and straight on from
+    /// the last of them (where it stops or turns). Where it is now if `further`
+    /// is 0 or it has no path.
+    pub(crate) fn place_ahead(&self, further: f64) -> Place {
+        let now = (self.pose.x, self.pose.y, self.pose.heading);
+        let along = |t: f64| (t.cos(), t.sin());
+        let Some(mut segment) = self.segments.get(self.current) else {
+            return (now, along(self.pose.heading));
+        };
+        if further <= 0.0 {
+            return (now, along(segment.path.tangent_at(self.along.s)));
+        }
+        let mut i = self.current;
+        let mut s = self.along.s + further;
+        // the heading the robot keeps where a path sets none
+        let mut kept = self.pose.heading;
+        while s > segment.length {
+            i += 1;
+            let Some(next) = self.segments.get(i) else {
+                break;
+            };
+            if segment.ride.is_some() || next.ride.is_some() || !segment.joins(next, kept) {
+                break;
+            }
+            kept = segment.end_heading().unwrap_or(kept);
+            s -= segment.length;
+            segment = next;
+        }
+        let on = s.min(segment.length);
+        let over = s - on;
+        let t = segment.path.tangent_at(on);
+        let (x, y) = segment.path.point_at(on);
+        let heading = segment
+            .follow
+            .map_or(kept, |offset| normalize_angle(t + offset));
+        let (cos, sin) = along(t);
+        ((x + over * cos, y + over * sin, heading), (cos, sin))
     }
 
     /// Stand still until `set_paused(false)`: brake and turn no more, as for a

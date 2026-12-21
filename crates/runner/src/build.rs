@@ -9,6 +9,7 @@ use botsim_model::graph::{Graph, NodeIdx};
 use botsim_model::random::Rng;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
+use botsim_record::{GeometryFile, GeometryKind, Outline};
 use botsim_scenario::{
     DEFAULT_PICK_DROP_SECONDS, JobsConfig, Scenario, ScenarioError, SiteFiles, StartCharge,
     StartHeading, ZoneRequestsWhen, road_heading,
@@ -231,6 +232,30 @@ fn generator_of_places(
         .map_err(too_few)
 }
 
+/// Give `world` the walls, racks and shelves of a geometry file.
+fn add_walls(world: &mut World, path: &Path) -> Result<(), ScenarioError> {
+    let geometry = GeometryFile::load(path).map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+    for shape in &geometry.shapes {
+        if !matches!(
+            shape.kind,
+            GeometryKind::Wall | GeometryKind::Rack | GeometryKind::Shelf
+        ) {
+            continue;
+        }
+        let points: Vec<(f64, f64)> = shape.vertices.iter().map(|v| (v.x, v.y)).collect();
+        // (a polygon goes back to its first corner)
+        let closing = (shape.shape == Outline::Polygon)
+            .then(|| points.last().copied().zip(points.first().copied()))
+            .flatten();
+        for (from, to) in points.windows(2).map(|w| (w[0], w[1])).chain(closing) {
+            world
+                .add_wall(&shape.map_id, from, to)
+                .map_err(|e| ScenarioError::Invalid(format!("{}: {e}", path.display())))?;
+        }
+    }
+    Ok(())
+}
+
 /// The world of `scenario`, whose files `files` are.
 pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, ScenarioError> {
     // (the controller reads the trays on its own; an error in them is found here)
@@ -242,6 +267,10 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
     for z in &files.zone_sets {
         // the controller sends the zone sets to the robots and enables them (S62)
         world.set_site_zones(Arc::new(z.clone()));
+    }
+    // (before the walks, which are checked against them)
+    if let Some(file) = &scenario.site.geometry {
+        add_walls(&mut world, &files.base_dir.join(file))?;
     }
     world.set_route_areas(scenario.route_areas(world.graph())?);
     world.set_safety_stop(scenario.sim.safety_stop);
@@ -517,9 +546,16 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
                     stand: w.stand,
                     diameter: w.diameter,
                     width: w.width,
+                    seats: w.seats.clone(),
+                    standing_places: w.standing_places.clone(),
                 },
             )
             .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        if let Some(r) = &w.ride {
+            world
+                .add_ride(&w.id, &r.map, &r.points, r.seconds)
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        }
     }
     if let Some(p) = scenario.site.charger_power_w {
         world

@@ -477,6 +477,13 @@ each lift and door by its number.
   distance at the present speed (`v² / (2 d)`) plus the distance covered in one
   time step plus a margin of **0.3 m**. The margins are our choice, not from a
   standard.
+- **On a curve the field bends** with the way ahead: where the path turns within
+  that length (an arc, a way round something), the field is what lies ahead of
+  the body's front at each place on the way, with the same 0.1 m at the sides,
+  and what the body itself passes over. It follows the way only where the robot
+  goes on without turning; at a node where it turns, and where its way ends, it
+  looks straight on. On a straight way it is the rectangle above. The layout's
+  conflict map still takes the straight field at each place of an edge.
 - The robot reports a **protective field violation** in its state while it is
   stopped by the field. Like a random stop (S37), this **does not count as
   waiting** in the waiting metric (the controller sees only the state). The
@@ -522,11 +529,32 @@ each lift and door by its number.
 
 - `[[walk]]` in the scenario: a route people walk on a floor. `id`, `map`,
   `points` (`[[x, y], ...]` in metres), `per_hour`, `speed` (m/s), `stand`
-  (seconds at the last point, 0 without it), `diameter` (0.5 without it) and
-  `width` (2.5 without it).
+  (seconds at the last point, 0 without it), `diameter` (0.5 without it),
+  `width` (2.5 without it), and `seats` and `standing_places` (`[[x, y], ...]`,
+  both empty without them).
 - People come at random times, `per_hour` on average (at most 3600), walk the
   route, stand at its end and are gone. The times are drawn from the seed and
   the walk's `id`, on a stream of their own.
+- A walk with `seats` or `standing_places` is a visit. At the route's end each
+  person takes the nearest free chair of the walk, with none the nearest free
+  standing place, goes straight to it and stays `stand` seconds. Then they go
+  back to where they left the route, walk it the other way and are gone at its
+  start. With no place free they turn back at once. A place is taken from when
+  it is chosen until they leave it, for all walks of the floor: two places
+  nearer each other than a person's diameter count as one.
+- A walk with `ride` goes on by lift (assumed rules): its `points` end at the
+  lift, and after `ride.seconds` its people are at the first of `ride.points` on
+  the floor `ride.map`. Chairs, standing places and the standing at the end are
+  there, and a visit comes back down the same way. In the lift they are on no
+  floor. A lift takes any number at once and nobody waits for it to come.
+- People keep out of each other (assumed rules). A person does not step into
+  another one and steps around one ahead, inside `width`, to their own right
+  where both sides are as good. With no room they wait, and after 3 s take any
+  free way round. One held by people for 3 s with no way round walks through
+  them until they are clear; so does one still held 3 s later. A person appears
+  beside those at the start of their line.
+- Without chairs or standing places, people standing at the end of the route are
+  in nobody's way: others walk through them and may stand where they stand.
 - Each person walks a line of their own: beside the route, to the left or to
   the right, with their whole body inside `width`. Now and then they cross to
   the other side (every 10 m of route on average, over 3 m of it; both
@@ -553,8 +581,18 @@ each lift and door by its number.
   and `contacts_by_person` (a person into a standing robot), and how long people
   waited for robots (`waited_seconds`, `longest_wait_seconds`): the time in which
   a person got no farther on their way than they had been, standing, or going to
-  the side or back. These stops are not in `safety_stops`.
-- There are no obstacles, doors or walls for people, and they do not use lifts.
+  the side or back. These stops are not in `safety_stops`. The same for other
+  people (`waited_for_people_seconds`, `longest_wait_for_people_seconds`), the
+  `squeezes` (times one began to walk through people), and of the visits those
+  who got to a chair (`sat`), to a standing place (`stood`) or found neither
+  free (`turned_back`).
+- There are no obstacles or doors for people.
+- Walls exist only with `[site] geometry`: nobody steps through a wall, rack or
+  shelf of that file, on their way, beside it, round a robot or through people.
+  It is their centre that stays on its side; a body may overlap a wall a little.
+  A walk whose line goes through one is an error, a chair behind one is not
+  taken, and one who has a robot and walls all around waits. Robots do not see
+  the file.
 - A recording carries where each person is, and the viewer draws them.
 
 ## 7b. Observer port (for viewers and recorders)

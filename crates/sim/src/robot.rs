@@ -692,17 +692,19 @@ impl Robot {
     }
 
     /// The robot's protective field (see [`botsim_model::safety`]), if it is driving an
-    /// edge; `dt` is the length of a time step.
-    pub fn protective_field(&self, dt: f64) -> Option<togo::prelude::OrientedRect> {
-        let dir = self.driver.travel_direction()?;
-        let p = self.driver.pose();
-        Some(botsim_model::safety::protective_field(
-            &self.spec.shape,
-            (p.x, p.y, p.heading),
-            dir,
+    /// edge; `dt` is the length of a time step. It bends where the robot's way
+    /// does.
+    pub fn protective_field(&self, dt: f64) -> Option<botsim_model::safety::Field> {
+        self.driver.travel_direction()?;
+        let length = botsim_model::safety::field_length(
             self.driver.speed(),
             self.spec.limits.max_deceleration,
             dt,
+        );
+        Some(botsim_model::safety::field_along(
+            &self.spec.shape,
+            length,
+            |further| self.driver.place_ahead(further),
         ))
     }
 

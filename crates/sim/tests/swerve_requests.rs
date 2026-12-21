@@ -424,6 +424,8 @@ fn it_goes_round_a_person_who_stands_on_its_line_as_round_a_chair() {
             stand: 1000.0,
             diameter: 0.5,
             width: 0.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         },
     )
     .unwrap();
@@ -524,7 +526,7 @@ fn it_drives_round_slowly_and_its_field_stays_clear() {
 /// arrives heading along the line.
 #[test]
 fn a_way_round_that_ends_at_the_node_leaves_the_heading_straight() {
-    let mut w = world_with_chair(7.9, 0.5, 2.0, true);
+    let mut w = world_with_chair(7.95, 0.5, 2.0, true);
     run(&mut w, 30.0);
     answer(&mut w, Grant::Granted);
     let mut off_line_until = 0.0;

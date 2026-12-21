@@ -65,6 +65,7 @@ use botsim_model::protocol::PROTOCOL_VERSION;
 use botsim_model::random::Rng;
 use botsim_model::reservation::Reservation;
 use botsim_model::robot::{RobotId, RobotNo};
+use botsim_model::safety::Field;
 use botsim_model::spec::RobotSpec;
 use botsim_model::swerve::Object;
 use botsim_model::time::iso8601;
@@ -120,6 +121,8 @@ pub enum WorldError {
     BadWalk(String),
     /// Two walks with one id.
     DuplicateWalk(String),
+    /// A walk whose line goes through a wall (see [`World::add_wall`]).
+    WalkThroughWall(String),
     /// A lift is wrong, or a call to it.
     Lift(LiftError),
     DuplicateLift(String),
@@ -193,9 +196,15 @@ impl fmt::Display for WorldError {
                 f,
                 "walk \"{id}\" needs at least two finite `points`, no two in a row the same, a \
                  `per_hour` above 0 and at most {MAX_PER_HOUR}, a `speed` and a `diameter` above \
-                 0, a `stand` of 0 or more (seconds) and a `width` of at least the `diameter`"
+                 0, a `stand` of 0 or more (seconds) and a `width` of at least the `diameter`; \
+                 the `points` of its `ride` as its own, and `seconds` of 0 or more"
             ),
             WorldError::DuplicateWalk(id) => write!(f, "walk \"{id}\" exists already"),
+            WorldError::WalkThroughWall(id) => write!(
+                f,
+                "walk \"{id}\" goes through a wall of the `[site]` `geometry`, \
+                 with its `points` or those of its `ride`"
+            ),
             WorldError::BadBreakdown { at, repair_after } => write!(
                 f,
                 "a breakdown needs a time `at` of 0 or more and, if given, a `repair_after` above 0 \
@@ -666,6 +675,42 @@ impl World {
             .map_err(|e| match e {
                 WalkError::Bad => WorldError::BadWalk(spec.id),
                 WalkError::Duplicate => WorldError::DuplicateWalk(spec.id),
+                WalkError::Wall => WorldError::WalkThroughWall(spec.id),
+            })
+    }
+
+    /// A piece of wall on the floor `map`: people do not step through it. Robots
+    /// keep to the layout and do not see it. To be added before the walks.
+    pub fn add_wall(
+        &mut self,
+        map: &str,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Result<(), WorldError> {
+        let Some(map) = self.graph.map_idx(map) else {
+            return Err(WorldError::UnknownMap(map.to_string()));
+        };
+        self.crowd.add_wall(map, from, to);
+        Ok(())
+    }
+
+    /// Let the walk `id` go on by lift to the floor `map` and walk `points`
+    /// there, after `seconds` in the lift (see [`botsim_crowd::Crowd::set_ride`]).
+    pub fn add_ride(
+        &mut self,
+        id: &str,
+        map: &str,
+        points: &[(f64, f64)],
+        seconds: f64,
+    ) -> Result<(), WorldError> {
+        let Some(map) = self.graph.map_idx(map) else {
+            return Err(WorldError::UnknownMap(map.to_string()));
+        };
+        self.crowd
+            .set_ride(id, map, points, seconds)
+            .map_err(|e| match e {
+                WalkError::Wall => WorldError::WalkThroughWall(id.to_string()),
+                _ => WorldError::BadWalk(id.to_string()),
             })
     }
 
@@ -681,13 +726,21 @@ impl World {
     /// What people and robots did to each other; `None` if the world has no walk.
     pub fn people_report(&self) -> Option<PeopleReport> {
         let (waited, longest) = self.crowd.waited_ticks();
+        let (for_people, longest_for_people) = self.crowd.waited_for_people_ticks();
+        let (sat, stood, turned_back) = self.crowd.visits();
         (!self.crowd.is_empty()).then_some(PeopleReport {
+            sat: sat as usize,
+            stood: stood as usize,
+            turned_back: turned_back as usize,
             stops: self.people_stops,
             stopped_seconds: self.people_stop_ticks as f64 * self.dt,
             contacts_by_robot: self.contacts_by_robot,
             contacts_by_person: self.contacts_by_person,
             waited_seconds: waited as f64 * self.dt,
             longest_wait_seconds: longest as f64 * self.dt,
+            waited_for_people_seconds: for_people as f64 * self.dt,
+            longest_wait_for_people_seconds: longest_for_people as f64 * self.dt,
+            squeezes: self.crowd.squeezes() as usize,
         })
     }
 
@@ -746,25 +799,25 @@ impl World {
         self.people_touching = now;
     }
 
-    /// Is there a person where robot `i` looks?
-    fn sees_person(&self, i: usize, body: &Option<(usize, Body)>) -> bool {
+    /// Is there a person where the robot with `body` looks?
+    fn sees_person(&self, looks: Option<&Field>, body: &Option<(usize, Body)>) -> bool {
         let Some((map, _)) = body else {
             return false;
         };
         if self.crowd.is_empty() {
             return false;
         }
-        self.reach(i).is_some_and(|r| self.crowd.any_in(*map, &r))
+        looks.is_some_and(|r| self.crowd.any_in_field(*map, r))
     }
 
     /// Where robot `i` looks: its protective field while it drives, the one around
     /// its body while it turns.
-    fn reach(&self, i: usize) -> Option<Body> {
+    fn reach(&self, i: usize) -> Option<Field> {
         let robot = &self.robots[i].robot;
         if let Some(field) = robot.protective_field(self.dt) {
-            return Some(Body::Rect(field));
+            return Some(field);
         }
-        robot.turning_field(self.dt)
+        robot.turning_field(self.dt).map(Field::from)
     }
 
     /// Let obstacles appear and go, and count the robots that run into them.
@@ -780,7 +833,7 @@ impl World {
                         bodies[i].as_ref().is_some_and(|(m, own)| {
                             *m == map
                                 && (overlap(&body, own)
-                                    || self.reach(i).is_some_and(|r| overlap(&body, &r)))
+                                    || self.reach(i).is_some_and(|r| r.overlaps(&body)))
                         })
                     }));
             self.obstacles[k].present = present;
@@ -797,18 +850,18 @@ impl World {
         }
     }
 
-    /// Is there an obstacle where robot `i` looks?
-    fn sees_obstacle(&self, i: usize, body: &Option<(usize, Body)>) -> bool {
+    /// Is there an obstacle where the robot with `body` looks?
+    fn sees_obstacle(&self, looks: Option<&Field>, body: &Option<(usize, Body)>) -> bool {
         let Some((map, _)) = body else {
             return false;
         };
         if self.obstacles.iter().all(|o| !o.present) {
             return false;
         }
-        self.reach(i).is_some_and(|r| {
+        looks.is_some_and(|r| {
             self.obstacles
                 .iter()
-                .any(|o| o.present && o.status.map == *map && overlap(&r, &o.body()))
+                .any(|o| o.present && o.status.map == *map && r.overlaps(&o.body()))
         })
     }
 
@@ -2007,18 +2060,17 @@ impl World {
             let mut for_obstacle = vec![false; self.robots.len()];
             let mut for_person = vec![false; self.robots.len()];
             for i in 0..self.robots.len() {
-                let field = self.robots[i].robot.protective_field(self.dt);
-                let blocker = match (field, &bodies[i]) {
+                let driving = self.robots[i].robot.protective_field(self.dt);
+                let blocker = match (&driving, &bodies[i]) {
                     (Some(f), Some((map, own))) => {
-                        let r = orect_bounding_rect(&f);
+                        let (x0, y0, x1, y1) = f.bounds();
                         self.broad.query_intersecting(
-                            r.p1.x - PAD,
-                            r.p1.y - PAD,
-                            r.p2.x + PAD,
-                            r.p2.y + PAD,
+                            x0 - PAD,
+                            y0 - PAD,
+                            x1 + PAD,
+                            y1 + PAD,
                             &mut hits,
                         );
-                        let field = Body::Rect(f);
                         // the nearest robot in the field (at equal gaps the one
                         // added first)
                         hits.iter()
@@ -2026,7 +2078,7 @@ impl World {
                             .filter(|&j| j != i)
                             .filter_map(|j| {
                                 let (m, b) = bodies[j].as_ref()?;
-                                (m == map && overlap(&field, b)).then(|| (gap(own, b), j))
+                                (m == map && f.overlaps(b)).then(|| (gap(own, b), j))
                             })
                             .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
                             .map(|(_, j)| j)
@@ -2034,8 +2086,13 @@ impl World {
                     _ => None,
                 };
                 self.field_blocker[i] = blocker;
-                for_obstacle[i] = self.sees_obstacle(i, &bodies[i]);
-                for_person[i] = self.sees_person(i, &bodies[i]);
+                // where it looks (as `reach`), built once for all that is asked
+                let looks = driving.or_else(|| {
+                    let robot = &self.robots[i].robot;
+                    robot.turning_field(self.dt).map(Field::from)
+                });
+                for_obstacle[i] = self.sees_obstacle(looks.as_ref(), &bodies[i]);
+                for_person[i] = self.sees_person(looks.as_ref(), &bodies[i]);
                 self.robots[i]
                     .robot
                     .set_obstructed(blocker.is_some() || for_obstacle[i] || for_person[i]);

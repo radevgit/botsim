@@ -3,6 +3,18 @@
 //! rate per hour), follow it at the walk's speed, stand at its end for the walk's
 //! standing time, and are gone.
 //!
+//! A walk with chairs or standing places is a visit: at the route's end each one
+//! takes the nearest free chair, or with none the nearest free standing place,
+//! goes straight to it, stays there for the standing time, goes back to the
+//! route and walks it the other way. They are gone at its start. With no place
+//! free they turn back at once. A place is taken from when it is chosen until
+//! they leave it, for all walks of the floor. This is counted.
+//!
+//! A walk with a ride goes on by lift: its route ends at a lift, and after the
+//! ride its people are on another floor, walk the ride's route and do there what
+//! is said above for the end of a route; on a visit they come back down the same
+//! way. In the lift they are on no floor, and it takes any number at once.
+//!
 //! No two keep to the same place: each person walks a line of their own, a bit to
 //! the left or to the right of the route and inside the walk's width, and crosses
 //! to the other side now and then.
@@ -24,17 +36,41 @@
 //! - A person appears at the start of their line, beside a robot that stands
 //!   there, once no moving robot's field is there.
 //!
+//! And to each other (the rules are assumed):
+//!
+//! - A person does not step into another person. One who is in another already
+//!   may only go away from them.
+//! - They step around a person ahead, inside the walk's width. Where left and
+//!   right are equally good, each goes to their own right.
+//! - With no room inside the width they wait. One who has got no farther for 3 s
+//!   takes any free way round, also outside the width.
+//! - One held by people for 3 s with no way round walks through them until they
+//!   are clear (and so does one still held 3 s later, whose way round got them
+//!   nowhere). People walked through are not held by it. This is counted.
+//! - One who stands at the end of a walk that is no visit is not in anyone's
+//!   way: others walk through them and stand where they stand.
+//! - A person appears beside those at the start of their line: inside the width,
+//!   and after 3 s farther out.
+//!
 //! The robots' side is in the simulator (`botsim-sim`): their protective field
 //! stops for people, and they cannot tell a person from any other thing on their
-//! line. Obstacles, doors and walls do not exist for people.
+//! line. Obstacles and doors do not exist for people.
+//!
+//! Walls exist where the site names them ([`crate::Crowd::add_wall`]): nobody
+//! steps through one, beside their line, on a way round or through people. A
+//! route that goes through a wall is refused, a chair behind one is not taken,
+//! and one with a robot and walls all around waits.
 
 use std::collections::{HashMap, VecDeque};
 
 use botsim_model::collision::{Body, overlap};
 use botsim_model::random::Rng;
+use botsim_model::safety::Field;
 use togo::prelude::{Circle, OrientedRect, point};
 
 use crate::index::{Area, Grid};
+use crate::walls::Walls;
+use crate::{Floor, Placed};
 
 /// The most people a walk may bring in an hour (one a second).
 pub const MAX_PER_HOUR: f64 = 3600.0;
@@ -130,6 +166,11 @@ pub struct WalkSpec {
     /// `diameter`. A person leaves it only to get past a standing robot that
     /// leaves no room in it.
     pub width: f64,
+    /// Chairs, `(x, y)` in metres, for those who get to the end of the route.
+    pub seats: Vec<(f64, f64)>,
+    /// Where they stand when no chair is free. With no chair and no standing
+    /// place, people stand at the end of the route and are gone from there.
+    pub standing_places: Vec<(f64, f64)>,
 }
 
 /// A person who is there now.
@@ -156,7 +197,7 @@ pub struct RobotSeen {
     /// It drives or turns.
     pub moving: bool,
     /// Its protective field (the one around its body while it turns), if it moves.
-    pub field: Option<Body>,
+    pub field: Option<Field>,
 }
 
 impl RobotSeen {
@@ -200,14 +241,52 @@ impl<'a> Robots<'a> {
     }
 }
 
-/// How long people waited for robots.
+/// How long people waited, apart by what kept them.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Waited {
+    pub(crate) robots: Tally,
+    pub(crate) people: Tally,
+    /// Times a person began to walk through others.
+    pub(crate) squeezes: u64,
+    /// Visits that got to a chair, to a standing place, or found neither free.
+    pub(crate) sat: u64,
+    pub(crate) stood: u64,
+    pub(crate) turned_back: u64,
+}
+
+/// The part of a visit a person is on. A walk without places has only the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leg {
+    /// Along the route to its end.
+    Out,
+    /// From the route's end to their place.
+    ToPlace,
+    /// Sitting or standing there.
+    At,
+    /// Back to the route.
+    FromPlace,
+    /// Along the route to its start.
+    Back,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Tally {
     /// Steps, all people added up.
     pub(crate) ticks: u64,
-    /// The most steps one person waited without a break.
+    /// The most steps of one person in one unbroken wait.
     pub(crate) longest: u64,
 }
+
+/// What keeps a person from going somewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    Robot,
+    Person,
+    Wall,
+}
+
+/// No person's place on the floor.
+const NOBODY: usize = usize::MAX;
 
 /// A line walked: the route of a walk, or one person's own beside it.
 #[derive(Debug, Clone)]
@@ -220,6 +299,13 @@ struct Line {
 }
 
 impl Line {
+    /// The straight line from `a` to `b`, a very short one if they are the same.
+    fn straight(a: (f64, f64), b: (f64, f64)) -> Line {
+        let same = (b.0 - a.0).hypot(b.1 - a.1) < 1e-3;
+        let b = if same { (a.0 + 1e-3, a.1) } else { b };
+        Line::new(vec![a, b], vec![0.0, 0.0])
+    }
+
     /// The line through `points` (at least two, no two in a row the same).
     fn new(points: Vec<(f64, f64)>, off: Vec<f64>) -> Line {
         let mut along = vec![0.0];
@@ -286,6 +372,32 @@ impl Line {
         }
         let n = dx.hypot(dy);
         (x - dy / n * side, y + dx / n * side)
+    }
+
+    /// The move from `at` to `to`, both (metres along, metres to the left), cut
+    /// short where it would be longer than `most` on the floor: beside the line,
+    /// at a bend of it, a move is longer than along it.
+    fn cut(&self, at: (f64, f64), to: (f64, f64), most: f64) -> (f64, f64) {
+        let from = self.beside(at.0, at.1);
+        let short = |(walked, side): (f64, f64)| {
+            let there = self.beside(walked, side);
+            (there.0 - from.0).hypot(there.1 - from.1) <= most + 1e-12
+        };
+        if short(to) {
+            return to;
+        }
+        let part = |share: f64| (at.0 + (to.0 - at.0) * share, at.1 + (to.1 - at.1) * share);
+        // the longest share of the move that is short enough, by halving
+        let (mut least, mut over) = (0.0, 1.0);
+        for _ in 0..40 {
+            let middle = (least + over) / 2.0;
+            if short(part(middle)) {
+                least = middle;
+            } else {
+                over = middle;
+            }
+        }
+        part(least)
     }
 
     /// A line beside this route: `offsets` are (distance along the route, metres
@@ -373,8 +485,66 @@ struct Person {
     /// Steps they have waited without a break: steps that did not take them
     /// farther than that.
     waiting: u64,
+    /// Of those steps, the ones for robots and the ones for people.
+    of_robots: u64,
+    of_people: u64,
+    /// What last kept them from a move was a person, not a robot.
+    by_people: bool,
+    /// Their place among the people of their floor.
+    slot: usize,
+    /// They walk through people until they are clear of them.
+    squeezing: bool,
     /// The way round they are on, see [`Walk::way_round`]; empty if on none.
     way: Vec<(f64, f64)>,
+    leg: Leg,
+    /// The line they walk back, on a visit.
+    back: Option<Line>,
+    /// The place they have taken, and whether it is a chair.
+    place: Option<((f64, f64), bool)>,
+    ride: Ride,
+}
+
+/// Where a person of a walk with a ride is, and what is ahead of them.
+#[derive(Debug, Clone, Default)]
+struct Ride {
+    /// They are on the floor the ride goes to.
+    upstairs: bool,
+    /// Until this time, in seconds, they are in the lift, on no floor.
+    until: f64,
+    /// Their line on the other floor, until they have ridden there.
+    up: Option<Line>,
+    /// Their line back on the walk's own floor, until they have ridden down.
+    down: Option<Line>,
+}
+
+/// The part of a walk on the floor its ride goes to.
+#[derive(Debug, Clone)]
+struct Upper {
+    map: usize,
+    route: Line,
+    back_route: Option<Line>,
+    /// Seconds in the lift, either way.
+    seconds: f64,
+}
+
+/// The floors of the site and the robots on them.
+pub(crate) struct Site<'a> {
+    pub(crate) robots: &'a [RobotSeen],
+    /// The robots' index of each floor that has one.
+    pub(crate) grids: &'a HashMap<usize, Grid>,
+    /// One with no robot.
+    pub(crate) none: &'a Grid,
+    pub(crate) floors: &'a mut HashMap<usize, Floor>,
+}
+
+impl Person {
+    /// Walk `line` from its start.
+    fn set_line(&mut self, line: Line) {
+        self.line = line;
+        (self.walked, self.side, self.far) = (0.0, 0.0, 0.0);
+        (self.waiting, self.of_robots, self.of_people) = (0, 0, 0);
+        self.way.clear();
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -398,24 +568,46 @@ pub(crate) struct Walk {
     next_arrival: f64,
     arrived: u64,
     people: Vec<Person>,
+    seats: Vec<(f64, f64)>,
+    standing_places: Vec<(f64, f64)>,
+    /// The route from its end to its start, for a walk with places.
+    back_route: Option<Line>,
+    /// With a ride: `route` ends at a lift, and this goes on from the other.
+    upper: Option<Upper>,
+}
+
+/// Do `points` make a route: at least two, finite, no two in a row the same?
+fn is_route(points: &[(f64, f64)]) -> bool {
+    // (a point that is not finite gives a piece that is not)
+    points.len() >= 2
+        && points.windows(2).all(|pair| {
+            let piece = (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1);
+            piece.is_finite() && piece > 0.0
+        })
+}
+
+/// The line of `points` as it is.
+fn route_of(points: &[(f64, f64)]) -> Line {
+    Line::new(points.to_vec(), vec![0.0; points.len()])
+}
+
+/// The line of `points` from the last to the first.
+fn reversed(points: &[(f64, f64)]) -> Line {
+    let points: Vec<_> = points.iter().rev().copied().collect();
+    let off = vec![0.0; points.len()];
+    Line::new(points, off)
 }
 
 impl Walk {
     /// The walk of `spec` on the floor `map`, with its first arrival after `now`
     /// (seconds). `None` if a number of `spec` is wrong.
     pub(crate) fn new(seed: u64, spec: &WalkSpec, map: usize, now: f64) -> Option<Walk> {
-        for pair in spec.points.windows(2) {
-            let (a, b) = (pair[0], pair[1]);
-            let piece = (b.0 - a.0).hypot(b.1 - a.1);
-            // (a point that is not finite gives a piece that is not)
-            if !(piece.is_finite() && piece > 0.0) {
-                return None;
-            }
+        if !is_route(&spec.points) {
+            return None;
         }
-        let route = Line::new(spec.points.clone(), vec![0.0; spec.points.len()]);
+        let route = route_of(&spec.points);
         let length = route.length();
-        let good = spec.points.len() >= 2
-            && spec.per_hour > 0.0
+        let good = spec.per_hour > 0.0
             && spec.per_hour <= MAX_PER_HOUR
             && spec.speed.is_finite()
             && spec.speed > 0.0
@@ -425,10 +617,17 @@ impl Walk {
             && spec.diameter.is_finite()
             && spec.diameter > 0.0
             && spec.width.is_finite()
-            && spec.width >= spec.diameter;
+            && spec.width >= spec.diameter
+            && spec
+                .seats
+                .iter()
+                .chain(&spec.standing_places)
+                .all(|p| p.0.is_finite() && p.1.is_finite());
         if !good {
             return None;
         }
+        let visit = !(spec.seats.is_empty() && spec.standing_places.is_empty());
+        let back_route = visit.then(|| reversed(&spec.points));
         let mut walk = Walk {
             id: spec.id.clone(),
             map,
@@ -443,15 +642,48 @@ impl Walk {
             next_arrival: now,
             arrived: 0,
             people: Vec::new(),
+            seats: spec.seats.clone(),
+            standing_places: spec.standing_places.clone(),
+            back_route,
+            upper: None,
         };
         walk.next_arrival += walk.gap();
         Some(walk)
+    }
+
+    /// Let the walk go on after a ride of `seconds`, along `points` on the floor
+    /// `map`. `false` if a number is wrong or the walk has a ride already.
+    pub(crate) fn set_ride(&mut self, map: usize, points: &[(f64, f64)], seconds: f64) -> bool {
+        let good = self.upper.is_none()
+            && is_route(points)
+            && seconds.is_finite()
+            && seconds >= 0.0
+            && (route_of(points).length() / self.speed).is_finite();
+        if good {
+            self.upper = Some(Upper {
+                map,
+                route: route_of(points),
+                back_route: self.back_route.is_some().then(|| reversed(points)),
+                seconds,
+            });
+        }
+        good
+    }
+
+    /// The floor `p` is on.
+    fn map_of(&self, p: &Person) -> usize {
+        match &self.upper {
+            Some(upper) if p.ride.upstairs => upper.map,
+            _ => self.map,
+        }
     }
 
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
 
+    /// The floor the walk starts on.
+    #[cfg(test)]
     pub(crate) fn map(&self) -> usize {
         self.map
     }
@@ -462,13 +694,14 @@ impl Walk {
         -(1.0 - self.rng.next_f64()).ln() * self.mean_gap
     }
 
-    /// The line of the next person: beside the route, on one side of it, with a
-    /// crossing to the other side now and then.
-    fn own_line(&mut self) -> Line {
+    /// The line of the next person: beside `route`, on one side of it, with a
+    /// crossing to the other side now and then. The route itself where that
+    /// would go through one of the `walls`.
+    fn own_line(&mut self, route: &Line, walls: &Walls) -> Line {
         if self.reach <= 0.0 {
-            return self.route.clone();
+            return route.clone();
         }
-        let length = self.route.length();
+        let length = route.length();
         let rng = &mut self.line_rng;
         let mut side = if rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
         let mut off = side * rng.next_f64() * self.reach;
@@ -489,66 +722,339 @@ impl Walk {
             offsets.push((d, off));
         }
         offsets.push((length, off));
-        self.route.shifted(&offsets)
+        let line = route.shifted(&offsets);
+        if walls.across(&line.points) {
+            route.clone()
+        } else {
+            line
+        }
     }
 
-    /// One step of `dt` seconds that ends at `now`, with the robots as they are
-    /// now; the waiting for them is added to `waited`.
-    pub(crate) fn step(&mut self, now: f64, dt: f64, robots: Robots, waited: &mut Waited) {
+    /// The nearest free chair to `here`, else the nearest free standing place,
+    /// and whether it is a chair. `floor` has the places others have; one with a
+    /// wall between it and `here`, or `back`, where the way back starts, is none
+    /// for them.
+    fn free_place(
+        &self,
+        here: (f64, f64),
+        back: (f64, f64),
+        floor: &Floor,
+    ) -> Option<((f64, f64), bool)> {
+        let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
+        let nearest = |places: &[(f64, f64)]| {
+            places
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    floor
+                        .taken
+                        .iter()
+                        .all(|&t| apart(t, c) >= 2.0 * self.radius)
+                })
+                .filter(|&c| !floor.walls.between(here, c) && !floor.walls.between(c, back))
+                .min_by(|&a, &b| apart(a, here).total_cmp(&apart(b, here)))
+        };
+        let seat = nearest(&self.seats).map(|c| (c, true));
+        seat.or_else(|| nearest(&self.standing_places).map(|c| (c, false)))
+    }
+
+    /// Where the way back of `p` starts.
+    fn way_back_from(p: &Person) -> (f64, f64) {
+        p.back.as_ref().map_or((0.0, 0.0), |back| back.at(0.0))
+    }
+
+    /// Go straight from where they are to the start of the way back.
+    fn head_back(p: &mut Person, here: (f64, f64)) {
+        p.set_line(Line::straight(here, Walk::way_back_from(p)));
+        p.leg = Leg::FromPlace;
+    }
+
+    /// Into the lift, and out of it at `until` at the start of `line`.
+    fn take_lift(p: &mut Person, line: Line, until: f64) {
+        p.set_line(line);
+        p.ride.upstairs = !p.ride.upstairs;
+        p.ride.until = until;
+        p.outside = true;
+        p.squeezing = false;
+    }
+
+    /// One who is at the end of their line rides the lift there, or on a visit
+    /// goes on to the next part.
+    fn next_leg(&self, p: &mut Person, now: f64, floor: &mut Floor, waited: &mut Waited) {
+        if p.walked < p.line.length() {
+            return;
+        }
+        if let Some(upper) = &self.upper {
+            let ahead = match p.leg {
+                Leg::Out => p.ride.up.take(),
+                Leg::Back => p.ride.down.take(),
+                _ => None,
+            };
+            if let Some(line) = ahead {
+                Walk::take_lift(p, line, now + upper.seconds);
+                return;
+            }
+        }
+        if self.back_route.is_none() {
+            return;
+        }
+        let here = p.line.beside(p.walked, p.side);
+        match p.leg {
+            Leg::Out => {
+                if let Some((at, chair)) = self.free_place(here, Walk::way_back_from(p), floor) {
+                    floor.taken.push(at);
+                    p.place = Some((at, chair));
+                    p.set_line(Line::straight(here, at));
+                    p.leg = Leg::ToPlace;
+                } else {
+                    waited.turned_back += 1;
+                    Walk::head_back(p, here);
+                }
+            }
+            Leg::ToPlace => {
+                if let Some((_, chair)) = p.place {
+                    waited.sat += u64::from(chair);
+                    waited.stood += u64::from(!chair);
+                }
+                p.leg = Leg::At;
+            }
+            Leg::At if p.stood >= self.stand => {
+                if let Some((at, _)) = p.place.take()
+                    && let Some(k) = floor.taken.iter().position(|&t| t == at)
+                {
+                    floor.taken.swap_remove(k);
+                }
+                Walk::head_back(p, here);
+            }
+            // (only from the start of the way back itself, not from beside it)
+            Leg::FromPlace if p.side == 0.0 => {
+                if let Some(back) = p.back.take() {
+                    p.set_line(back);
+                }
+                p.leg = Leg::Back;
+            }
+            Leg::At | Leg::FromPlace | Leg::Back => {}
+        }
+    }
+
+    /// Has `p` left?
+    fn gone(&self, p: &Person) -> bool {
+        let done = p.walked >= p.line.length();
+        match self.back_route {
+            Some(_) => done && p.leg == Leg::Back && p.ride.down.is_none(),
+            None => done && p.stood >= self.stand && p.ride.up.is_none(),
+        }
+    }
+
+    /// One step of a visit at the end of a straight line, to the place or back
+    /// from it: the rest of the way to its last point, for one who got there
+    /// beside it, then sitting or standing if it is the place. With a robot in
+    /// that rest of the way they stay where they are at the place, and come
+    /// back to the route by a new line, which goes past robots.
+    fn arrive(&self, p: &mut Person, dt: f64, step: f64, robots: Robots, floor: &Floor) {
+        if p.side != 0.0 {
+            let side = p.side - p.side.clamp(-step, step);
+            let from = p.line.beside(p.walked, p.side);
+            let to = p.line.beside(p.walked, side);
+            if self.free_of_robots(from, to, robots) && !floor.walls.between(from, to) {
+                p.side = side;
+                return;
+            }
+            if p.leg == Leg::FromPlace {
+                p.set_line(Line::straight(from, Walk::way_back_from(p)));
+                return;
+            }
+        }
+        if p.leg == Leg::At {
+            p.squeezing = false;
+            p.stood += dt;
+        }
+    }
+
+    /// One step of `dt` seconds that ends at `now`, with the robots and the
+    /// people on the floors of `site`, among whom this walk is the `index`th of
+    /// the crowd; the waiting is added to `waited`.
+    pub(crate) fn step(
+        &mut self,
+        now: f64,
+        dt: f64,
+        site: &mut Site,
+        index: usize,
+        waited: &mut Waited,
+    ) {
+        let long = (LOOK_ROUND_AFTER / dt).ceil() as u64;
         // the people are taken out so that `self` can be asked about the line
         let mut people = std::mem::take(&mut self.people);
         for p in &mut people {
+            // (in the lift)
+            if p.outside && now < p.ride.until {
+                continue;
+            }
+            let map = self.map_of(p);
+            let robots = Robots {
+                list: site.robots,
+                grid: site.grids.get(&map).unwrap_or(site.none),
+            };
+            let floor = site.floors.entry(map).or_default();
             if p.outside {
-                if let Some(side) = self.may_appear(&p.line, robots) {
-                    p.outside = false;
-                    p.side = side;
-                    p.waiting = 0;
-                } else {
-                    count_wait(p, waited);
+                match self.may_appear(&p.line, p.waiting >= long, robots, floor) {
+                    Ok((side, squeezing)) => {
+                        p.outside = false;
+                        p.side = side;
+                        p.squeezing = squeezing;
+                        waited.squeezes += u64::from(squeezing);
+                        (p.waiting, p.of_robots, p.of_people) = (0, 0, 0);
+                        self.put(p, index, floor);
+                    }
+                    Err(by) => {
+                        p.by_people = by == By::Person;
+                        count_wait(p, waited);
+                    }
                 }
             } else {
-                self.advance(p, dt, robots, waited);
+                self.advance(p, dt, robots, floor, waited);
+                self.next_leg(p, now, floor, waited);
+                // (not one who has just got into the lift)
+                if !p.outside {
+                    floor.move_to(p.slot, p.line.beside(p.walked, p.side), p.squeezing);
+                    if self.stands_at_end(p) {
+                        floor.stands(p.slot);
+                    }
+                }
             }
         }
         while self.next_arrival <= now {
             self.arrived += 1;
-            let line = self.own_line();
-            let free = self.may_appear(&line, robots);
+            let robots = Robots {
+                list: site.robots,
+                grid: site.grids.get(&self.map).unwrap_or(site.none),
+            };
+            let walls = site.floors.entry(self.map).or_default().walls.clone();
+            let route = self.route.clone();
+            let line = self.own_line(&route, &walls);
+            let mut back = self.back_route.clone().map(|r| self.own_line(&r, &walls));
+            let mut ride = Ride::default();
+            if let Some(upper) = self.upper.clone() {
+                let walls = site.floors.entry(upper.map).or_default().walls.clone();
+                ride.up = Some(self.own_line(&upper.route, &walls));
+                ride.down = back;
+                back = upper.back_route.map(|r| self.own_line(&r, &walls));
+            }
+            let floor = site.floors.entry(self.map).or_default();
+            let free = self.may_appear(&line, false, robots, floor);
             let mut p = Person {
                 number: self.arrived,
-                outside: free.is_none(),
+                outside: free.is_err(),
                 line,
                 walked: 0.0,
-                side: free.unwrap_or(0.0),
+                side: free.map_or(0.0, |(side, _)| side),
                 stood: 0.0,
                 far: 0.0,
                 waiting: 0,
+                of_robots: 0,
+                of_people: 0,
+                by_people: free == Err(By::Person),
+                slot: NOBODY,
+                squeezing: false,
                 way: Vec::new(),
+                leg: Leg::Out,
+                back,
+                place: None,
+                ride,
             };
-            if free.is_some() {
-                // the part of the step after their arrival
+            if free.is_ok() {
+                // the part of the step after their arrival, if nobody is there
                 let since = (now - self.next_arrival) * self.speed;
-                p.walked = since.min(p.line.length());
-                p.far = p.walked;
+                let on = since.min(p.line.length());
+                let (from, to) = (p.line.beside(0.0, p.side), p.line.beside(on, p.side));
+                if self.free_of_people(from, to, floor, NOBODY) {
+                    p.walked = on;
+                    p.far = on;
+                }
+                self.put(&mut p, index, floor);
             } else {
                 count_wait(&mut p, waited);
             }
             people.push(p);
             self.next_arrival += self.gap();
         }
-        people.retain(|p| p.walked < p.line.length() || p.stood < self.stand);
+        people.retain(|p| !self.gone(p));
         self.people = people;
     }
 
-    /// How far beside the start of their line a person can appear now: beside a
-    /// robot that stands there, and not at all while a moving one's field is there.
-    fn may_appear(&self, line: &Line, robots: Robots) -> Option<f64> {
-        let side = self.side_for(line, 0.0, 0.0, 0.0, robots);
-        let at = self.circle(line.beside(0.0, side));
-        let taken = robots.any(at.bounds(), |r| {
-            overlap(&at, &r.body) || r.field.as_ref().is_some_and(|f| overlap(&at, f))
+    /// Put `p` among the people of the floor, where they are now.
+    fn put(&self, p: &mut Person, index: usize, floor: &mut Floor) {
+        let (x, y) = p.line.beside(p.walked, p.side);
+        p.slot = floor.add(Placed {
+            walk: index,
+            number: p.number,
+            x,
+            y,
+            radius: self.radius,
+            squeezing: p.squeezing,
+            standing: self.stands_at_end(p),
         });
-        (!taken).then_some(side)
+    }
+
+    /// Would a person of this walk at `at`, whose place on the floor is `me`, be
+    /// in another person?
+    fn touches(&self, (x, y): (f64, f64), floor: &Floor, me: usize) -> bool {
+        floor.any_near((x, y), self.radius, me, |o| {
+            (x - o.x).hypot(y - o.y) < self.radius + o.radius
+        })
+    }
+
+    /// Note where the people of this walk, the `index`th of the crowd, are.
+    pub(crate) fn place(&mut self, index: usize, floors: &mut HashMap<usize, Floor>) {
+        let mut people = std::mem::take(&mut self.people);
+        for p in people.iter_mut().filter(|p| !p.outside) {
+            self.put(p, index, floors.entry(self.map_of(p)).or_default());
+        }
+        self.people = people;
+    }
+
+    /// How far beside the start of their line a person can appear now, and
+    /// whether they walk through people from there: beside a robot that stands
+    /// there, and not at all while a moving one's field is there; beside the
+    /// people there, inside the walk's width or, for one who has waited `long`,
+    /// farther out, and with no spot at all among them. If they cannot appear,
+    /// what keeps them.
+    fn may_appear(
+        &self,
+        line: &Line,
+        long: bool,
+        robots: Robots,
+        floor: &Floor,
+    ) -> Result<(f64, bool), By> {
+        let side = self.side_for(line, 0.0, 0.0, 0.0, robots, floor, NOBODY);
+        // (never on the other side of a wall from their line)
+        let walled = |s: f64| self.behind_wall(line, 0.0, s, floor);
+        let side = if walled(side) { 0.0 } else { side };
+        let of_robot = |s: f64| {
+            let at = self.circle(line.beside(0.0, s));
+            robots.any(at.bounds(), |r| {
+                overlap(&at, &r.body) || r.field.as_ref().is_some_and(|f| f.overlaps(&at))
+            })
+        };
+        if of_robot(side) {
+            return Err(By::Robot);
+        }
+        let of_person = |s: f64| self.touches(line.beside(0.0, s), floor, NOBODY);
+        if !of_person(side) {
+            return Ok((side, false));
+        }
+        let own = line.off_at(0.0);
+        let (least, most) = if long {
+            (-BEYOND, BEYOND)
+        } else {
+            (-self.reach - own, self.reach - own)
+        };
+        match places(side, least, most, -1.0).find(|&s| !walled(s) && !of_robot(s) && !of_person(s))
+        {
+            Some(s) => Ok((s, false)),
+            None if long => Ok((side, true)),
+            None => Err(By::Person),
+        }
     }
 
     fn circle(&self, (x, y): (f64, f64)) -> Body {
@@ -573,16 +1079,63 @@ impl Walk {
         [self.circle(a), self.circle(b), strip]
     }
 
-    /// May a person at `from` go to `to`? Not into a robot's body or a moving
-    /// robot's field. One who is in either already may only go away from that
-    /// robot: walking on towards one that brakes would take them into it.
-    fn free(&self, from: (f64, f64), to: (f64, f64), robots: Robots) -> bool {
+    /// Is there a wall between a person at `walked`, `side` from their line, and
+    /// the line there? There they would go on along it on the far side of the
+    /// wall, and never get to its end.
+    fn behind_wall(&self, line: &Line, walked: f64, side: f64, floor: &Floor) -> bool {
+        side != 0.0
+            && floor
+                .walls
+                .between(line.beside(walked, 0.0), line.beside(walked, side))
+    }
+
+    /// What keeps a person at `from`, whose place on the floor is `me`, from
+    /// going to `to`, if anything does.
+    fn kept_by(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+        robots: Robots,
+        floor: &Floor,
+        me: usize,
+    ) -> Option<By> {
+        if !self.free_of_robots(from, to, robots) {
+            Some(By::Robot)
+        } else if !self.free_of_people(from, to, floor, me) {
+            Some(By::Person)
+        } else if floor.walls.between(from, to) {
+            Some(By::Wall)
+        } else {
+            None
+        }
+    }
+
+    /// Not into another person; one who is in one already may only go away, and
+    /// is not held at all by one who walks through them.
+    fn free_of_people(&self, from: (f64, f64), to: (f64, f64), floor: &Floor, me: usize) -> bool {
+        !floor.any_near(to, self.radius, me, |o| {
+            let apart = |a: (f64, f64)| (a.0 - o.x).hypot(a.1 - o.y);
+            let near = self.radius + o.radius;
+            let within = apart(from) < near;
+            apart(to) < near && !(within && (o.squeezing || apart(to) > apart(from)))
+        })
+    }
+
+    /// May a person at `from` go to `to`, as far as the robots are concerned? Not
+    /// into a robot's body or a moving robot's field. One who is in either
+    /// already may only go away from that robot: walking on towards one that
+    /// brakes would take them into it.
+    fn free_of_robots(&self, from: (f64, f64), to: (f64, f64), robots: Robots) -> bool {
         let (here, there) = (self.circle(from), self.circle(to));
         // (only a robot that reaches to where they go can forbid it)
         !robots.any(there.bounds(), |r| {
             let away = || (to.0 - r.x).hypot(to.1 - r.y) > (from.0 - r.x).hypot(from.1 - r.y);
-            let may = |area: &Body| !overlap(&there, area) || (overlap(&here, area) && away());
-            !(may(&r.body) && r.field.as_ref().is_none_or(may))
+            // (the field as a whole: not out of one part of it and into the next)
+            let may = |into: bool, here: bool| !into || (here && away());
+            !(may(overlap(&there, &r.body), overlap(&here, &r.body))
+                && r.field
+                    .as_ref()
+                    .is_none_or(|f| may(f.overlaps(&there), f.overlaps(&here))))
         })
     }
 
@@ -601,19 +1154,12 @@ impl Walk {
     }
 
     /// Is the way ahead from `walked`, `s` beside the line, clear of the
-    /// `standing` robots?
-    fn is_clear(
-        &self,
-        line: &Line,
-        walked: f64,
-        s: f64,
-        step: f64,
-        standing: &[&RobotSeen],
-    ) -> bool {
+    /// `bodies` (standing robots, people)?
+    fn is_clear(&self, line: &Line, walked: f64, s: f64, step: f64, bodies: &[Body]) -> bool {
         let free_at = |d: f64, room: f64| {
             let (x, y) = line.beside(d, s);
             let there = Body::Circle(Circle::new(point(x, y), room));
-            standing.iter().all(|r| !overlap(&there, &r.body))
+            bodies.iter().all(|b| !overlap(&there, b))
         };
         let looks = (LOOK_AHEAD / LOOK_SPACING).round() as usize;
         // (the next step itself too: beside a corner it can be longer than the
@@ -623,21 +1169,12 @@ impl Walk {
     }
 
     /// Can a person at `walked`, `side` from the line, go sideways to `s` past the
-    /// `standing` robots? (The whole way, not places along it: a corner that it
-    /// grazes by very little would be missed from one place and met from the
-    /// next, and they would flip between two ways past for good.)
-    fn can_step_to(
-        &self,
-        line: &Line,
-        walked: f64,
-        side: f64,
-        s: f64,
-        standing: &[&RobotSeen],
-    ) -> bool {
+    /// `bodies`? (The whole way, not places along it: a corner that it grazes by
+    /// very little would be missed from one place and met from the next, and they
+    /// would flip between two ways past for good.)
+    fn can_step_to(&self, line: &Line, walked: f64, side: f64, s: f64, bodies: &[Body]) -> bool {
         let way = self.swept(line.beside(walked, side), line.beside(walked, s));
-        standing
-            .iter()
-            .all(|r| way.iter().all(|w| !overlap(w, &r.body)))
+        bodies.iter().all(|b| way.iter().all(|w| !overlap(w, b)))
     }
 
     /// A way round for a person who has got no farther for long: places
@@ -646,7 +1183,9 @@ impl Walk {
     /// if there is none. ([`Self::side_for`] looks for one distance from the line
     /// to keep: beside a corner of the line, or between robots, there may be a
     /// way only by several, and they would try the same moves for good.)
-    fn way_round(&self, p: &Person, step: f64, robots: Robots) -> Vec<(f64, f64)> {
+    fn way_round(&self, p: &Person, step: f64, robots: Robots, floor: &Floor) -> Vec<(f64, f64)> {
+        // (of two ways as short: to the left of a robot, to their right of a person)
+        let turn = if p.by_people { -1 } else { 1 };
         // a move to a place beside or cornerwise is no longer than a step
         let apart = (step * std::f64::consts::FRAC_1_SQRT_2).clamp(LEAST_APART, LOOK_SPACING);
         let goal = (p.far + LOOK_AHEAD).min(p.line.length());
@@ -681,12 +1220,16 @@ impl Walk {
             }
             let from = p.line.beside(walked, side);
             for (i, j) in NEIGHBOURS {
-                let to = (at.0 + i, at.1 + j);
+                let to = (at.0 + i, at.1 + j * turn);
                 if to.0 < back || to.0 > ahead || to.1 < right || to.1 > left {
                     continue;
                 }
                 let (walked, side) = place(to);
-                if !found.contains_key(&to) && self.free(from, p.line.beside(walked, side), robots)
+                if !found.contains_key(&to)
+                    && !self.behind_wall(&p.line, walked, side, floor)
+                    && self
+                        .kept_by(from, p.line.beside(walked, side), robots, floor, p.slot)
+                        .is_none()
                 {
                     found.insert(to, at);
                     next.push_back(to);
@@ -698,11 +1241,13 @@ impl Walk {
 
     /// One step along their way round. They give it up where it is no longer
     /// free (a robot has moved).
-    fn go_round(&self, p: &mut Person, step: f64, robots: Robots) {
+    fn go_round(&self, p: &mut Person, step: f64, robots: Robots, floor: &Floor) {
         let mut rest = step;
         while let Some(&(walked, side)) = p.way.last() {
             let (ahead, across) = (walked - p.walked, side - p.side);
-            let far = ahead.hypot(across);
+            // (beside their line, at a bend of it, a move is longer on the floor)
+            let (a, b) = (p.line.beside(p.walked, p.side), p.line.beside(walked, side));
+            let far = ahead.hypot(across).max((b.0 - a.0).hypot(b.1 - a.1));
             // to the places of the way themselves, which were seen to be free;
             // part of the way only if one step does not reach the next
             let whole = far <= rest + 1e-9;
@@ -716,7 +1261,10 @@ impl Walk {
                 (p.walked + ahead * share, p.side + across * share)
             };
             let from = p.line.beside(p.walked, p.side);
-            if !self.free(from, p.line.beside(to.0, to.1), robots) {
+            let kept = self.kept_by(from, p.line.beside(to.0, to.1), robots, floor, p.slot);
+            let behind = self.behind_wall(&p.line, to.0, to.1, floor);
+            if let Some(by) = kept.or(behind.then_some(By::Wall)) {
+                p.by_people = by == By::Person;
                 p.way.clear();
                 return;
             }
@@ -730,26 +1278,85 @@ impl Walk {
     }
 
     /// How far to the side of their line a person at `walked`, now `side` from it,
+    /// should be: past the standing robots ([`Self::side_past_robots`]), and if a
+    /// person ahead is in that way, at a distance inside the walk's width that is
+    /// clear of both. With no such room it is as if the person were not there:
+    /// they then wait behind them.
+    #[allow(clippy::too_many_arguments)]
+    fn side_for(
+        &self,
+        line: &Line,
+        walked: f64,
+        side: f64,
+        step: f64,
+        robots: Robots,
+        floor: &Floor,
+        me: usize,
+    ) -> f64 {
+        let past_robots = self.side_past_robots(line, walked, side, step, robots, floor);
+        let (x, y) = line.beside(walked, side);
+        let at = walked.clamp(0.0, line.length());
+        let (dx, dy) = line.direction(line.end_of_piece(at));
+        let aside = side.abs().max(past_robots.abs()).max(2.0 * self.reach);
+        let sight = self.sight(aside, step);
+        let here = line.at(walked);
+        // the people ahead of them
+        let people: Vec<Body> = floor
+            .near(here, sight, me)
+            .filter(|o| (o.x - x) * dx + (o.y - y) * dy > 0.0)
+            .map(Placed::body)
+            .collect();
+        let clear = |bodies: &[Body], s| self.is_clear(line, walked, s, step, bodies);
+        let can_step_to = |bodies: &[Body], s| self.can_step_to(line, walked, side, s, bodies);
+        if people.is_empty()
+            || (clear(&people, past_robots)
+                && (past_robots == side || can_step_to(&people, past_robots)))
+        {
+            return past_robots;
+        }
+        let mut all = people;
+        all.extend(robots.standing(here, sight).into_iter().map(|r| r.body));
+        let own = line.off_at(walked);
+        // (of two as near, the one to their right)
+        places(side, -self.reach - own, self.reach - own, -1.0)
+            .find(|&s| {
+                !self.behind_wall(line, walked, s, floor) && clear(&all, s) && can_step_to(&all, s)
+            })
+            .unwrap_or(past_robots)
+    }
+
+    /// How far to the side of their line a person at `walked`, now `side` from it,
     /// should be to get past the standing robots ahead: 0 if the line is clear,
     /// else the clear distance that is nearest to where they are (at equal moves
     /// the one farther from the route). One inside the walk's width that they can
     /// step sideways to, else one farther out that they can: never one with a
     /// robot between, which they would wait for, for good. `side` if there is
     /// none within [`BEYOND`]. `step` is how far they go in one step.
-    fn side_for(&self, line: &Line, walked: f64, side: f64, step: f64, robots: Robots) -> f64 {
-        let clear = |standing: &[&RobotSeen], s| self.is_clear(line, walked, s, step, standing);
-        let can_step_to =
-            |standing: &[&RobotSeen], s| self.can_step_to(line, walked, side, s, standing);
+    fn side_past_robots(
+        &self,
+        line: &Line,
+        walked: f64,
+        side: f64,
+        step: f64,
+        robots: Robots,
+        floor: &Floor,
+    ) -> f64 {
+        let clear = |standing: &[Body], s| self.is_clear(line, walked, s, step, standing);
+        let can_step_to = |standing: &[Body], s| self.can_step_to(line, walked, side, s, standing);
         let here = line.at(walked);
+        let bodies = |sight: f64| -> Vec<Body> {
+            let standing = robots.standing(here, sight);
+            standing.into_iter().map(|r| r.body).collect()
+        };
         // back to the line, unless there is a robot both ahead of them and between
         // them and the line
-        let near = robots.standing(here, self.sight(side.abs(), step));
+        let near = bodies(self.sight(side.abs(), step));
         if clear(&near, 0.0) && (clear(&near, side) || can_step_to(&near, 0.0)) {
             return 0.0;
         }
         // (`places` stays within `BEYOND`, or twice `reach` for a very wide walk)
         let farthest = BEYOND.max(2.0 * self.reach).max(side.abs());
-        let standing = robots.standing(here, self.sight(farthest, step));
+        let standing = bodies(self.sight(farthest, step));
         if standing.is_empty() {
             return 0.0;
         }
@@ -760,7 +1367,8 @@ impl Walk {
         // (the last: for one who has a robot on them already and can only get out)
         for ((least, most), stepped) in [(inside, true), (beyond, true), (beyond, false)] {
             for s in places(side, least, most, first) {
-                if clear(&standing, s) && (!stepped || can_step_to(&standing, s)) {
+                let walled = self.behind_wall(line, walked, s, floor);
+                if !walled && clear(&standing, s) && (!stepped || can_step_to(&standing, s)) {
                     return s;
                 }
             }
@@ -769,48 +1377,91 @@ impl Walk {
     }
 
     /// One step of a person on the floor.
-    fn advance(&self, p: &mut Person, dt: f64, robots: Robots, waited: &mut Waited) {
+    fn advance(&self, p: &mut Person, dt: f64, robots: Robots, floor: &Floor, waited: &mut Waited) {
         let length = p.line.length();
+        let step = self.speed * dt;
         if p.walked >= length {
-            p.stood += dt;
+            if matches!(p.leg, Leg::At | Leg::FromPlace) {
+                self.arrive(p, dt, step, robots, floor);
+            } else {
+                p.squeezing = false;
+                p.stood += dt;
+            }
             return;
         }
-        let step = self.speed * dt;
         // one who has got no farther for long looks for a way round (and again
         // that long after, if there was none or they gave it up): only where a
-        // standing robot is, as nobody steps back for a moving one
+        // standing robot or a person is, as nobody steps back for a moving robot
         let long = (LOOK_ROUND_AFTER / dt).ceil() as u64;
-        if p.way.is_empty() && p.waiting > 0 && p.waiting.is_multiple_of(long.max(1)) {
-            let sight = self.sight(p.side.abs(), step);
-            let (x, y) = p.line.at(p.walked);
-            let near = Body::Circle(Circle::new(point(x, y), sight));
-            // (the index gives those that may be near, not only those that are)
-            let standing = robots.standing((x, y), sight);
-            if standing.iter().any(|r| overlap(&near, &r.body)) {
-                p.way = self.way_round(p, step, robots);
+        // (one who walks through people does not look at them, but a robot can
+        // hold them, so they look for a way round it)
+        let nobody = Floor {
+            walls: floor.walls.clone(),
+            ..Floor::default()
+        };
+        if p.waiting > 0 && p.waiting.is_multiple_of(long.max(1)) {
+            let among = if p.squeezing { &nobody } else { floor };
+            if p.way.is_empty() {
+                let sight = self.sight(p.side.abs(), step);
+                let (x, y) = p.line.at(p.walked);
+                let near = Body::Circle(Circle::new(point(x, y), sight));
+                // (the index gives those that may be near, not only those that are)
+                let standing = robots.standing((x, y), sight);
+                let person = among.any_near((x, y), sight, p.slot, |o| {
+                    (o.x - x).hypot(o.y - y) < sight + o.radius
+                });
+                if person || standing.iter().any(|r| overlap(&near, &r.body)) {
+                    p.way = self.way_round(p, step, robots, among);
+                }
+            }
+            // held by people with no way round, or still after one that did not
+            // get them on
+            if !p.squeezing && p.by_people && (p.way.is_empty() || p.waiting >= 2 * long) {
+                p.squeezing = true;
+                p.way.clear();
+                waited.squeezes += 1;
             }
         }
+        let among = if p.squeezing { &nobody } else { floor };
         if p.way.is_empty() {
-            self.walk_on(p, step, robots);
+            self.walk_on(p, step, robots, among);
         } else {
-            self.go_round(p, step, robots);
+            self.go_round(p, step, robots, among);
         }
         // not only standing: going only sideways, back, or over the same way
         // again is waiting too (the small part is for rounding)
         if p.walked > p.far + 1e-6 {
             p.far = p.walked;
-            p.waiting = 0;
+            (p.waiting, p.of_robots, p.of_people) = (0, 0, 0);
+            if p.squeezing && self.is_through(p, floor) {
+                p.squeezing = false;
+            }
         } else {
             count_wait(p, waited);
         }
     }
 
+    /// Is one who walked through people clear of them: where they are, and for
+    /// the length of a person ahead?
+    fn is_through(&self, p: &Person, floor: &Floor) -> bool {
+        [0.0, self.radius, 2.0 * self.radius].iter().all(|ahead| {
+            let at = p.line.beside(p.walked + ahead, p.side);
+            !self.touches(at, floor, p.slot)
+        })
+    }
+
+    /// Does `p` stand at the end of a walk that is no visit? Others walk through
+    /// them there.
+    fn stands_at_end(&self, p: &Person) -> bool {
+        self.back_route.is_none() && p.ride.up.is_none() && p.walked >= p.line.length()
+    }
+
     /// One step of a person who is on their way: along their line, or past a
     /// standing robot.
-    fn walk_on(&self, p: &mut Person, step: f64, robots: Robots) {
+    fn walk_on(&self, p: &mut Person, step: f64, robots: Robots, floor: &Floor) {
         let length = p.line.length();
         let from = p.line.beside(p.walked, p.side);
-        let target = self.side_for(&p.line, p.walked, p.side, step, robots);
+        let target = self.side_for(&p.line, p.walked, p.side, step, robots, floor, p.slot);
         let off = target - p.side;
         // sideways at most at 45 degrees, the rest of the step along the line
         let most = step * std::f64::consts::FRAC_1_SQRT_2;
@@ -824,6 +1475,11 @@ impl Walk {
         // it, else only sideways; on the way past a standing robot, both, else
         // only sideways, else back, to make room for the step aside at its corner
         let sideways = (0.0, off.clamp(-step, step));
+        // one inside the width who is to stay inside it does: their line moves
+        // sideways under them while they step, which would take them out by that
+        let inside =
+            |walked: f64, side: f64| (p.line.off_at(walked) + side).abs() <= self.reach + 1e-9;
+        let stays = inside(p.walked, p.side) && inside(p.walked, target);
         let tries: &[(f64, f64)] = if across == 0.0 {
             &[(step, 0.0)]
         } else if target == 0.0 {
@@ -842,25 +1498,32 @@ impl Walk {
         } else {
             &[]
         };
+        let (mut of_robot, mut of_person) = (false, false);
         for &(ahead, across) in tries.iter().chain(out) {
-            let walked = (p.walked + ahead).clamp(0.0, length);
-            let side = p.side + across;
-            if (walked, side) != (p.walked, p.side)
-                && self.free(from, p.line.beside(walked, side), robots)
-            {
-                (p.walked, p.side) = (walked, side);
-                break;
+            let mut to = ((p.walked + ahead).clamp(0.0, length), p.side + across);
+            if stays {
+                let own = p.line.off_at(to.0);
+                to.1 = to.1.clamp(-self.reach - own, self.reach - own);
+            }
+            let (walked, side) = p.line.cut((p.walked, p.side), to, step);
+            if (walked, side) == (p.walked, p.side) {
+                continue;
+            }
+            let kept = self.kept_by(from, p.line.beside(walked, side), robots, floor, p.slot);
+            let behind = self.behind_wall(&p.line, walked, side, floor);
+            match kept.or(behind.then_some(By::Wall)) {
+                None => {
+                    (p.walked, p.side) = (walked, side);
+                    break;
+                }
+                Some(By::Robot) => of_robot = true,
+                Some(By::Person) => of_person = true,
+                Some(By::Wall) => {}
             }
         }
-    }
-
-    /// Where the people of this walk who are on the floor are, `(number, x, y,
-    /// radius)`.
-    pub(crate) fn places(&self) -> impl Iterator<Item = (u64, f64, f64, f64)> + '_ {
-        self.people.iter().filter(|p| !p.outside).map(|p| {
-            let (x, y) = p.line.beside(p.walked, p.side);
-            (p.number, x, y, self.radius)
-        })
+        if of_robot || of_person {
+            p.by_people = !of_robot;
+        }
     }
 
     /// The people of this walk who are on the floor now.
@@ -869,7 +1532,7 @@ impl Walk {
             let (x, y) = p.line.beside(p.walked, p.side);
             PersonStatus {
                 id: format!("{}-{}", self.id, p.number),
-                map: self.map,
+                map: self.map_of(p),
                 x,
                 y,
                 radius: self.radius,
@@ -881,8 +1544,14 @@ impl Walk {
 /// `p` waits this step.
 fn count_wait(p: &mut Person, waited: &mut Waited) {
     p.waiting += 1;
-    waited.ticks += 1;
-    waited.longest = waited.longest.max(p.waiting);
+    let (of_wait, tally) = if p.by_people {
+        (&mut p.of_people, &mut waited.people)
+    } else {
+        (&mut p.of_robots, &mut waited.robots)
+    };
+    *of_wait += 1;
+    tally.ticks += 1;
+    tally.longest = tally.longest.max(*of_wait);
 }
 
 /// What people and robots did to each other in a run.
@@ -901,8 +1570,21 @@ pub struct PeopleReport {
     /// got no farther on their way than they had been, standing, or going to
     /// the side or back.
     pub waited_seconds: f64,
-    /// The longest one person waited without a break, seconds.
+    /// The most seconds of one person's wait without a break that were for
+    /// robots.
     pub longest_wait_seconds: f64,
+    /// As `waited_seconds`, for other people.
+    pub waited_for_people_seconds: f64,
+    /// As `longest_wait_seconds`, for other people.
+    pub longest_wait_for_people_seconds: f64,
+    /// Times a person held by people walked through them.
+    pub squeezes: usize,
+    /// People on a visit who got to a chair.
+    pub sat: usize,
+    /// Those who got to a standing place, with no chair free.
+    pub stood: usize,
+    /// Those who turned back with no place free.
+    pub turned_back: usize,
 }
 
 #[cfg(test)]
@@ -919,7 +1601,137 @@ mod tests {
             list: robots,
             grid: &grid,
         };
-        walk.advance(person, dt, robots, w);
+        walk.advance(person, dt, robots, &Floor::default(), w);
+    }
+
+    /// Walks along `lines`, each with one person at its start, all on one floor
+    /// with the standing `robots`; `steps` steps of 0.05 s. The closest two
+    /// came, and where the first one was then.
+    fn meet(
+        lines: &[[(f64, f64); 2]],
+        width: f64,
+        robots: &[RobotSeen],
+        steps: usize,
+    ) -> (Vec<Person>, f64, (f64, f64), Waited) {
+        let mut floor = Floor::default();
+        let mut walks: Vec<(Walk, Person)> = Vec::new();
+        for (k, line) in lines.iter().enumerate() {
+            let spec = WalkSpec {
+                id: format!("w{k}"),
+                map: "L1".into(),
+                points: line.to_vec(),
+                per_hour: 1.0,
+                speed: 1.2,
+                stand: 0.0,
+                diameter: 0.5,
+                width,
+                seats: Vec::new(),
+                standing_places: Vec::new(),
+            };
+            let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
+            let mut person = Person {
+                number: 1,
+                outside: false,
+                line: walk.route.clone(),
+                walked: 0.0,
+                side: 0.0,
+                stood: 0.0,
+                far: 0.0,
+                waiting: 0,
+                of_robots: 0,
+                of_people: 0,
+                by_people: false,
+                slot: NOBODY,
+                squeezing: false,
+                way: Vec::new(),
+                leg: Leg::Out,
+                back: None,
+                place: None,
+                ride: Ride::default(),
+            };
+            walk.put(&mut person, k, &mut floor);
+            walks.push((walk, person));
+        }
+        let mut grid = Grid::default();
+        for (i, r) in (0..).zip(robots) {
+            grid.insert(i, r.area());
+        }
+        let robots = Robots {
+            list: robots,
+            grid: &grid,
+        };
+        let (mut closest, mut first) = (f64::INFINITY, (0.0, 0.0));
+        let mut waited = Waited::default();
+        for _ in 0..steps {
+            for (walk, person) in &mut walks {
+                walk.advance(person, 0.05, robots, &floor, &mut waited);
+                let at = person.line.beside(person.walked, person.side);
+                floor.move_to(person.slot, at, person.squeezing);
+            }
+            let at: Vec<(f64, f64)> = floor.people.iter().map(|p| (p.x, p.y)).collect();
+            for (i, a) in at.iter().enumerate() {
+                for b in at.iter().skip(i + 1) {
+                    let apart = (a.0 - b.0).hypot(a.1 - b.1);
+                    if apart < closest {
+                        (closest, first) = (apart, at[0]);
+                    }
+                }
+            }
+        }
+        let people = walks.into_iter().map(|(_, p)| p).collect();
+        (people, closest, first, waited)
+    }
+
+    #[test]
+    fn two_who_meet_head_on_pass_each_to_their_right() {
+        let lines = [[(0.0, 0.0), (10.0, 0.0)], [(10.0, 0.0), (0.0, 0.0)]];
+        let (people, closest, first, waited) = meet(&lines, 2.5, &[], 400);
+        assert!(closest >= 0.5 - 1e-9, "closest {closest}");
+        // (the first walks towards +x: their right is -y)
+        assert!(first.1 < 0.0, "{first:?}");
+        for p in &people {
+            assert_eq!(p.walked, p.line.length(), "side {}", p.side);
+        }
+        assert_eq!(waited.robots.ticks, 0);
+    }
+
+    #[test]
+    fn with_no_room_they_wait_and_then_go_round() {
+        let lines = [[(0.0, 0.0), (10.0, 0.0)], [(10.0, 0.0), (0.0, 0.0)]];
+        let (people, closest, _, waited) = meet(&lines, 0.5, &[], 600);
+        assert!(closest >= 0.5 - 1e-9, "closest {closest}");
+        for p in &people {
+            assert_eq!(p.walked, p.line.length(), "side {}", p.side);
+        }
+        // (3 s of waiting before the way round)
+        assert!(waited.people.longest >= 60, "{waited:?}");
+        assert_eq!(waited.robots.ticks, 0, "{waited:?}");
+    }
+
+    /// Between two long standing robots there is room for one only: two who meet
+    /// there have no way round.
+    #[test]
+    fn two_who_cannot_get_past_each_other_walk_through() {
+        let lines = [[(0.0, 0.0), (10.0, 0.0)], [(10.0, 0.0), (0.0, 0.0)]];
+        let wall = |y: f64| RobotSeen {
+            map: 0,
+            x: 5.0,
+            y,
+            body: Body::Rect(OrientedRect::new(point(5.0, y), point(1.0, 0.0), 8.0, 0.3)),
+            moving: false,
+            field: None,
+        };
+        let walls = [wall(0.65), wall(-0.65)];
+        let (people, closest, _, waited) = meet(&lines, 0.5, &walls, 600);
+        assert!(closest < 0.5, "closest {closest}");
+        assert!(waited.squeezes >= 1, "{waited:?}");
+        // (after 3 s of waiting, not much longer)
+        let longest = waited.people.longest;
+        assert!((55..=130).contains(&longest), "{waited:?}");
+        for p in &people {
+            assert_eq!(p.walked, p.line.length(), "side {}", p.side);
+            assert!(!p.squeezing);
+        }
     }
 
     /// A robot drove into a person who was passing it on one side, and another
@@ -935,6 +1747,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 0.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let mut walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         let robot = |x: f64, y: f64, radius: f64| RobotSeen {
@@ -956,7 +1770,16 @@ mod tests {
             stood: 0.0,
             far: 3.0,
             waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
             way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride::default(),
         };
         let mut waited = Waited::default();
         for _ in 0..400 {
@@ -981,6 +1804,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 2.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         let line = Line::new(
@@ -1022,7 +1847,16 @@ mod tests {
             stood: 0.0,
             far: 4.594_509_6,
             waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
             way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride::default(),
         };
         let mut waited = Waited::default();
         for _ in 0..600 {
@@ -1046,6 +1880,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 2.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         let line = Line::new(
@@ -1074,7 +1910,16 @@ mod tests {
             stood: 0.0,
             far: 10.039_628_238_068_872,
             waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
             way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride::default(),
         };
         let mut waited = Waited::default();
         for _ in 0..600 {
@@ -1097,6 +1942,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 2.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         let line = Line::new(
@@ -1136,7 +1983,16 @@ mod tests {
             stood: 0.0,
             far: walked,
             waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
             way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride::default(),
         };
         let mut waited = Waited::default();
         for _ in 0..600 {
@@ -1159,6 +2015,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 2.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         let line = Line::new(
@@ -1185,24 +2043,37 @@ mod tests {
         ];
         // (the line of the run is cut short at its start)
         let walked = 26.307418760208 - 21.601363066118;
-        let mut person = Person {
-            number: 1,
-            outside: false,
-            line,
-            walked,
-            side: -0.127279220614,
-            stood: 0.0,
-            far: 26.522565946466 - 21.601363066118,
-            waiting: 0,
-            way: Vec::new(),
-        };
-        let mut waited = Waited::default();
-        for _ in 0..600 {
-            advance(&walk, &mut person, 0.05, &robots, &mut waited);
+        // (one who walks through people is held by a robot like anyone)
+        for squeezing in [false, true] {
+            let mut person = Person {
+                number: 1,
+                outside: false,
+                line: line.clone(),
+                walked,
+                side: -0.127279220614,
+                stood: 0.0,
+                far: 26.522565946466 - 21.601363066118,
+                waiting: 0,
+                of_robots: 0,
+                of_people: 0,
+                by_people: false,
+                slot: NOBODY,
+                squeezing,
+                way: Vec::new(),
+                leg: Leg::Out,
+                back: None,
+                place: None,
+                ride: Ride::default(),
+            };
+            let mut waited = Waited::default();
+            for _ in 0..600 {
+                advance(&walk, &mut person, 0.05, &robots, &mut waited);
+            }
+            assert_eq!(person.walked, person.line.length(), "side {}", person.side);
+            // (not at once: only after they have waited)
+            let longest = waited.robots.longest;
+            assert!(longest >= 60, "waited {longest} steps");
         }
-        assert_eq!(person.walked, person.line.length(), "side {}", person.side);
-        // (not at once: only after they have waited)
-        assert!(waited.longest >= 60, "waited {} steps", waited.longest);
     }
 
     /// One who goes over the same way again is waiting, though they move.
@@ -1217,6 +2088,8 @@ mod tests {
             stand: 0.0,
             diameter: 0.5,
             width: 0.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
         };
         let walk = Walk::new(1, &spec, 0, 0.0).unwrap();
         // at 1 m, having been at 2 m: ten steps of 0.1 m to get there again
@@ -1229,12 +2102,22 @@ mod tests {
             stood: 0.0,
             far: 2.0,
             waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
             way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride::default(),
         };
         let mut waited = Waited::default();
         for _ in 0..30 {
             advance(&walk, &mut person, 0.1, &[], &mut waited);
         }
-        assert_eq!((waited.ticks, waited.longest, person.waiting), (10, 10, 0));
+        let Tally { ticks, longest } = waited.robots;
+        assert_eq!((ticks, longest, person.waiting), (10, 10, 0));
     }
 }

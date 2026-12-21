@@ -18,7 +18,7 @@ use togo::prelude::{Circle, point};
 use crate::collision::{self, Body};
 use crate::graph::{Corridor, CorridorReference};
 use crate::path::Path;
-use crate::safety::{LATERAL_MARGIN, field_ahead};
+use crate::safety::{LATERAL_MARGIN, field_along};
 use crate::spec::Shape;
 
 /// The tightest arc (m) a swerve may have (assumed).
@@ -308,12 +308,32 @@ pub fn swerve(
         return Err(NoSwerve::NotNeeded);
     }
 
-    let field_clear = |along: f64, left: f64, turn: f64| {
-        let (x, y) = line.world(along, left);
-        let (sin, cos) = (line.heading + turn).sin_cos();
-        let pose = (x, y, line.heading + turn);
-        let ahead = Body::Rect(field_ahead(shape, pose, (cos, sin), field));
-        collision::gap(&ahead, &body) >= FIELD_SPARE - EPS
+    // the field of the robot on the way `shift`, which bends where the way does
+    let outermost = match *shape {
+        Shape::Rect {
+            cx,
+            cy,
+            half_length,
+            half_width,
+        } => (cx.abs() + half_length).hypot(cy.abs() + half_width),
+        Shape::Circle { cx, cy, radius } => cx.hypot(cy) + radius,
+    };
+    let field_clear = |shift: &Shift, along: f64| {
+        // from farther than this the field cannot reach the object (and it
+        // need not be built)
+        let reach =
+            field + shift.offset.abs() + outermost + object.radius + LATERAL_MARGIN + FIELD_SPARE;
+        let (x, y) = line.world(along, shift.at(along).0);
+        if (x - object.x).hypot(y - object.y) > reach {
+            return true;
+        }
+        let ahead = field_along(shape, field, |further| {
+            let (left, turn) = shift.at(along + further);
+            let (x, y) = line.world(along + further, left);
+            let (sin, cos) = (line.heading + turn).sin_cos();
+            ((x, y, line.heading + turn), (cos, sin))
+        });
+        ahead.gap(&body) >= FIELD_SPARE - EPS
     };
 
     let (middle, aside) = line.local(object.x, object.y);
@@ -347,10 +367,10 @@ pub fn swerve(
     let fits = |shift: &Shift| {
         places(shift.leaves_at(), shift.back_at()).all(|along| {
             let (left, turn) = shift.at(along);
-            clear_of_object(along, left, turn)
-                && line.inside(shape, along, left, turn)
-                && field_clear(along, left, turn)
+            clear_of_object(along, left, turn) && line.inside(shape, along, left, turn)
         })
+        // (the field, the dearest to ask about, only of a way the body can take)
+        && places(shift.leaves_at(), shift.back_at()).all(|along| field_clear(shift, along))
     };
     let mut best: Option<Shift> = None;
     for (offset, _) in shifts.into_iter().zip(wide).filter(|&(_, wide)| wide) {
@@ -445,11 +465,13 @@ mod tests {
             let length = s.path.length();
             for i in 0..=1000 {
                 let at = length * f64::from(i) / 1000.0;
-                let (x, y) = s.path.point_at(at);
-                let (sin, cos) = s.path.tangent_at(at).sin_cos();
-                let pose = (x, y, s.path.tangent_at(at));
-                let ahead = Body::Rect(field_ahead(&SQUARE, pose, (cos, sin), field));
-                assert!(collision::gap(&ahead, &chair) > 0.0, "{field} at {x} {y}");
+                let ahead = field_along(&SQUARE, field, |further| {
+                    let (x, y) = s.path.point_at(at + further);
+                    let heading = s.path.tangent_at(at + further);
+                    let (sin, cos) = heading.sin_cos();
+                    ((x, y, heading), (cos, sin))
+                });
+                assert!(ahead.gap(&chair) > 0.0, "{field} at {at}");
             }
         }
     }
