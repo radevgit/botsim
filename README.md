@@ -1,3 +1,5 @@
+[简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [日本語](README.ja.md)
+
 # botsim
 
 Warehouse fleet simulator for mobile robots (AMR, AGV, forklifts). Test your

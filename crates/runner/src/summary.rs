@@ -145,6 +145,25 @@ pub struct PeopleSummary {
     pub stood: usize,
     /// Those who turned back with no place free.
     pub turned_back: usize,
+    /// The lifts people ride, one each; left out if there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lifts: Vec<PeopleLiftSummary>,
+}
+
+/// What a lift that people ride did for them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PeopleLiftSummary {
+    /// The lift's id.
+    pub lift: String,
+    /// People who got out at the floor they went to.
+    pub rides: usize,
+    /// Seconds one waited for the lift on average, from coming near it to being
+    /// let in (0 if none was).
+    pub mean_wait_seconds: f64,
+    /// The longest such wait.
+    pub longest_wait_seconds: f64,
+    /// Times a door closed with somebody still waiting on that floor.
+    pub left_behind: usize,
 }
 
 /// The batteries of the run (charging brief).
@@ -944,6 +963,21 @@ fn run_controller<P: TrafficPolicy, E: From<ScenarioError>>(
             sat: p.sat,
             stood: p.stood,
             turned_back: p.turned_back,
+            lifts: world
+                .people_lift_report()
+                .into_iter()
+                .map(|l| PeopleLiftSummary {
+                    lift: l.lift,
+                    rides: l.rides,
+                    mean_wait_seconds: if l.boarded == 0 {
+                        0.0
+                    } else {
+                        round_micro(l.waited_seconds / l.boarded as f64)
+                    },
+                    longest_wait_seconds: round_micro(l.longest_wait_seconds),
+                    left_behind: l.left_behind,
+                })
+                .collect(),
         }),
         battery: world.battery_report().map(|b| BatterySummary {
             robots: b.robots,

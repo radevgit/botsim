@@ -19,7 +19,7 @@ use botsim_model::safety::Field;
 use togo::prelude::{Circle, point};
 
 use crate::cabin::Cabin;
-pub use crate::cabin::LiftWants;
+pub use crate::cabin::{LiftTally, LiftWants};
 use crate::index::Grid;
 pub use crate::walk::{MAX_PER_HOUR, PeopleReport, PersonStatus, RobotSeen, WalkSpec};
 use crate::walk::{Site, Stage, WAY_LENGTH, Waited, Walk, is_route};
@@ -234,6 +234,13 @@ impl Crowd {
         self.cabins
             .get(lift)
             .map_or_else(LiftWants::default, |c| c.wants)
+    }
+
+    /// What the lift `lift` has done for the people so far.
+    pub fn lift_tally(&self, lift: usize) -> LiftTally {
+        self.cabins
+            .get(lift)
+            .map_or_else(LiftTally::default, |c| c.tally)
     }
 
     /// The people in the cabin of the lift `lift`.
@@ -820,6 +827,15 @@ mod tests {
         assert!(spread >= 3, "{spread} wait round the door");
         let down = floors.values().filter(|f| *f == &[0, 1, 0]).count();
         assert!(down >= 20, "{down} of {} came back down", floors.len());
+        // (each of those rode twice; at most the 2 places are in the cabin now)
+        let t = crowd.lift_tally(lift);
+        assert!(t.rides >= 40, "{t:?}");
+        assert!(t.boarded >= t.rides && t.boarded - t.rides <= 2, "{t:?}");
+        assert!(
+            t.waited_seconds > 0.0
+                && t.longest_wait_seconds * (t.boarded as f64) >= t.waited_seconds
+        );
+        assert!(t.left_behind > 0, "{t:?}");
     }
 
     #[test]

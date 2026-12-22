@@ -88,6 +88,23 @@ pub struct BatteryReport {
     pub charging_seconds: f64,
 }
 
+/// What one lift that people ride did for them (see [`World::people_lift_report`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PeopleLiftReport {
+    /// The lift's id.
+    pub lift: String,
+    /// People who got out at the floor they went to.
+    pub rides: usize,
+    /// People who were let in.
+    pub boarded: usize,
+    /// Seconds those had waited, from coming near the lift to being let in,
+    /// added up, and the longest.
+    pub waited_seconds: f64,
+    pub longest_wait_seconds: f64,
+    /// Times a door closed with somebody still waiting on that floor.
+    pub left_behind: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum WorldError {
     DuplicateRobot(RobotId),
@@ -798,6 +815,26 @@ impl World {
             longest_wait_for_people_seconds: longest_for_people as f64 * self.dt,
             squeezes: self.crowd.squeezes() as usize,
         })
+    }
+
+    /// What each lift people ride did for them, in the order the lifts were
+    /// made people's; empty if there is none.
+    pub fn people_lift_report(&self) -> Vec<PeopleLiftReport> {
+        self.people_lifts
+            .iter()
+            .enumerate()
+            .map(|(lift, &k)| {
+                let t = self.crowd.lift_tally(lift);
+                PeopleLiftReport {
+                    lift: self.lifts[k].spec().id.clone(),
+                    rides: t.rides as usize,
+                    boarded: t.boarded as usize,
+                    waited_seconds: t.waited_seconds,
+                    longest_wait_seconds: t.longest_wait_seconds,
+                    left_behind: t.left_behind as usize,
+                }
+            })
+            .collect()
     }
 
     /// Does robot `i` drive or turn? (A robot that brakes still drives; one that

@@ -600,7 +600,10 @@ each lift and door by its number.
   people (`waited_for_people_seconds`, `longest_wait_for_people_seconds`), the
   `squeezes` (times one began to walk through people), and of the visits those
   who got to a chair (`sat`), to a standing place (`stood`) or found neither
-  free (`turned_back`).
+  free (`turned_back`). For each lift people ride, `lifts` gives `rides` (those
+  who got out at their floor), `mean_wait_seconds` and `longest_wait_seconds`
+  (from coming near the lift until let in) and `left_behind` (times the door
+  closed with somebody still waiting on that floor).
 - There are no obstacles or doors for people.
 - Walls exist only with `[site] geometry`: nobody steps through a wall, rack or
   shelf of that file, on their way, beside it, round a robot or through people.

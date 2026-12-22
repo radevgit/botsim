@@ -26,6 +26,21 @@ pub struct LiftWants {
     pub release: bool,
 }
 
+/// What a lift did for the people so far.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LiftTally {
+    /// People who got out at the floor they went to.
+    pub rides: u64,
+    /// People who were let in, with the seconds they had waited (from coming
+    /// near the lift to being let in), added up and the longest.
+    pub boarded: u64,
+    pub waited_seconds: f64,
+    pub longest_wait_seconds: f64,
+    /// Times a door closed on a floor with somebody still waiting there (the
+    /// cabin was full, or the hold ran out).
+    pub left_behind: u64,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Cabin {
     places: u32,
@@ -36,6 +51,9 @@ pub(crate) struct Cabin {
     /// When the next one can get out or in, seconds.
     next: f64,
     pub(crate) wants: LiftWants,
+    pub(crate) tally: LiftTally,
+    /// Somebody was left waiting at this opening of the door, and counted.
+    left_counted: bool,
 }
 
 impl Cabin {
@@ -46,6 +64,8 @@ impl Cabin {
             since: None,
             next: 0.0,
             wants: LiftWants::default(),
+            tally: LiftTally::default(),
+            left_counted: false,
         }
     }
 
@@ -80,6 +100,7 @@ impl Cabin {
         };
         let Some(here) = self.open else {
             self.since = None;
+            self.left_counted = false;
             return;
         };
         let since = *self.since.get_or_insert(now);
@@ -94,11 +115,16 @@ impl Cabin {
         if now >= self.next {
             if let Some((k, r)) = out {
                 walks[k].go_out(r.index);
+                self.tally.rides += 1;
                 self.next = now + STEP_IN;
                 return;
             }
             if let Some((k, r)) = waiting {
                 walks[k].go_in(r.index, floors.entry(here).or_default());
+                let waited = now - r.since;
+                self.tally.boarded += 1;
+                self.tally.waited_seconds += waited;
+                self.tally.longest_wait_seconds = self.tally.longest_wait_seconds.max(waited);
                 self.next = now + STEP_IN;
                 return;
             }
@@ -108,5 +134,9 @@ impl Cabin {
         // (one who has no room yet to step out keeps the door open for good)
         self.wants.release =
             out.is_none() && first(Stage::Leaving, Some(here)).is_none() && !(held && more);
+        if self.wants.release && !self.left_counted && first(Stage::Waiting, Some(here)).is_some() {
+            self.tally.left_behind += 1;
+            self.left_counted = true;
+        }
     }
 }
