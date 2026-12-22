@@ -121,8 +121,17 @@ pub enum WorldError {
     BadWalk(String),
     /// Two walks with one id.
     DuplicateWalk(String),
-    /// A walk whose line goes through a wall (see [`World::add_wall`]).
-    WalkThroughWall(String),
+    /// A walk with no way round the walls (see [`World::add_wall`]).
+    NoWayForWalk(String),
+    /// People were to ride a lift that has stops for robots.
+    SharedLift(String),
+    /// A lift for people needs at least one place, and is set up once.
+    BadLiftPlaces(String),
+    /// A walk names a lift it cannot ride.
+    BadRide {
+        walk: String,
+        lift: String,
+    },
     /// A lift is wrong, or a call to it.
     Lift(LiftError),
     DuplicateLift(String),
@@ -197,13 +206,27 @@ impl fmt::Display for WorldError {
                 "walk \"{id}\" needs at least two finite `points`, no two in a row the same, a \
                  `per_hour` above 0 and at most {MAX_PER_HOUR}, a `speed` and a `diameter` above \
                  0, a `stand` of 0 or more (seconds) and a `width` of at least the `diameter`; \
-                 the `points` of its `ride` as its own, and `seconds` of 0 or more"
+                 the `points` of its `ride` as its own"
+            ),
+            WorldError::SharedLift(id) => write!(
+                f,
+                "lift \"{id}\" has `stops` for robots: people and robots do not share a lift"
+            ),
+            WorldError::BadLiftPlaces(id) => write!(
+                f,
+                "lift \"{id}\": `people` needs to be at least 1, set once"
+            ),
+            WorldError::BadRide { walk, lift } => write!(
+                f,
+                "walk \"{walk}\" cannot ride \"{lift}\": it needs to be a lift for people (a \
+                 `[[lift]]` with `people`) that stops at the walk's `map` and at the `map` of \
+                 its `ride`, two different floors"
             ),
             WorldError::DuplicateWalk(id) => write!(f, "walk \"{id}\" exists already"),
-            WorldError::WalkThroughWall(id) => write!(
+            WorldError::NoWayForWalk(id) => write!(
                 f,
-                "walk \"{id}\" goes through a wall of the `[site]` `geometry`, \
-                 with its `points` or those of its `ride`"
+                "walk \"{id}\" finds no way round the walls of the `[site]` `geometry` \
+                 between its `points`, or those of its `ride`"
             ),
             WorldError::BadBreakdown { at, repair_after } => write!(
                 f,
@@ -273,6 +296,9 @@ pub struct World {
     obstacles: Vec<Obstacle>,
     /// The walks of the people ([`World::add_walk`]).
     crowd: Crowd,
+    /// The lifts people ride, as positions in `lifts`, in the order the crowd
+    /// numbers them.
+    people_lifts: Vec<usize>,
     /// What people and robots did to each other ([`World::people_report`]).
     people_stops: usize,
     people_stop_ticks: u64,
@@ -395,6 +421,7 @@ impl World {
             safety_stops: 0,
             obstacles: Vec::new(),
             crowd: Crowd::default(),
+            people_lifts: Vec::new(),
             people_stops: 0,
             people_stop_ticks: 0,
             contacts_by_robot: 0,
@@ -675,7 +702,7 @@ impl World {
             .map_err(|e| match e {
                 WalkError::Bad => WorldError::BadWalk(spec.id),
                 WalkError::Duplicate => WorldError::DuplicateWalk(spec.id),
-                WalkError::Wall => WorldError::WalkThroughWall(spec.id),
+                WalkError::NoWay => WorldError::NoWayForWalk(spec.id),
             })
     }
 
@@ -694,22 +721,51 @@ impl World {
         Ok(())
     }
 
-    /// Let the walk `id` go on by lift to the floor `map` and walk `points`
-    /// there, after `seconds` in the lift (see [`botsim_crowd::Crowd::set_ride`]).
+    /// Make the lift `lift_id` one that people ride, with room for `places` of
+    /// them. It must have no stops: people and robots do not share a lift. The
+    /// world calls it and closes its door as the people want.
+    pub fn set_lift_people(&mut self, lift_id: &str, places: u32) -> Result<(), WorldError> {
+        let k = self.lift_index(lift_id)?;
+        if !self.lifts[k].spec().stops.is_empty() {
+            return Err(WorldError::SharedLift(lift_id.to_string()));
+        }
+        if places == 0 || self.people_lifts.contains(&k) {
+            return Err(WorldError::BadLiftPlaces(lift_id.to_string()));
+        }
+        self.crowd.add_lift(places);
+        self.people_lifts.push(k);
+        Ok(())
+    }
+
+    /// Let the walk `id` go on by the lift `lift_id` to the floor `map` and walk
+    /// `points` there (see [`botsim_crowd::Crowd::set_ride`]).
     pub fn add_ride(
         &mut self,
         id: &str,
         map: &str,
         points: &[(f64, f64)],
-        seconds: f64,
+        lift_id: &str,
     ) -> Result<(), WorldError> {
         let Some(map) = self.graph.map_idx(map) else {
             return Err(WorldError::UnknownMap(map.to_string()));
         };
+        let from = self.crowd.walk_map(id);
+        let lift = self.people_lifts.iter().position(|&k| {
+            let spec = self.lifts[k].spec();
+            spec.id == lift_id
+                && from.is_some_and(|m| m != map && spec.floors.contains(&m))
+                && spec.floors.contains(&map)
+        });
+        let Some(lift) = lift else {
+            return Err(WorldError::BadRide {
+                walk: id.to_string(),
+                lift: lift_id.to_string(),
+            });
+        };
         self.crowd
-            .set_ride(id, map, points, seconds)
+            .set_ride(id, map, points, lift)
             .map_err(|e| match e {
-                WalkError::Wall => WorldError::WalkThroughWall(id.to_string()),
+                WalkError::NoWay => WorldError::NoWayForWalk(id.to_string()),
                 _ => WorldError::BadWalk(id.to_string()),
             })
     }
@@ -992,12 +1048,42 @@ impl World {
         self.tick += 1;
         if !self.crowd.is_empty() {
             let robots = self.near();
+            for (lift, &k) in self.people_lifts.iter().enumerate() {
+                let spec = self.lifts[k].spec();
+                let open = self.lifts[k].open_floor();
+                let map = open.and_then(|f| spec.floors.get(f).copied());
+                self.crowd.set_lift_door(lift, map);
+            }
             self.crowd
                 .step(self.tick as f64 * self.dt, self.dt, &robots);
+            self.run_people_lifts();
         }
         self.check_collisions();
         self.check_deadlocks();
         self.notify_observer();
+    }
+
+    /// Close the doors of the lifts people ride and call them, as the people
+    /// want.
+    fn run_people_lifts(&mut self) {
+        for (lift, &k) in self.people_lifts.iter().enumerate() {
+            let wants = self.crowd.lift_wants(lift);
+            let cabin = &mut self.lifts[k];
+            if wants.release {
+                cabin.release();
+            }
+            // (only an idle one, so that no call is queued over and over)
+            if cabin.is_idle() {
+                let floors = &cabin.spec().floors;
+                let floor = wants
+                    .call
+                    .and_then(|map| floors.iter().position(|&m| m == map));
+                if let Some(floor) = floor {
+                    // cannot fail: the floor is one of the lift's
+                    let _ = cabin.call(floor);
+                }
+            }
+        }
     }
 
     /// Attach an observer (brief U5): it gets the layout now and a snapshot after

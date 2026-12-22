@@ -5,7 +5,9 @@
 //! [`Crowd`] holds the walks and, after each step, the people of each floor with
 //! an index over them, so that "who is in this area" does not look at everyone.
 
+mod cabin;
 mod index;
+mod route;
 mod walk;
 mod walls;
 
@@ -16,9 +18,11 @@ use botsim_model::collision::{Body, overlap};
 use botsim_model::safety::Field;
 use togo::prelude::{Circle, point};
 
+use crate::cabin::Cabin;
+pub use crate::cabin::LiftWants;
 use crate::index::Grid;
 pub use crate::walk::{MAX_PER_HOUR, PeopleReport, PersonStatus, RobotSeen, WalkSpec};
-use crate::walk::{Site, Waited, Walk};
+use crate::walk::{Site, Stage, WAY_LENGTH, Waited, Walk, is_route};
 use crate::walls::Walls;
 
 /// Why a walk is not taken.
@@ -28,8 +32,8 @@ pub enum WalkError {
     Bad,
     /// There is a walk with this id already.
     Duplicate,
-    /// Its line goes through a wall.
-    Wall,
+    /// A piece of its line goes through a wall and there is no way round.
+    NoWay,
 }
 
 /// A person who is on a floor.
@@ -65,6 +69,9 @@ struct Floor {
     taken: Vec<(f64, f64)>,
     /// Kept too.
     walls: Arc<Walls>,
+    /// The pieces of the ways to and from lift doors, which nobody waits on.
+    /// Kept too.
+    ways: Vec<((f64, f64), (f64, f64))>,
 }
 
 impl Floor {
@@ -144,6 +151,8 @@ pub struct Crowd {
     /// By the position of the floor's map.
     floors: HashMap<usize, Floor>,
     waited: Waited,
+    /// The lifts people ride.
+    cabins: Vec<Cabin>,
 }
 
 impl Crowd {
@@ -158,7 +167,8 @@ impl Crowd {
     }
 
     /// Add the walk of `spec` on the floor `map`, with its first arrival after
-    /// `now` (seconds). `seed` fixes its random values.
+    /// `now` (seconds). `seed` fixes its random values. Where a piece of its
+    /// line goes through a wall, its people take the way round instead.
     pub fn add_walk(
         &mut self,
         seed: u64,
@@ -169,10 +179,11 @@ impl Crowd {
         if self.has_walk(&spec.id) {
             return Err(WalkError::Duplicate);
         }
-        let walk = Walk::new(seed, spec, map, now).ok_or(WalkError::Bad)?;
-        if self.through_a_wall(map, &spec.points) {
-            return Err(WalkError::Wall);
-        }
+        let spec = WalkSpec {
+            points: self.round_walls(map, &spec.points, spec.diameter / 2.0)?,
+            ..spec.clone()
+        };
+        let walk = Walk::new(seed, &spec, map, now).ok_or(WalkError::Bad)?;
         self.walks.push(walk);
         Ok(())
     }
@@ -184,31 +195,105 @@ impl Crowd {
         Arc::make_mut(&mut floor.walls).add(from, to);
     }
 
-    fn through_a_wall(&self, map: usize, points: &[(f64, f64)]) -> bool {
-        let floor = self.floors.get(&map);
-        floor.is_some_and(|floor| floor.walls.across(points))
+    /// The line of `points` on the floor `map` for a person of `radius` metres,
+    /// round the walls where a piece goes through one.
+    fn round_walls(
+        &self,
+        map: usize,
+        points: &[(f64, f64)],
+        radius: f64,
+    ) -> Result<Vec<(f64, f64)>, WalkError> {
+        // (a way is only looked for between points that make a line)
+        if !is_route(points) {
+            return Err(WalkError::Bad);
+        }
+        match self.floors.get(&map) {
+            Some(floor) => route::round(&floor.walls, points, radius).ok_or(WalkError::NoWay),
+            None => Ok(points.to_vec()),
+        }
     }
 
-    /// Let the walk `id` go on by lift: its route ends at a lift, and after
-    /// `seconds` in it its people are at the first of `points` on the floor
-    /// `map`, walk them, and do there what the walk says for the end of a route.
-    /// On a visit they come back the same way. To be set before the walk's first
-    /// arrival.
+    /// A lift that people ride, with room for `places` of them; its number,
+    /// counted from 0.
+    pub fn add_lift(&mut self, places: u32) -> usize {
+        self.cabins.push(Cabin::new(places));
+        self.cabins.len() - 1
+    }
+
+    /// The floor whose door the lift `lift` has fully open now, to be told before
+    /// each step.
+    pub fn set_lift_door(&mut self, lift: usize, open: Option<usize>) {
+        if let Some(cabin) = self.cabins.get_mut(lift) {
+            cabin.open = open;
+        }
+    }
+
+    /// Where the people want the lift `lift`, and whether they are done at its
+    /// open door, as of the last step.
+    pub fn lift_wants(&self, lift: usize) -> LiftWants {
+        self.cabins
+            .get(lift)
+            .map_or_else(LiftWants::default, |c| c.wants)
+    }
+
+    /// The people in the cabin of the lift `lift`.
+    pub fn in_lift(&self, lift: usize) -> usize {
+        let walks = self.walks.iter().filter(|w| w.lift() == Some(lift));
+        walks
+            .flat_map(Walk::riders)
+            .filter(|r| r.stage == Stage::Inside)
+            .count()
+    }
+
+    /// The floor the walk `id` starts on.
+    pub fn walk_map(&self, id: &str) -> Option<usize> {
+        self.walks.iter().find(|w| w.id() == id).map(Walk::map)
+    }
+
+    /// Let the walk `id` go on by the lift `lift` ([`Crowd::add_lift`]): its
+    /// route ends at the lift's door, and from it its people are at the first of
+    /// `points` on the floor `map`, walk them, and do there what the walk says
+    /// for the end of a route. On a visit they come back the same way. To be set
+    /// before the walk's first arrival.
     pub fn set_ride(
         &mut self,
         id: &str,
         map: usize,
         points: &[(f64, f64)],
-        seconds: f64,
+        lift: usize,
     ) -> Result<(), WalkError> {
-        if self.through_a_wall(map, points) {
-            return Err(WalkError::Wall);
+        let walk = self.walks.iter().position(|w| w.id() == id);
+        let k = walk.ok_or(WalkError::Bad)?;
+        if lift >= self.cabins.len() {
+            return Err(WalkError::Bad);
         }
-        let walk = self.walks.iter_mut().find(|w| w.id() == id);
-        if walk.is_some_and(|w| w.set_ride(map, points, seconds)) {
-            Ok(())
-        } else {
-            Err(WalkError::Bad)
+        let points = self.round_walls(map, points, self.walks[k].radius())?;
+        if !self.walks[k].set_ride(map, &points, lift) {
+            return Err(WalkError::Bad);
+        }
+        // the ways from the door on both floors, which nobody is to wait on
+        let below: Vec<_> = self.walks[k].route_points().iter().rev().copied().collect();
+        let from = self.walks[k].map();
+        self.keep_way(from, &below);
+        self.keep_way(map, &points);
+        Ok(())
+    }
+
+    /// Note the first [`WAY_LENGTH`] of `points`, which start at a lift door on
+    /// the floor `map`.
+    fn keep_way(&mut self, map: usize, points: &[(f64, f64)]) {
+        let floor = self.floors.entry(map).or_default();
+        let mut left = WAY_LENGTH;
+        for piece in points.windows(2) {
+            let (a, b) = (piece[0], piece[1]);
+            let length = (b.0 - a.0).hypot(b.1 - a.1);
+            let share = (left / length).min(1.0);
+            let end = (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+            floor.ways.push((a, end));
+            left -= length;
+            if left <= 0.0 {
+                return;
+            }
         }
     }
 
@@ -217,10 +302,15 @@ impl Crowd {
     pub fn step(&mut self, now: f64, dt: f64, robots: &[RobotSeen]) {
         let grids = robot_grids(robots);
         let none = Grid::default();
+        for (l, cabin) in self.cabins.iter_mut().enumerate() {
+            cabin.serve(l, now, &mut self.walks, &mut self.floors);
+        }
+        let open: Vec<Option<usize>> = self.cabins.iter().map(|c| c.open).collect();
         let mut site = Site {
             robots,
             grids: &grids,
             none: &none,
+            open: &open,
             floors: &mut self.floors,
         };
         for (k, walk) in self.walks.iter_mut().enumerate() {
@@ -234,9 +324,11 @@ impl Crowd {
         for floor in self.floors.values_mut() {
             let taken = std::mem::take(&mut floor.taken);
             let walls = std::mem::take(&mut floor.walls);
+            let ways = std::mem::take(&mut floor.ways);
             *floor = Floor {
                 taken,
                 walls,
+                ways,
                 ..Floor::default()
             };
         }
@@ -422,7 +514,17 @@ mod tests {
             seats: Vec::new(),
             standing_places: Vec::new(),
         };
-        assert_eq!(crowd.add_walk(7, &spec, 0, 0.0), Err(WalkError::Wall));
+        // a closed room is beside the corridor: there is no way into it
+        for (a, b) in [
+            ((3.0, 3.0), (7.0, 3.0)),
+            ((7.0, 3.0), (7.0, 6.0)),
+            ((7.0, 6.0), (3.0, 6.0)),
+            ((3.0, 6.0), (3.0, 3.0)),
+        ] {
+            crowd.add_wall(0, a, b);
+        }
+        spec.points = vec![(0.0, 0.0), (5.0, 4.0)];
+        assert_eq!(crowd.add_walk(7, &spec, 0, 0.0), Err(WalkError::NoWay));
         spec.points = vec![(0.0, 0.0), (10.0, 0.0)];
         crowd.add_walk(7, &spec, 0, 0.0).unwrap();
         let across = OrientedRect::new(point(5.0, 0.0), point(1.0, 0.0), 0.5, 0.9);
@@ -450,6 +552,77 @@ mod tests {
         assert!(farthest > 9.5, "{farthest}");
     }
 
+    /// A route that bends close round the end of a wall: the straight step over
+    /// the bend would cut the wall, and nobody is held by it.
+    #[test]
+    fn a_bend_close_round_a_wall_holds_nobody() {
+        let mut crowd = Crowd::default();
+        crowd.add_wall(0, (0.005, -0.005), (0.005, -3.0));
+        let mut spec = visit("w", 600.0, 0.0, 0, 0);
+        spec.points = vec![(0.0, -3.0), (0.0, 0.0), (3.0, 0.0)];
+        // nobody beside the line
+        spec.width = spec.diameter;
+        crowd.add_walk(7, &spec, 0, 0.0).unwrap();
+        let mut since = HashMap::new();
+        for step in 1..4000 {
+            let now = f64::from(step) * 0.05;
+            crowd.step(now, 0.05, &[]);
+            for p in crowd.people() {
+                let first = *since.entry(p.id.clone()).or_insert(now);
+                assert!(now - first < 20.0, "{p:?} at step {step}");
+            }
+        }
+        assert!(since.len() > 10);
+    }
+
+    /// A walk from one room to the other, given by its two ends only: people go
+    /// by the doorway, both ways, on either floor of a ride.
+    #[test]
+    fn people_find_the_doorway_between_two_points() {
+        let mut crowd = Crowd::default();
+        // two rooms of 5 by 6 m with a doorway of 1.6 m, on two floors
+        for map in 0..2 {
+            for (a, b) in [
+                ((0.0, 0.0), (10.0, 0.0)),
+                ((10.0, 0.0), (10.0, 6.0)),
+                ((10.0, 6.0), (0.0, 6.0)),
+                ((0.0, 6.0), (0.0, 0.0)),
+                ((5.0, 0.0), (5.0, 2.2)),
+                ((5.0, 3.8), (5.0, 6.0)),
+            ] {
+                crowd.add_wall(map, a, b);
+            }
+        }
+        let mut spec = visit("w", 600.0, 1.0, 0, 0);
+        spec.points = vec![(1.0, 1.0), (9.0, 1.0)];
+        spec.width = 1.2;
+        // in the room where the walk ends, on the floor of the ride
+        spec.seats = vec![(2.0, 4.0)];
+        crowd.add_walk(7, &spec, 0, 0.0).unwrap();
+        let lift = crowd.add_lift(8);
+        crowd
+            .set_ride("w", 1, &[(9.0, 1.0), (1.0, 5.0)], lift)
+            .unwrap();
+        let mut cab = Cab::new(4.0);
+        let mut over = [false; 2];
+        let mut last = HashMap::new();
+        for step in 1..6000 {
+            cab.step(&mut crowd, f64::from(step) * 0.05);
+            for p in crowd.people() {
+                // nobody steps through a wall
+                if let Some((map, x, y)) = last.insert(p.id.clone(), (p.map, p.x, p.y))
+                    && map == p.map
+                {
+                    let walls = &crowd.floors[&map].walls;
+                    assert!(!walls.between((x, y), (p.x, p.y)), "{p:?} at step {step}");
+                }
+                over[p.map] |= (p.map == 0 && p.x > 6.0) || (p.map == 1 && p.x < 4.0);
+            }
+        }
+        assert_eq!(over, [true, true]);
+        assert!(crowd.visits().0 > 0);
+    }
+
     /// People among robots that change now and then walk the same way whether the
     /// index is asked or all robots are, and the questions about people give what
     /// a look at everyone gives.
@@ -473,6 +646,7 @@ mod tests {
                     robots: &list,
                     grids: &grids,
                     none: &Grid::default(),
+                    open: &[],
                     floors: &mut by_all.floors,
                 };
                 walk.step(now, 0.05, &mut site, k, &mut by_all.waited);
@@ -579,20 +753,91 @@ mod tests {
         assert!(standing > 50, "{standing}");
     }
 
+    /// The cabin of lift 0 as the World runs it: at a floor, with its door open,
+    /// `travel` seconds after it is called there, until it is released.
+    struct Cab {
+        travel: f64,
+        open: Option<usize>,
+        going: Option<(usize, f64)>,
+    }
+
+    impl Cab {
+        fn new(travel: f64) -> Cab {
+            Cab {
+                travel,
+                open: None,
+                going: None,
+            }
+        }
+
+        fn step(&mut self, crowd: &mut Crowd, now: f64) {
+            if let Some((map, at)) = self.going
+                && now >= at
+            {
+                (self.open, self.going) = (Some(map), None);
+            }
+            crowd.set_lift_door(0, self.open);
+            crowd.step(now, 0.05, &[]);
+            let wants = crowd.lift_wants(0);
+            if wants.release {
+                self.open = None;
+            } else if self.open.is_none() && self.going.is_none() {
+                self.going = wants.call.map(|map| (map, now + self.travel));
+            }
+        }
+    }
+
+    /// A lift for 2 with more coming than it can take: never more in it, those
+    /// who wait keep the door clear, and they all get up and down in the end.
+    #[test]
+    fn a_lift_takes_its_places_and_no_more() {
+        let mut crowd = Crowd::default();
+        let mut spec = visit("w", 600.0, 0.0, 0, 0);
+        spec.seats = (0..20).map(|k| (f64::from(k), 12.0)).collect();
+        crowd.add_walk(3, &spec, 0, 0.0).unwrap();
+        let lift = crowd.add_lift(2);
+        crowd
+            .set_ride("w", 1, &[(0.0, 5.0), (10.0, 5.0)], lift)
+            .unwrap();
+        let door = (10.0, 0.0);
+        let mut cab = Cab::new(6.0);
+        let (mut most, mut spread) = (0, 0);
+        let mut floors: HashMap<String, Vec<usize>> = HashMap::new();
+        for step in 1..12_000 {
+            cab.step(&mut crowd, f64::from(step) * 0.05);
+            most = most.max(crowd.in_lift(0));
+            let near = |p: &PersonStatus| (p.x - door.0).hypot(p.y - door.1);
+            let around = crowd.people().filter(|p| p.map == 0 && near(p) < 4.0);
+            spread = spread.max(around.filter(|p| near(p) > 0.9).count());
+            for p in crowd.people() {
+                let seen = floors.entry(p.id).or_default();
+                if seen.last() != Some(&p.map) {
+                    seen.push(p.map);
+                }
+            }
+        }
+        assert_eq!(most, 2);
+        assert!(spread >= 3, "{spread} wait round the door");
+        let down = floors.values().filter(|f| *f == &[0, 1, 0]).count();
+        assert!(down >= 20, "{down} of {} came back down", floors.len());
+    }
+
     #[test]
     fn a_visit_by_lift_goes_up_and_comes_back_down() {
         let mut crowd = Crowd::default();
         let mut spec = visit("w", 60.0, 5.0, 0, 0);
         spec.seats = vec![(10.0, 8.0)];
         crowd.add_walk(1, &spec, 0, 0.0).unwrap();
+        let lift = crowd.add_lift(8);
         crowd
-            .set_ride("w", 1, &[(0.0, 5.0), (10.0, 5.0)], 16.0)
+            .set_ride("w", 1, &[(0.0, 5.0), (10.0, 5.0)], lift)
             .unwrap();
+        let mut cab = Cab::new(16.0);
         // per person: the floors they were on in turn, when and where last seen
         let mut seen: HashMap<String, (Vec<usize>, f64, f64, f64)> = HashMap::new();
         for step in 1..12_000 {
             let now = f64::from(step) * 0.05;
-            crowd.step(now, 0.05, &[]);
+            cab.step(&mut crowd, now);
             for p in crowd.people() {
                 let s = seen.entry(p.id).or_insert((vec![p.map], now, p.x, p.y));
                 if s.0.last() != Some(&p.map) {

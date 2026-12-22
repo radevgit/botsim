@@ -205,12 +205,14 @@ draws them. One section per route.
 |---|---|---|
 | `id` | required | a name of its own |
 | `map` | required | the floor (map id of the layout) |
-| `points` | required | `[[x, y], ...]` in metres, at least two |
+| `points` | required | `[[x, y], ...]` in metres, at least two. With `[site] geometry` a piece that goes through a wall is replaced by the way round, so two points are enough |
 | `per_hour` | required | people who start it per hour, on average; at most 3600 |
 | `speed` | required | m/s |
 | `stand` | 0 | seconds a person stands at the last point |
 | `diameter` | 0.5 | metres |
 | `width` | 2.5 | metres people keep inside, around the route; at least `diameter`. A person leaves it only where a standing robot leaves no room in it |
+| `seats`, `standing_places` | none | `[[x, y], ...]`: with either, a walk is a visit, see [rules](../../docs/rules.md) |
+| `ride` | none | `{ lift, map, points }`: `points` above end at the door of the `[[lift]]` `lift`, and this goes on from its door on the floor `map` |
 
 ### `[shelves]`
 
@@ -278,6 +280,7 @@ controller handles a lost order or state. One section per loss. See `resend_afte
 | `id`, `floors` | map ids, lowest floor first (at least two) |
 | `doors` | names of the cabin's doors (default `["front"]`) |
 | `stops` | where robots ride: `{ node, door, waiting }` (`door` and `waiting` optional) |
+| `people` | optional: a lift that people ride (the `ride` of a `[[walk]]`), with room for this many; then no `stops` |
 | `start_floor` | default: the first floor |
 | `travel_seconds_per_floor`, `door_open_seconds`, `door_close_seconds` | |
 | `door_hold_seconds` | optional: the door closes by itself after this long open |

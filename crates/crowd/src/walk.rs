@@ -13,7 +13,10 @@
 //! A walk with a ride goes on by lift: its route ends at a lift, and after the
 //! ride its people are on another floor, walk the ride's route and do there what
 //! is said above for the end of a route; on a visit they come back down the same
-//! way. In the lift they are on no floor, and it takes any number at once.
+//! way. Near the lift each one takes a free spot round its door, at least 1 m
+//! from it, and waits there until it is their turn to get in (assumed; see
+//! `cabin.rs`). One whom other people keep from the door or from their spot for
+//! 2 s waits where they are. In the cabin they are on no floor.
 //!
 //! No two keep to the same place: each person walks a line of their own, a bit to
 //! the left or to the right of the route and inside the walk's width, and crosses
@@ -57,9 +60,11 @@
 //! line. Obstacles and doors do not exist for people.
 //!
 //! Walls exist where the site names them ([`crate::Crowd::add_wall`]): nobody
-//! steps through one, beside their line, on a way round or through people. A
-//! route that goes through a wall is refused, a chair behind one is not taken,
-//! and one with a robot and walls all around waits.
+//! steps through one, beside their line, on a way round or through people. Where
+//! a piece of a route goes through a wall they take the shortest way round that
+//! keeps clear of the walls, found when the walk is added; a route with no way
+//! round is refused. A chair behind a wall is not taken, and one with a robot
+//! and walls all around waits.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -69,8 +74,8 @@ use botsim_model::safety::Field;
 use togo::prelude::{Circle, OrientedRect, point};
 
 use crate::index::{Area, Grid};
-use crate::walls::Walls;
-use crate::{Floor, Placed};
+use crate::walls::{self, Walls};
+use crate::{Floor, Placed, route};
 
 /// The most people a walk may bring in an hour (one a second).
 pub const MAX_PER_HOUR: f64 = 3600.0;
@@ -97,6 +102,25 @@ const MOST_CROSSINGS: usize = 1000;
 /// A person who has got no farther for this long looks for a way round, seconds
 /// (assumed).
 const LOOK_ROUND_AFTER: f64 = 3.0;
+/// Nobody waits for a lift nearer its door than this, metres (assumed).
+const DOOR_CLEAR: f64 = 1.0;
+/// Nobody waits for a lift nearer than this to the way people take to or from
+/// its door, metres (assumed).
+const WAY_CLEAR: f64 = 1.0;
+/// That way is kept clear for this far from the door, metres (assumed).
+pub(crate) const WAY_LENGTH: f64 = 6.0;
+/// At this distance from the door a person looks for a spot to wait on, metres
+/// (assumed).
+const NEAR_LIFT: f64 = 3.0;
+/// The farthest from the door a person whom others keep from it waits where they
+/// are, metres (assumed).
+const LIFT_QUEUE: f64 = 8.0;
+/// A person kept from a lift by others for this long waits where they are,
+/// seconds (assumed; shorter than [`LOOK_ROUND_AFTER`], so that they do not walk
+/// through those who wait).
+const WAIT_HERE_AFTER: f64 = 2.0;
+/// The most rings of waiting spots round a door.
+const SPOT_RINGS: u32 = 12;
 /// The places of a way round are at least this far apart, metres.
 const LEAST_APART: f64 = 0.04;
 /// The places beside a place, ahead first: (ahead, to the left).
@@ -334,6 +358,13 @@ impl Line {
         (d - self.along[end - 1]) / (self.along[end] - self.along[end - 1])
     }
 
+    /// The distance along the line of its first point beyond `distance`; the
+    /// line's length if there is none.
+    fn next_point(&self, distance: f64) -> f64 {
+        let k = self.along.partition_point(|&a| a <= distance + 1e-9);
+        self.along.get(k).copied().unwrap_or(self.length())
+    }
+
     /// The point of the line `distance` metres along it.
     fn at(&self, distance: f64) -> (f64, f64) {
         let d = distance.clamp(0.0, self.length());
@@ -504,13 +535,45 @@ struct Person {
     ride: Ride,
 }
 
+/// Where one who is to ride is with it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// Not at a lift.
+    #[default]
+    Away,
+    /// On their way to the spot they wait on.
+    ToSpot,
+    Waiting,
+    /// On their way in through the open door.
+    Entering,
+    /// In the cabin, on no floor.
+    Inside,
+    /// At their floor, getting out.
+    Leaving,
+}
+
+/// One whom a lift is to look at.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rider {
+    /// Their place among the people of their walk.
+    pub(crate) index: usize,
+    pub(crate) stage: Stage,
+    /// The floor they are on; in the cabin, the one they go to.
+    pub(crate) map: usize,
+    /// When they began to wait, seconds.
+    pub(crate) since: f64,
+}
+
 /// Where a person of a walk with a ride is, and what is ahead of them.
 #[derive(Debug, Clone, Default)]
 struct Ride {
     /// They are on the floor the ride goes to.
     upstairs: bool,
-    /// Until this time, in seconds, they are in the lift, on no floor.
-    until: f64,
+    stage: Stage,
+    /// When they began to wait for this ride, seconds.
+    since: Option<f64>,
+    /// The waiting spot they have.
+    spot: Option<(f64, f64)>,
     /// Their line on the other floor, until they have ridden there.
     up: Option<Line>,
     /// Their line back on the walk's own floor, until they have ridden down.
@@ -523,8 +586,8 @@ struct Upper {
     map: usize,
     route: Line,
     back_route: Option<Line>,
-    /// Seconds in the lift, either way.
-    seconds: f64,
+    /// The lift they ride, as the crowd numbers them.
+    lift: usize,
 }
 
 /// The floors of the site and the robots on them.
@@ -534,6 +597,8 @@ pub(crate) struct Site<'a> {
     pub(crate) grids: &'a HashMap<usize, Grid>,
     /// One with no robot.
     pub(crate) none: &'a Grid,
+    /// The floor whose door is open, of each lift people ride.
+    pub(crate) open: &'a [Option<usize>],
     pub(crate) floors: &'a mut HashMap<usize, Floor>,
 }
 
@@ -577,7 +642,7 @@ pub(crate) struct Walk {
 }
 
 /// Do `points` make a route: at least two, finite, no two in a row the same?
-fn is_route(points: &[(f64, f64)]) -> bool {
+pub(crate) fn is_route(points: &[(f64, f64)]) -> bool {
     // (a point that is not finite gives a piece that is not)
     points.len() >= 2
         && points.windows(2).all(|pair| {
@@ -651,20 +716,18 @@ impl Walk {
         Some(walk)
     }
 
-    /// Let the walk go on after a ride of `seconds`, along `points` on the floor
-    /// `map`. `false` if a number is wrong or the walk has a ride already.
-    pub(crate) fn set_ride(&mut self, map: usize, points: &[(f64, f64)], seconds: f64) -> bool {
+    /// Let the walk go on by the lift `lift`, along `points` on the floor `map`.
+    /// `false` if a number is wrong or the walk has a ride already.
+    pub(crate) fn set_ride(&mut self, map: usize, points: &[(f64, f64)], lift: usize) -> bool {
         let good = self.upper.is_none()
             && is_route(points)
-            && seconds.is_finite()
-            && seconds >= 0.0
             && (route_of(points).length() / self.speed).is_finite();
         if good {
             self.upper = Some(Upper {
                 map,
                 route: route_of(points),
                 back_route: self.back_route.is_some().then(|| reversed(points)),
-                seconds,
+                lift,
             });
         }
         good
@@ -682,10 +745,167 @@ impl Walk {
         &self.id
     }
 
+    /// The radius of its people, metres.
+    pub(crate) fn radius(&self) -> f64 {
+        self.radius
+    }
+
     /// The floor the walk starts on.
-    #[cfg(test)]
     pub(crate) fn map(&self) -> usize {
         self.map
+    }
+
+    /// The points of the walk's route on the floor it starts on.
+    pub(crate) fn route_points(&self) -> &[(f64, f64)] {
+        &self.route.points
+    }
+
+    /// The lift its people ride, as the crowd numbers them.
+    pub(crate) fn lift(&self) -> Option<usize> {
+        self.upper.as_ref().map(|u| u.lift)
+    }
+
+    /// Those who wait for the lift or are in it, and those on the way in or out.
+    pub(crate) fn riders(&self) -> impl Iterator<Item = Rider> + '_ {
+        let at_lift = |p: &Person| !matches!(p.ride.stage, Stage::Away | Stage::ToSpot);
+        self.people
+            .iter()
+            .enumerate()
+            .filter(move |(_, p)| at_lift(p))
+            .map(|(index, p)| Rider {
+                index,
+                stage: p.ride.stage,
+                map: self.map_of(p),
+                since: p.ride.since.unwrap_or(0.0),
+            })
+    }
+
+    /// The person at `index`, who waits on the floor `floor`, goes in through
+    /// the open door.
+    pub(crate) fn go_in(&mut self, index: usize, floor: &mut Floor) {
+        let Some(door) = self.people.get(index).and_then(|p| self.door_of(p)) else {
+            return;
+        };
+        let radius = self.radius;
+        if let Some(p) = self.people.get_mut(index) {
+            Walk::leave_spot(p, floor);
+            let here = p.line.beside(p.walked, p.side);
+            // (round a wall, if one is between them and the door from here)
+            let way = route::round(&floor.walls, &[here, door], radius).filter(|w| is_route(w));
+            p.set_line(way.map_or_else(|| Line::straight(here, door), |w| route_of(&w)));
+            p.ride.stage = Stage::Entering;
+        }
+    }
+
+    /// The person at `index`, in the cabin, gets out.
+    pub(crate) fn go_out(&mut self, index: usize) {
+        if let Some(p) = self.people.get_mut(index) {
+            p.ride.stage = Stage::Leaving;
+        }
+    }
+
+    /// The door of the lift that `p` is to ride next, on their floor.
+    fn door_of(&self, p: &Person) -> Option<(f64, f64)> {
+        let upper = self.upper.as_ref()?;
+        let route = match p.leg {
+            Leg::Out if p.ride.up.is_some() => &self.route,
+            // (the start of the way back down is where they stood or sat)
+            Leg::Back if p.ride.down.is_some() => upper.back_route.as_ref()?,
+            _ => return None,
+        };
+        Some(route.at(route.length()))
+    }
+
+    fn leave_spot(p: &mut Person, floor: &mut Floor) {
+        if let Some(at) = p.ride.spot.take()
+            && let Some(k) = floor.taken.iter().position(|&t| t == at)
+        {
+            floor.taken.swap_remove(k);
+        }
+    }
+
+    /// A free spot to wait on round the `door`, for one at `here`: on the nearest
+    /// ring round the door that has one, the one nearest to them.
+    fn waiting_spot(
+        &self,
+        door: (f64, f64),
+        here: (f64, f64),
+        floor: &Floor,
+    ) -> Option<(f64, f64)> {
+        // a person's width, and a little room between two
+        let apart = 2.0 * self.radius + 0.1;
+        let free = |s: (f64, f64)| {
+            floor
+                .taken
+                .iter()
+                .all(|&t| (t.0 - s.0).hypot(t.1 - s.1) >= 2.0 * self.radius)
+                && !floor.walls.between(door, s)
+                && !floor.walls.between(here, s)
+                && floor.walls.clearance(s, s, self.radius) >= self.radius
+                && floor
+                    .ways
+                    .iter()
+                    .all(|&(a, b)| walls::off(s, a, b) >= WAY_CLEAR)
+        };
+        (0..SPOT_RINGS).find_map(|ring| {
+            let r = DOOR_CLEAR + f64::from(ring) * apart;
+            // (a cast keeps a number that is out of range at the nearest end)
+            let n = (std::f64::consts::TAU * r / apart) as u32;
+            (0..n)
+                .map(|k| {
+                    let angle = std::f64::consts::TAU * f64::from(k) / f64::from(n);
+                    (door.0 + r * angle.cos(), door.1 + r * angle.sin())
+                })
+                .filter(|&s| free(s))
+                .min_by(|a, b| {
+                    let far = |s: &(f64, f64)| (s.0 - here.0).hypot(s.1 - here.1);
+                    far(a).total_cmp(&far(b))
+                })
+        })
+    }
+
+    /// One who rides next and comes near the lift takes a spot to wait on; one
+    /// whom people keep from it waits where they are.
+    fn to_lift(&self, p: &mut Person, now: f64, dt: f64, floor: &mut Floor) {
+        if !matches!(p.ride.stage, Stage::Away | Stage::ToSpot) {
+            return;
+        }
+        let Some(door) = self.door_of(p) else {
+            return;
+        };
+        let here = p.line.beside(p.walked, p.side);
+        let kept = p.waiting as f64 * dt >= WAIT_HERE_AFTER;
+        if p.ride.stage == Stage::ToSpot {
+            if kept {
+                Walk::leave_spot(p, floor);
+                Walk::wait(p, now);
+            }
+            return;
+        }
+        let far = (here.0 - door.0).hypot(here.1 - door.1);
+        let sight = far <= LIFT_QUEUE && !floor.walls.between(here, door);
+        if sight
+            && far <= NEAR_LIFT
+            && let Some(spot) = self.waiting_spot(door, here, floor)
+        {
+            floor.taken.push(spot);
+            p.ride.spot = Some(spot);
+            p.ride.since.get_or_insert(now);
+            p.set_line(Line::straight(here, spot));
+            p.ride.stage = Stage::ToSpot;
+        } else if p.walked >= p.line.length() || (sight && kept && p.by_people) {
+            // at the door with no spot to be had, or kept from it
+            Walk::wait(p, now);
+        }
+    }
+
+    /// Stand and wait for the lift.
+    fn wait(p: &mut Person, now: f64) {
+        p.ride.stage = Stage::Waiting;
+        p.ride.since.get_or_insert(now);
+        (p.waiting, p.of_robots, p.of_people) = (0, 0, 0);
+        p.squeezing = false;
+        p.way.clear();
     }
 
     /// Seconds until the arrival after this one.
@@ -769,31 +989,48 @@ impl Walk {
         p.leg = Leg::FromPlace;
     }
 
-    /// Into the lift, and out of it at `until` at the start of `line`.
-    fn take_lift(p: &mut Person, line: Line, until: f64) {
+    /// Into the cabin, to get out at the start of `line`.
+    fn take_lift(p: &mut Person, line: Line) {
         p.set_line(line);
         p.ride.upstairs = !p.ride.upstairs;
-        p.ride.until = until;
+        p.ride.stage = Stage::Inside;
         p.outside = true;
         p.squeezing = false;
+        p.stood = 0.0;
     }
 
-    /// One who is at the end of their line rides the lift there, or on a visit
-    /// goes on to the next part.
-    fn next_leg(&self, p: &mut Person, now: f64, floor: &mut Floor, waited: &mut Waited) {
+    /// One who is at the end of their line gets into the lift, or waits for it,
+    /// or on a visit goes on to the next part. `open` is the floor whose door
+    /// their lift has open.
+    fn next_leg(
+        &self,
+        p: &mut Person,
+        now: f64,
+        open: Option<usize>,
+        floor: &mut Floor,
+        waited: &mut Waited,
+    ) {
         if p.walked < p.line.length() {
             return;
         }
-        if let Some(upper) = &self.upper {
-            let ahead = match p.leg {
-                Leg::Out => p.ride.up.take(),
-                Leg::Back => p.ride.down.take(),
-                _ => None,
-            };
-            if let Some(line) = ahead {
-                Walk::take_lift(p, line, now + upper.seconds);
-                return;
+        if self.door_of(p).is_some() {
+            match p.ride.stage {
+                Stage::Entering if open == Some(self.map_of(p)) => {
+                    let ahead = match p.leg {
+                        Leg::Out => p.ride.up.take(),
+                        _ => p.ride.down.take(),
+                    };
+                    if let Some(line) = ahead {
+                        Walk::take_lift(p, line);
+                    }
+                }
+                // the door has closed before them: to a spot again
+                Stage::Entering => p.ride.stage = Stage::Away,
+                Stage::ToSpot => Walk::wait(p, now),
+                // (see `to_lift`, which gives one who is Away a spot first)
+                Stage::Away | Stage::Waiting | Stage::Inside | Stage::Leaving => {}
             }
+            return;
         }
         if self.back_route.is_none() {
             return;
@@ -886,8 +1123,8 @@ impl Walk {
         // the people are taken out so that `self` can be asked about the line
         let mut people = std::mem::take(&mut self.people);
         for p in &mut people {
-            // (in the lift)
-            if p.outside && now < p.ride.until {
+            // (in the lift, or waiting for it: nothing to do)
+            if matches!(p.ride.stage, Stage::Inside | Stage::Waiting) {
                 continue;
             }
             let map = self.map_of(p);
@@ -900,6 +1137,9 @@ impl Walk {
                 match self.may_appear(&p.line, p.waiting >= long, robots, floor) {
                     Ok((side, squeezing)) => {
                         p.outside = false;
+                        // (out of the lift: done with this ride)
+                        p.ride.stage = Stage::Away;
+                        p.ride.since = None;
                         p.side = side;
                         p.squeezing = squeezing;
                         waited.squeezes += u64::from(squeezing);
@@ -913,7 +1153,9 @@ impl Walk {
                 }
             } else {
                 self.advance(p, dt, robots, floor, waited);
-                self.next_leg(p, now, floor, waited);
+                let open = self.lift().and_then(|l| *site.open.get(l)?);
+                self.next_leg(p, now, open, floor, waited);
+                self.to_lift(p, now, dt, floor);
                 // (not one who has just got into the lift)
                 if !p.outside {
                     floor.move_to(p.slot, p.line.beside(p.walked, p.side), p.squeezing);
@@ -1422,7 +1664,9 @@ impl Walk {
                 waited.squeezes += 1;
             }
         }
-        let among = if p.squeezing { &nobody } else { floor };
+        // (one on the way into the lift goes past those who wait)
+        let through = p.squeezing || p.ride.stage == Stage::Entering;
+        let among = if through { &nobody } else { floor };
         if p.way.is_empty() {
             self.walk_on(p, step, robots, among);
         } else {
@@ -1498,7 +1742,8 @@ impl Walk {
         } else {
             &[]
         };
-        let (mut of_robot, mut of_person) = (false, false);
+        let (mut of_robot, mut of_person, mut of_wall) = (false, false, false);
+        let mut moved = false;
         for &(ahead, across) in tries.iter().chain(out) {
             let mut to = ((p.walked + ahead).clamp(0.0, length), p.side + across);
             if stays {
@@ -1514,11 +1759,28 @@ impl Walk {
             match kept.or(behind.then_some(By::Wall)) {
                 None => {
                     (p.walked, p.side) = (walked, side);
+                    moved = true;
                     break;
                 }
                 Some(By::Robot) => of_robot = true,
                 Some(By::Person) => of_person = true,
-                Some(By::Wall) => {}
+                Some(By::Wall) => of_wall = true,
+            }
+        }
+        // Held by a wall too: at a bend the straight step can cut the corner of
+        // one that the line goes close by. Then back onto the line, or on it
+        // only as far as its next point, so that nothing is cut.
+        if !moved && of_wall {
+            let to = if p.side != 0.0 {
+                (p.walked, p.side - p.side.clamp(-step, step))
+            } else {
+                (p.line.next_point(p.walked).min(p.walked + step), 0.0)
+            };
+            if self
+                .kept_by(from, p.line.beside(to.0, to.1), robots, floor, p.slot)
+                .is_none()
+            {
+                (p.walked, p.side) = to;
             }
         }
         if of_robot || of_person {
@@ -1602,6 +1864,56 @@ mod tests {
             grid: &grid,
         };
         walk.advance(person, dt, robots, &Floor::default(), w);
+    }
+
+    /// One who waits where a wall is between them and the lift's door goes in
+    /// round it.
+    #[test]
+    fn one_who_goes_in_goes_round_a_wall() {
+        let mut floor = Floor::default();
+        std::sync::Arc::make_mut(&mut floor.walls).add((2.0, -1.0), (2.0, 1.0));
+        let spec = WalkSpec {
+            id: "w".into(),
+            map: "L1".into(),
+            points: vec![(0.0, 3.0), (4.0, 0.0)],
+            per_hour: 1.0,
+            speed: 1.2,
+            stand: 0.0,
+            diameter: 0.5,
+            width: 0.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
+        };
+        let mut walk = Walk::new(1, &spec, 0, 0.0).unwrap();
+        assert!(walk.set_ride(1, &[(4.0, 0.0), (8.0, 0.0)], 0));
+        walk.people.push(Person {
+            number: 1,
+            outside: false,
+            line: route_of(&[(0.0, 0.0), (1.0, 0.0)]),
+            walked: 0.0,
+            side: 0.0,
+            stood: 0.0,
+            far: 0.0,
+            waiting: 0,
+            of_robots: 0,
+            of_people: 0,
+            by_people: false,
+            slot: NOBODY,
+            squeezing: false,
+            way: Vec::new(),
+            leg: Leg::Out,
+            back: None,
+            place: None,
+            ride: Ride {
+                stage: Stage::Waiting,
+                up: Some(route_of(&[(4.0, 0.0), (8.0, 0.0)])),
+                ..Ride::default()
+            },
+        });
+        walk.go_in(0, &mut floor);
+        let line = &walk.people[0].line;
+        assert!(!floor.walls.across(&line.points), "{:?}", line.points);
+        assert_eq!(line.at(line.length()), (4.0, 0.0));
     }
 
     /// Walks along `lines`, each with one person at its start, all on one floor

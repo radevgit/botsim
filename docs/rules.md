@@ -543,10 +543,25 @@ each lift and door by its number.
   it is chosen until they leave it, for all walks of the floor: two places
   nearer each other than a person's diameter count as one.
 - A walk with `ride` goes on by lift (assumed rules): its `points` end at the
-  lift, and after `ride.seconds` its people are at the first of `ride.points` on
-  the floor `ride.map`. Chairs, standing places and the standing at the end are
-  there, and a visit comes back down the same way. In the lift they are on no
-  floor. A lift takes any number at once and nobody waits for it to come.
+  door of the `[[lift]]` `ride.lift`, and from it its people are at the first of
+  `ride.points` on the floor `ride.map`. Chairs, standing places and the
+  standing at the end are there, and a visit comes back down the same way. In
+  the cabin they are on no floor.
+- A lift that people ride has `people`, the most in its cabin, and no `stops`:
+  people and robots do not share one. Its cabin moves as any lift does (§7f),
+  and the world calls it and closes its door. Those inside come first: an idle
+  cabin goes where they go, else to who has waited the longest.
+- Waiting for it: 3 m from the door a person takes a free spot round it, at
+  least 1 m from the door and 1 m from the ways people take to and from the
+  door (their first 6 m), and stands there. One whom people keep from the door
+  or their spot for 2 s waits where they are (up to 8 m from the door). Robots
+  stop for those who wait as for anyone.
+- With the door open, those inside who are there for that floor get out first,
+  then the waiting get in, the longest waiting first, up to `people`, one each
+  second. One on the way in walks through the others. The door closes when
+  nobody is left to get out and no one can or waits to get in, or after 10 s
+  and twice the seconds all places take to fill. Who did not fit waits for the
+  next trip.
 - People keep out of each other (assumed rules). A person does not step into
   another one and steps around one ahead, inside `width`, to their own right
   where both sides are as good. With no room they wait, and after 3 s take any
@@ -590,9 +605,17 @@ each lift and door by its number.
 - Walls exist only with `[site] geometry`: nobody steps through a wall, rack or
   shelf of that file, on their way, beside it, round a robot or through people.
   It is their centre that stays on its side; a body may overlap a wall a little.
-  A walk whose line goes through one is an error, a chair behind one is not
-  taken, and one who has a robot and walls all around waits. Robots do not see
-  the file.
+  A chair behind a wall is not taken, and one who has a robot and walls all
+  around waits. Robots do not see the file.
+- A walk's `points` need not follow the passages: a piece between two points that
+  goes through a wall is replaced by the way round, so two points, where people
+  enter and where they go, are enough. It is the shortest way that keeps 1 m
+  from the walls where there is room (assumed), searched over places 0.2 m apart
+  and then straightened, once when the scenario is loaded. A narrow doorway
+  counts as longer than it is, so a corridor is taken rather than the way in and
+  out of a room beside it; a room with wide doors can still be walked through,
+  as the walls do not say what is a room. No way round is an error. Give more
+  points to make people go a certain way.
 - A recording carries where each person is, and the viewer draws them.
 
 ## 7b. Observer port (for viewers and recorders)

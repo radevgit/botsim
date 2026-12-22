@@ -360,6 +360,11 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
         world
             .add_lift(spec)
             .map_err(|e| ScenarioError::Invalid(format!("lift \"{}\": {e}", l.id)))?;
+        if let Some(places) = l.people {
+            world
+                .set_lift_people(&l.id, places)
+                .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+        }
     }
     for d in &scenario.doors {
         let edges = d
@@ -553,7 +558,7 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
             .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         if let Some(r) = &w.ride {
             world
-                .add_ride(&w.id, &r.map, &r.points, r.seconds)
+                .add_ride(&w.id, &r.map, &r.points, &r.lift)
                 .map_err(|e| ScenarioError::Invalid(e.to_string()))?;
         }
     }

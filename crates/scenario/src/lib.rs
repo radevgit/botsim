@@ -170,6 +170,10 @@
 //! standing_places = [[32.0, 42.0]]   # optional: where to stand with no chair free
 //! ```
 //!
+//! With `[site] geometry`, two points are enough, where people enter and where
+//! they go: a piece of the line that goes through a wall is replaced by the way
+//! round it.
+//!
 //! People come at random times (from the seed), walk the line, each a little to its
 //! left or right and now and then crossing it, stand at its end and are gone. With
 //! `seats` or `standing_places` they visit instead: from the end of the line each
@@ -178,13 +182,23 @@
 //!
 //! A walk can go on to another floor by lift: `points` end at the lift, and
 //! `ride` says where they come out and walk on. Chairs and standing places are
-//! then on that floor, and a visit comes back down the same way. The ride takes
-//! `seconds`; a lift holds any number and nobody queues for it.
+//! then on that floor, and a visit comes back down the same way. The lift is a
+//! `[[lift]]` with `people`, the most in its cabin, and no `stops`. They wait
+//! round its door, get out and in one by one, and who finds no room waits for
+//! the next trip.
 //!
 //! ```toml
+//! [[lift]]
+//! id = "people_lift"
+//! floors = ["L1", "L2"]
+//! people = 13
+//! travel_seconds_per_floor = 10.0
+//! door_open_seconds = 3.0
+//! door_close_seconds = 3.0
+//!
 //! [[walk]]
 //! # ... as above, `points` from the entrance to the lift on `map`
-//! ride = { map = "L2", points = [[3.6, 11.7], [6.0, 14.0]], seconds = 16.0 }
+//! ride = { lift = "people_lift", map = "L2", points = [[3.6, 11.7], [6.0, 14.0]] }
 //! ```
 //!
 //! People give way to robots and step around a standing one, and with `safety_stop` a
@@ -839,8 +853,8 @@ pub struct RideConfig {
     pub map: String,
     /// `[[x, y], ...]` in metres, from the lift to where they go.
     pub points: Vec<(f64, f64)>,
-    /// Seconds in the lift, either way.
-    pub seconds: f64,
+    /// The `id` of the `[[lift]]` they ride: one with `people`.
+    pub lift: String,
 }
 
 /// The width of a walk without `width` (assumed). It leaves a person room, inside
@@ -872,6 +886,10 @@ pub struct LiftConfig {
     /// is a ride. Without stops no robot can ride the lift.
     #[serde(default)]
     pub stops: Vec<LiftStopConfig>,
+    /// A lift that people ride, with room for this many of them; it then has no
+    /// `stops`. See the `ride` of a `[[walk]]`.
+    #[serde(default)]
+    pub people: Option<u32>,
     /// The map the cabin starts at (default: the first floor).
     #[serde(default)]
     pub start_floor: Option<String>,

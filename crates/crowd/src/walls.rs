@@ -34,7 +34,44 @@ fn meet(a: Point, b: Point, c: Point, d: Point) -> bool {
         && !(ka == 0.0 && kb == 0.0)
 }
 
+/// The distance from `p` to the nearest point of the straight way `a`-`b`.
+pub(crate) fn off(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx * dx + dy * dy;
+    let share = if length > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.0 - a.0 - dx * share).hypot(p.1 - a.1 - dy * share)
+}
+
 impl Walls {
+    /// The box around all walls; `None` without any.
+    pub(crate) fn bounds(&self) -> Option<Area> {
+        self.pieces
+            .iter()
+            .map(|&(a, b)| area(a, b))
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    }
+
+    /// How far the straight way from `a` to `b` stays from the walls: 0 through
+    /// one, and `most` if it is that far or farther. `a` and `b` may be the same.
+    pub(crate) fn clearance(&self, a: Point, b: Point, most: f64) -> f64 {
+        let (x0, y0, x1, y1) = area(a, b);
+        let mut least = most;
+        self.grid
+            .any((x0 - most, y0 - most, x1 + most, y1 + most), |k| {
+                if let Some(&(c, d)) = self.pieces.get(k as usize) {
+                    let ends = off(a, c, d).min(off(b, c, d));
+                    let near = ends.min(off(c, a, b)).min(off(d, a, b));
+                    least = least.min(if meet(a, b, c, d) { 0.0 } else { near });
+                }
+                false
+            });
+        least
+    }
+
     pub(crate) fn add(&mut self, from: Point, to: Point) {
         if let Ok(i) = u32::try_from(self.pieces.len()) {
             self.grid.insert(i, area(from, to));

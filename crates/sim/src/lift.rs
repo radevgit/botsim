@@ -267,6 +267,16 @@ impl Lift {
             && self.door == stop.door
     }
 
+    /// The floor at which a door is fully open right now.
+    pub(crate) fn open_floor(&self) -> Option<usize> {
+        matches!(self.phase, Phase::Open { .. }).then_some(self.floor)
+    }
+
+    /// Standing with its doors closed and no call waiting.
+    pub(crate) fn is_idle(&self) -> bool {
+        matches!(self.phase, Phase::Idle) && self.queue.is_empty()
+    }
+
     pub fn status(&self) -> LiftStatus {
         let (door, moving_to, position) = match self.phase {
             Phase::Idle => (DoorState::Closed, None, self.floor as f64),

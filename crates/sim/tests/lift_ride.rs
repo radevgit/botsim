@@ -2,6 +2,7 @@
 //! (`Map_Z-Level_1`) has N1 and N2, floor 2 (`Map_Z-Level_2`) has N102 and N101;
 //! the layout edges N2→N102 and N102→N2 are the rides.
 
+use botsim_crowd::WalkSpec;
 use botsim_model::graph::Graph;
 use botsim_model::robot::RobotId;
 use botsim_model::spec::RobotSpec;
@@ -405,4 +406,87 @@ fn the_same_ride_gives_the_same_timeline() {
         log
     };
     assert_eq!(run(), run());
+}
+
+/// A lift that people ride: the world calls it and closes its door, and they get
+/// to the other floor, never more in the cabin than its places.
+#[test]
+fn people_ride_a_lift_of_their_own() {
+    let g = graph();
+    let floors = vec![g.map_idx(LEVEL_1).unwrap(), g.map_idx(LEVEL_2).unwrap()];
+    let mut w = World::new(g, DT, 0).unwrap();
+    let mut lift = LiftSpec {
+        id: "P".into(),
+        floors: floors.clone(),
+        doors: vec!["front".into()],
+        stops: vec![],
+        start_floor: 1,
+        travel_seconds_per_floor: 4.0,
+        door_open_seconds: 2.0,
+        door_close_seconds: 2.0,
+        door_hold_seconds: None,
+    };
+    w.add_lift(lift.clone()).unwrap();
+    let walk = WalkSpec {
+        id: "w".into(),
+        map: LEVEL_1.into(),
+        points: vec![(0.0, 5.0), (5.0, 5.0)],
+        per_hour: 900.0,
+        speed: 1.2,
+        stand: 0.0,
+        diameter: 0.5,
+        width: 2.0,
+        seats: vec![],
+        standing_places: vec![],
+    };
+    w.add_walk(1, walk).unwrap();
+    let up = [(5.0, 5.0), (0.0, 5.0)];
+    // not a lift for people yet, then one without a place, then one for 2
+    assert!(w.add_ride("w", LEVEL_2, &up, "P").is_err());
+    assert!(w.set_lift_people("P", 0).is_err());
+    w.set_lift_people("P", 2).unwrap();
+    assert!(w.set_lift_people("P", 2).is_err());
+    // the walk's own floor is no ride
+    assert!(w.add_ride("w", LEVEL_1, &up, "P").is_err());
+    w.add_ride("w", LEVEL_2, &up, "P").unwrap();
+    // a lift with stops for robots is not for people too
+    lift.id = "R".into();
+    lift.stops = vec![LiftStop {
+        node: w.graph().node_idx("N2").unwrap(),
+        floor: 0,
+        door: 0,
+        waiting: None,
+    }];
+    w.add_lift(lift).unwrap();
+    assert!(w.set_lift_people("R", 2).is_err());
+
+    #[derive(Debug)]
+    struct Above(
+        std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>>,
+        usize,
+    );
+    impl Observer for Above {
+        fn on_layout(&mut self, _: &Graph) {}
+        fn on_step(&mut self, s: &Snapshot) {
+            let there = s.people.iter().filter(|p| p.map == self.1);
+            self.0.borrow_mut().extend(there.map(|p| p.id.clone()));
+        }
+    }
+    let above = std::rc::Rc::new(std::cell::RefCell::new(Default::default()));
+    w.set_observer(Box::new(Above(above.clone(), floors[1])));
+    let mut both = [false; 2];
+    for _ in 0..12_000 {
+        w.step();
+        let status = w.lift_status("P").unwrap();
+        assert!(status.queue.len() <= 1, "{:?}", status.queue);
+        if status.door == DoorState::Open {
+            both[status.floor] = true;
+        }
+    }
+    // it went to both floors
+    assert_eq!(both, [true, true]);
+    // some 150 came in the 10 minutes; a round trip takes at least 16 s and
+    // takes 2, so at most 75 can have got up
+    let arrived = above.borrow().len();
+    assert!((40..=75).contains(&arrived), "{arrived}");
 }
