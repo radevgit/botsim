@@ -1,7 +1,9 @@
 //! People who walk set routes on a floor. A walk is a line of points, its route;
 //! people arrive at its start at random times (exponential gaps, at the walk's
-//! rate per hour), follow it at the walk's speed, stand at its end for the walk's
-//! standing time, and are gone.
+//! rate per hour), follow it at the walk's speed, stand at its end for their
+//! standing time, and are gone. Each one draws their standing time when they
+//! arrive, evenly between the walk's least and most (assumed); with both the
+//! same, all stand as long.
 //!
 //! A walk with chairs or standing places is a visit: at the route's end each one
 //! takes the nearest free chair, or with none the nearest free standing place,
@@ -182,8 +184,10 @@ pub struct WalkSpec {
     pub per_hour: f64,
     /// Metres per second.
     pub speed: f64,
-    /// Seconds a person stands at the last point before they are gone.
-    pub stand: f64,
+    /// Seconds a person stands at the last point before they are gone, or sits
+    /// or stands at their place on a visit: the least and the most. Each one
+    /// draws their own, evenly between the two (assumed).
+    pub stand: (f64, f64),
     /// The size of a person, metres.
     pub diameter: f64,
     /// The width people keep inside, around the route, metres: at least
@@ -511,6 +515,8 @@ struct Person {
     side: f64,
     /// Seconds they have stood at the last point.
     stood: f64,
+    /// Seconds they stand there, or at their place on a visit.
+    stand: f64,
     /// The farthest along their line they have been, metres.
     far: f64,
     /// Steps they have waited without a break: steps that did not take them
@@ -618,7 +624,8 @@ pub(crate) struct Walk {
     map: usize,
     route: Line,
     speed: f64,
-    stand: f64,
+    /// The least and the most seconds a person stands.
+    stand: (f64, f64),
     radius: f64,
     /// The farthest from the route to either side that the width lets a person's
     /// center be, metres.
@@ -629,6 +636,9 @@ pub(crate) struct Walk {
     rng: Rng,
     /// For the lines of the people.
     line_rng: Rng,
+    /// For how long each one stands (only drawn from when the least and the
+    /// most differ, so a walk with one standing time draws as before).
+    stand_rng: Rng,
     /// Simulated time of the next arrival, seconds.
     next_arrival: f64,
     arrived: u64,
@@ -677,8 +687,10 @@ impl Walk {
             && spec.speed.is_finite()
             && spec.speed > 0.0
             && (length / spec.speed).is_finite()
-            && spec.stand.is_finite()
-            && spec.stand >= 0.0
+            && spec.stand.0.is_finite()
+            && spec.stand.1.is_finite()
+            && spec.stand.0 >= 0.0
+            && spec.stand.0 <= spec.stand.1
             && spec.diameter.is_finite()
             && spec.diameter > 0.0
             && spec.width.is_finite()
@@ -704,6 +716,7 @@ impl Walk {
             mean_gap: 3600.0 / spec.per_hour,
             rng: Rng::stream(seed, &format!("people-{}", spec.id)),
             line_rng: Rng::stream(seed, &format!("lines-of-people-{}", spec.id)),
+            stand_rng: Rng::stream(seed, &format!("stands-of-people-{}", spec.id)),
             next_arrival: now,
             arrived: 0,
             people: Vec::new(),
@@ -914,6 +927,16 @@ impl Walk {
         -(1.0 - self.rng.next_f64()).ln() * self.mean_gap
     }
 
+    /// The standing time of one who arrives.
+    fn stand_time(&mut self) -> f64 {
+        let (least, most) = self.stand;
+        if least < most {
+            least + self.stand_rng.next_f64() * (most - least)
+        } else {
+            least
+        }
+    }
+
     /// The line of the next person: beside `route`, on one side of it, with a
     /// crossing to the other side now and then. The route itself where that
     /// would go through one of the `walls`.
@@ -1055,7 +1078,7 @@ impl Walk {
                 }
                 p.leg = Leg::At;
             }
-            Leg::At if p.stood >= self.stand => {
+            Leg::At if p.stood >= p.stand => {
                 if let Some((at, _)) = p.place.take()
                     && let Some(k) = floor.taken.iter().position(|&t| t == at)
                 {
@@ -1079,7 +1102,7 @@ impl Walk {
         let done = p.walked >= p.line.length();
         match self.back_route {
             Some(_) => done && p.leg == Leg::Back && p.ride.down.is_none(),
-            None => done && p.stood >= self.stand && p.ride.up.is_none(),
+            None => done && p.stood >= p.stand && p.ride.up.is_none(),
         }
     }
 
@@ -1184,6 +1207,7 @@ impl Walk {
             }
             let floor = site.floors.entry(self.map).or_default();
             let free = self.may_appear(&line, false, robots, floor);
+            let stand = self.stand_time();
             let mut p = Person {
                 number: self.arrived,
                 outside: free.is_err(),
@@ -1191,6 +1215,7 @@ impl Walk {
                 walked: 0.0,
                 side: free.map_or(0.0, |(side, _)| side),
                 stood: 0.0,
+                stand,
                 far: 0.0,
                 waiting: 0,
                 of_robots: 0,
@@ -1878,7 +1903,7 @@ mod tests {
             points: vec![(0.0, 3.0), (4.0, 0.0)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 0.5,
             seats: Vec::new(),
@@ -1893,6 +1918,7 @@ mod tests {
             walked: 0.0,
             side: 0.0,
             stood: 0.0,
+            stand: 0.0,
             far: 0.0,
             waiting: 0,
             of_robots: 0,
@@ -1934,7 +1960,7 @@ mod tests {
                 points: line.to_vec(),
                 per_hour: 1.0,
                 speed: 1.2,
-                stand: 0.0,
+                stand: (0.0, 0.0),
                 diameter: 0.5,
                 width,
                 seats: Vec::new(),
@@ -1948,6 +1974,7 @@ mod tests {
                 walked: 0.0,
                 side: 0.0,
                 stood: 0.0,
+                stand: 0.0,
                 far: 0.0,
                 waiting: 0,
                 of_robots: 0,
@@ -2056,7 +2083,7 @@ mod tests {
             points: vec![(-3.0, -1.0), (3.0, -1.0)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 0.5,
             seats: Vec::new(),
@@ -2080,6 +2107,7 @@ mod tests {
             walked: 3.0,
             side: 1.3,
             stood: 0.0,
+            stand: 0.0,
             far: 3.0,
             waiting: 0,
             of_robots: 0,
@@ -2113,7 +2141,7 @@ mod tests {
             points: vec![(40.0, 40.0), (33.0, 40.0)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 2.5,
             seats: Vec::new(),
@@ -2157,6 +2185,7 @@ mod tests {
             walked: 4.594_509_6,
             side: 0.0,
             stood: 0.0,
+            stand: 0.0,
             far: 4.594_509_6,
             waiting: 0,
             of_robots: 0,
@@ -2189,7 +2218,7 @@ mod tests {
             points: vec![(30.0, 40.0), (46.0, 40.0)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 2.5,
             seats: Vec::new(),
@@ -2220,6 +2249,7 @@ mod tests {
             walked: 10.039_628_238_068_872,
             side: -0.12,
             stood: 0.0,
+            stand: 0.0,
             far: 10.039_628_238_068_872,
             waiting: 0,
             of_robots: 0,
@@ -2251,7 +2281,7 @@ mod tests {
             points: vec![(9.4, 30.0), (19.0, 40.0)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 2.5,
             seats: Vec::new(),
@@ -2293,6 +2323,7 @@ mod tests {
             walked,
             side: -0.356_984_848_098_35,
             stood: 0.0,
+            stand: 0.0,
             far: walked,
             waiting: 0,
             of_robots: 0,
@@ -2324,7 +2355,7 @@ mod tests {
             points: vec![(5.3, 20.5), (19.9, 32.9)],
             per_hour: 1.0,
             speed: 1.2,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 2.5,
             seats: Vec::new(),
@@ -2364,6 +2395,7 @@ mod tests {
                 walked,
                 side: -0.127279220614,
                 stood: 0.0,
+                stand: 0.0,
                 far: 26.522565946466 - 21.601363066118,
                 waiting: 0,
                 of_robots: 0,
@@ -2397,7 +2429,7 @@ mod tests {
             points: vec![(0.0, 0.0), (10.0, 0.0)],
             per_hour: 1.0,
             speed: 1.0,
-            stand: 0.0,
+            stand: (0.0, 0.0),
             diameter: 0.5,
             width: 0.5,
             seats: Vec::new(),
@@ -2412,6 +2444,7 @@ mod tests {
             walked: 1.0,
             side: 0.0,
             stood: 0.0,
+            stand: 0.0,
             far: 2.0,
             waiting: 0,
             of_robots: 0,
@@ -2431,5 +2464,40 @@ mod tests {
         }
         let Tally { ticks, longest } = waited.robots;
         assert_eq!((ticks, longest, person.waiting), (10, 10, 0));
+    }
+
+    /// Each one draws their own standing time, between the least and the most
+    /// and spread over them; with both the same all stand as long.
+    #[test]
+    fn each_one_stands_their_own_time() {
+        let spec = |stand| WalkSpec {
+            id: "w".into(),
+            map: "L1".into(),
+            points: vec![(0.0, 0.0), (4.0, 0.0)],
+            per_hour: 60.0,
+            speed: 1.2,
+            stand,
+            diameter: 0.5,
+            width: 0.5,
+            seats: Vec::new(),
+            standing_places: Vec::new(),
+        };
+        let mut walk = Walk::new(1, &spec((300.0, 900.0)), 0, 0.0).unwrap();
+        let times: Vec<f64> = (0..1000).map(|_| walk.stand_time()).collect();
+        assert!(times.iter().all(|t| (300.0..900.0).contains(t)));
+        // (each third of the range gets about a third of them)
+        for k in 0..3 {
+            let from = 300.0 + 200.0 * f64::from(k);
+            let n = times
+                .iter()
+                .filter(|t| (from..from + 200.0).contains(*t))
+                .count();
+            assert!((280..390).contains(&n), "{n} from {from} s");
+        }
+        let mut fixed = Walk::new(1, &spec((60.0, 60.0)), 0, 0.0).unwrap();
+        assert!((0..10).all(|_| fixed.stand_time() == 60.0));
+        for bad in [(-1.0, 1.0), (2.0, 1.0), (0.0, f64::NAN)] {
+            assert!(Walk::new(1, &spec(bad), 0, 0.0).is_none(), "{bad:?}");
+        }
     }
 }

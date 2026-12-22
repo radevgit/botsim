@@ -163,7 +163,8 @@
 //! points = [[28.3, 18.2], [30.1, 18.2], [30.1, 40.0]]   # the line, (x, y) in m
 //! per_hour = 30.0                # people who start it per hour, on average
 //! speed = 1.2                    # m/s
-//! stand = 60.0                   # optional: seconds at the last point (default 0)
+//! stand = 60.0                   # optional: seconds at the last point (default 0), or
+//!                                # [30.0, 90.0]: each their own, evenly between the two
 //! diameter = 0.5                 # optional: m (default 0.5)
 //! width = 2.5                    # optional: m they keep inside (default 2.5)
 //! seats = [[31.2, 43.2]]         # optional: chairs at the end of the line
@@ -823,9 +824,10 @@ pub struct WalkConfig {
     pub per_hour: f64,
     /// Metres per second.
     pub speed: f64,
-    /// Seconds a person stands at the last point before they are gone.
+    /// Seconds a person stands at the last point before they are gone, or sits
+    /// or stands at their place on a visit; see [`Stand`].
     #[serde(default)]
-    pub stand: f64,
+    pub stand: Stand,
     /// Metres.
     #[serde(default = "person_diameter")]
     pub diameter: f64,
@@ -855,6 +857,32 @@ pub struct RideConfig {
     pub points: Vec<(f64, f64)>,
     /// The `id` of the `[[lift]]` they ride: one with `people`.
     pub lift: String,
+}
+
+/// The `stand` of a `[[walk]]`: `stand = 60.0`, all as long, or
+/// `stand = [30.0, 90.0]`, each one their own time, drawn evenly between the two
+/// (assumed).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Stand {
+    Seconds(f64),
+    Between(f64, f64),
+}
+
+impl Default for Stand {
+    fn default() -> Stand {
+        Stand::Seconds(0.0)
+    }
+}
+
+impl Stand {
+    /// The least and the most seconds.
+    pub fn range(self) -> (f64, f64) {
+        match self {
+            Stand::Seconds(s) => (s, s),
+            Stand::Between(least, most) => (least, most),
+        }
+    }
 }
 
 /// The width of a walk without `width` (assumed). It leaves a person room, inside

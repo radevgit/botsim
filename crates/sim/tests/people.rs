@@ -50,7 +50,7 @@ fn go(w: &mut World) {
 fn route(w: &World, points: &[(f64, f64)], per_hour: f64, stand: f64) -> WalkSpec {
     let mut s = walk(w, "w", per_hour);
     s.points = points.to_vec();
-    s.stand = stand;
+    s.stand = (stand, stand);
     s
 }
 
@@ -260,7 +260,7 @@ fn walk(w: &World, id: &str, per_hour: f64) -> WalkSpec {
         points: vec![(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)],
         per_hour,
         speed: 1.0,
-        stand: 2.0,
+        stand: (2.0, 2.0),
         diameter: 0.5,
         width: 2.0,
         seats: Vec::new(),
@@ -351,7 +351,7 @@ fn the_seed_and_the_id_of_a_walk_fix_when_its_people_come() {
 fn a_wrong_walk_is_refused() {
     let mut w = world();
     let good = walk(&w, "w", 60.0);
-    let bad: [fn(&mut WalkSpec); 11] = [
+    let bad: [fn(&mut WalkSpec); 13] = [
         |s| s.width = 0.4,
         |s| s.points.truncate(1),
         |s| s.points.clear(),
@@ -361,7 +361,9 @@ fn a_wrong_walk_is_refused() {
         |s| s.per_hour = 1e9,
         |s| s.speed = 0.0,
         |s| s.speed = f64::INFINITY,
-        |s| s.stand = -1.0,
+        |s| s.stand = (-1.0, 1.0),
+        |s| s.stand = (2.0, 1.0),
+        |s| s.stand = (0.0, f64::INFINITY),
         |s| s.diameter = 0.0,
     ];
     for (i, change) in bad.iter().enumerate() {

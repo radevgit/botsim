@@ -421,7 +421,7 @@ fn it_goes_round_a_person_who_stands_on_its_line_as_round_a_chair() {
             points: vec![(5.0, -3.0), (5.0, 0.0)],
             per_hour: 3600.0,
             speed: 1.0,
-            stand: 1000.0,
+            stand: (1000.0, 1000.0),
             diameter: 0.5,
             width: 0.5,
             seats: Vec::new(),

@@ -598,19 +598,27 @@ fn carry_on_robot<P: TrafficPolicy>(
             // the roads of the robots that wait to pass here: the next node beyond
             // what is released to them is the one this robot stands on
             let here = plan.nodes.get(at);
-            let waited_road: std::collections::HashSet<NodeIdx> = (0..reads.fixed.len())
-                .filter(|&h| h != i)
-                .filter_map(|h| writes.tasks.get(h))
-                .filter_map(|(r, _)| r.route.nodes.get(r.released_through + 1..))
-                .filter(|ahead| ahead.first() == here)
-                .flatten()
-                .copied()
-                .collect();
+            let mut road = WaitedRoad::default();
+            for h in (0..reads.fixed.len()).filter(|&h| h != i) {
+                let Some((r, _)) = writes.tasks.get(h) else {
+                    continue;
+                };
+                let from = r.released_through;
+                if let (Some(nodes), Some(edges)) =
+                    (r.route.nodes.get(from + 1..), r.route.edges.get(from..))
+                    && nodes.first() == here
+                {
+                    road.nodes.extend(nodes);
+                    road.edges.extend(edges);
+                }
+            }
+            let policy = &*writes.policy;
+            let waited = |x: NodeIdx| road.blocked_by(x, |n, e| policy.in_the_way(n, e));
             if let Some((stepped, aside)) = step_aside(
                 &reads.site.graph,
                 &stalls,
                 &transit,
-                &waited_road,
+                &waited,
                 &taken,
                 writes.lifts,
                 writes.doors,
@@ -1928,10 +1936,27 @@ fn step_after(next: Aside, before: Option<&Aside>) -> Aside {
     }
 }
 
+/// The roads of the robots that wait to pass a robot that steps aside: the nodes and
+/// edges beyond what is released to them.
+#[derive(Debug, Default)]
+struct WaitedRoad {
+    nodes: std::collections::HashSet<NodeIdx>,
+    edges: std::collections::HashSet<EdgeIdx>,
+}
+
+impl WaitedRoad {
+    /// Would a robot standing on `x` be in the way of these roads: is `x` one of their
+    /// nodes, or in the way of one of their edges, as `in_the_way` says (the traffic
+    /// rules: [`TrafficPolicy::in_the_way`])?
+    fn blocked_by(&self, x: NodeIdx, in_the_way: impl Fn(NodeIdx, EdgeIdx) -> bool) -> bool {
+        self.nodes.contains(&x) || self.edges.iter().any(|&e| in_the_way(x, e))
+    }
+}
+
 /// The plan of a step aside (a yield) of robot `robot`, which stands on node `at` of
 /// `plan`, the node it was released to: its route goes to a free neighbour of that node
-/// (one that the plan does not pass, that `stalls` and `transit` do not hold, that is
-/// not on the road of a robot waiting to pass, `waited_road`, and that
+/// (one that the plan does not pass, that `stalls` and `transit` do not hold, where a
+/// robot would not be in the way of a robot waiting to pass, as `waited` says, and that
 /// is reached over no node another robot keeps, as `taken` says), and
 /// ends there. What the job still does is kept in the [`Aside`] (see
 /// [`OrderNotes::aside`]). `None` if there is no such neighbour, or the robot has a lift
@@ -1941,7 +1966,7 @@ fn step_aside(
     graph: &Graph,
     stalls: &std::collections::HashSet<NodeIdx>,
     transit: &std::collections::HashSet<NodeIdx>,
-    waited_road: &std::collections::HashSet<NodeIdx>,
+    waited: &dyn Fn(NodeIdx) -> bool,
     taken: &dyn Fn(NodeIdx) -> bool,
     lifts: &LiftDesk,
     doors: &DoorDesk,
@@ -1995,9 +2020,9 @@ fn step_aside(
         if ahead.contains(&x) || stalls.contains(&x) || transit.contains(&x) || near_stall(x) {
             continue;
         }
-        // on the road of a robot that waits to pass, this robot would end up waiting
-        // for the one that waits for it
-        if waited_road.contains(&x) {
+        // on the road of a robot that waits to pass, or beside it in its way, this robot
+        // would end up waiting for the one that waits for it
+        if waited(x) {
             continue;
         }
         let blocked = blocked_for_target(stalls, transit, x);
@@ -2296,6 +2321,17 @@ mod tests {
     }
 
     fn aside_from_a_with(g: &Graph, held: &[&str], doors: &DoorDesk) -> Option<String> {
+        aside_from_a_waited(g, held, doors, &|_| false)
+    }
+
+    /// [`aside_from_a_with`] where `waited` says which nodes are in the way of a robot
+    /// that waits to pass.
+    fn aside_from_a_waited(
+        g: &Graph,
+        held: &[&str],
+        doors: &DoorDesk,
+        waited: &dyn Fn(NodeIdx) -> bool,
+    ) -> Option<String> {
         let held: Vec<NodeIdx> = held.iter().filter_map(|id| g.node_idx(id)).collect();
         let x1 = g.type_idx("ACME", "X1");
         let routing = TypeRouting::new(g, Kinematics::Differential, x1, &[]);
@@ -2305,7 +2341,7 @@ mod tests {
             g,
             &none,
             &none,
-            &none,
+            waited,
             &|n| held.contains(&n),
             &lifts,
             doors,
@@ -2380,6 +2416,35 @@ mod tests {
         assert_eq!(again.back, 4);
         assert_eq!(again.rest.len(), 1);
         assert_eq!(again.rest[0].0, 3, "the job's target, not the first step's");
+    }
+
+    /// A node beside the road of a robot that waits to pass, in the way of one of its
+    /// edges, is no place to step aside to: the robot there would hold up the one it
+    /// made room for (clinic, 2026-12-22: C-003 stepped from L2-75 to L2-81, beside
+    /// the edge L2-75 to L2-82 that C-002 then needed to reach the lift).
+    #[test]
+    fn a_robot_does_not_step_aside_into_the_way_of_one_that_waits_to_pass() {
+        let g = graph(true, false);
+        let [b, e] = ["B", "E"].map(|id| g.node_idx(id).unwrap());
+        let edge_bd = g.edges.iter().position(|x| x.start == b).unwrap();
+        // the robot that waits behind has B and the edge from it ahead; E is beside it
+        let road = WaitedRoad {
+            nodes: std::collections::HashSet::from([b]),
+            edges: std::collections::HashSet::from([edge_bd]),
+        };
+        let beside = |n: NodeIdx, x: EdgeIdx| (n, x) == (e, edge_bd);
+        assert!(road.blocked_by(b, beside), "on its road");
+        assert!(road.blocked_by(e, beside), "in the way of its edge");
+        assert!(!road.blocked_by(e, |_, _| false), "the rules say it is not");
+        let doors = DoorDesk::new(&[]);
+        let waited = |x: NodeIdx| road.blocked_by(x, beside);
+        assert_eq!(aside_from_a_waited(&g, &[], &doors, &waited), None);
+        // with E clear of that edge the robot steps there, as before
+        let clear = |x: NodeIdx| road.blocked_by(x, |_, _| false);
+        assert_eq!(
+            aside_from_a_waited(&g, &[], &doors, &clear).as_deref(),
+            Some("E")
+        );
     }
 
     #[test]

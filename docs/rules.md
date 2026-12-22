@@ -529,7 +529,9 @@ each lift and door by its number.
 
 - `[[walk]]` in the scenario: a route people walk on a floor. `id`, `map`,
   `points` (`[[x, y], ...]` in metres), `per_hour`, `speed` (m/s), `stand`
-  (seconds at the last point, 0 without it), `diameter` (0.5 without it),
+  (seconds at the last point or at the place, 0 without it; or `[least, most]`:
+  each person draws their own when they arrive, evenly between the two, on a
+  stream of its own, assumed), `diameter` (0.5 without it),
   `width` (2.5 without it), and `seats` and `standing_places` (`[[x, y], ...]`,
   both empty without them).
 - People come at random times, `per_hour` on average (at most 3600), walk the
@@ -537,7 +539,7 @@ each lift and door by its number.
   the walk's `id`, on a stream of their own.
 - A walk with `seats` or `standing_places` is a visit. At the route's end each
   person takes the nearest free chair of the walk, with none the nearest free
-  standing place, goes straight to it and stays `stand` seconds. Then they go
+  standing place, goes straight to it and stays their `stand` seconds. Then they go
   back to where they left the route, walk it the other way and are gone at its
   start. With no place free they turn back at once. A place is taken from when
   it is chosen until they leave it, for all walks of the floor: two places
@@ -1420,7 +1422,7 @@ gets); the `botsim` command chooses by the scenario's `policy`.
   waits where it is. A robot that has a lift or a door does not step aside; one further
   along its route does not stop it, and a robot that is stepping aside may step again.
   Neither that node nor one on the way to it may be one
-  another robot keeps: a node it holds and stands on, or a dead end it holds. Nor is the node one on the road ahead of a robot that waits to pass (its next node beyond what is released to it is the one the stepping robot stands on): from there the stepping robot would wait for the one that waits for it. The order is cancelled first and sent again
+  another robot keeps: a node it holds and stands on, or a dead end it holds. Nor is the node one on the road ahead of a robot that waits to pass (its next node beyond what is released to it is the one the stepping robot stands on), nor one where a robot would be in the way of an edge of that road (as the traffic rules say, from the conflict map): from there the stepping robot would wait for the one that waits for it. The order is cancelled first and sent again
   with the step, and the job stays with the robot. (3) **Junction zone:** a junction
   (two nodes sharing at least two exits, each of which conflicts with the other's
   exits) is derived from the conflict map and the graph, and only one robot at a time

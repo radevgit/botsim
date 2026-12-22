@@ -548,7 +548,7 @@ pub fn world_of(scenario: &Scenario, files: &SiteFiles) -> Result<World, Scenari
                     points: w.points.clone(),
                     per_hour: w.per_hour,
                     speed: w.speed,
-                    stand: w.stand,
+                    stand: w.stand.range(),
                     diameter: w.diameter,
                     width: w.width,
                     seats: w.seats.clone(),

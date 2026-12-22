@@ -433,7 +433,7 @@ fn people_ride_a_lift_of_their_own() {
         points: vec![(0.0, 5.0), (5.0, 5.0)],
         per_hour: 900.0,
         speed: 1.2,
-        stand: 0.0,
+        stand: (0.0, 0.0),
         diameter: 0.5,
         width: 2.0,
         seats: vec![],
