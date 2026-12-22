@@ -33,13 +33,13 @@ deadlocks           3  (25 to 60 s each, all resolved)
 Rust 1.95 以降が必要です。
 
 ```sh
-# run a scenario, print a JSON summary
+# シナリオを実行し、JSON サマリーを出力する
 cargo run --release -p botsim -- scenarios/ring/ring_jobs.toml
 
-# check a layout without simulating
+# シミュレーションせずにレイアウトだけをチェックする
 cargo run --release -p botsim-check -- scenarios/warehouse4/warehouse4.toml
 
-# record a run and watch it
+# 実行を記録して見る
 cargo run --release -p botsim -- --record run.botrec scenarios/warehouse/warehouse.toml
 cargo run --release -p botsim-viewer -- run.botrec
 ```
